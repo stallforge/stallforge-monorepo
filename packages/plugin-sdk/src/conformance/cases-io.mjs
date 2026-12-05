@@ -9,6 +9,13 @@ const routes = {
   routes: [{ method: 'GET', path: '/items/:id', handler: 'getItem', policy: 'items:read' }],
   policies: [{ resource: 'items', operations: ['read'] }],
 };
+const routesGetAndPost = {
+  routes: [
+    { method: 'GET', path: '/items/:id', handler: 'getItem', policy: 'items:read' },
+    { method: 'POST', path: '/items/:id', handler: 'getItem', policy: 'items:read' },
+  ],
+  policies: [{ resource: 'items', operations: ['read'] }],
+};
 
 add('webhooks', 'a-webhook-gets-lowercase-headers-and-the-raw-body', async ({ host, up }) => {
   const body =
@@ -38,20 +45,32 @@ add('webhooks', 'a-webhook-that-is-not-declared-is-not-found', async ({ host, up
 });
 
 add('routes', 'a-route-receives-the-call-shape-and-answers', async ({ host, up }) => {
+  // Real HTTP stacks do not carry a body on GET; the shape case uses POST for the body and a GET without one.
   const body =
     "async getItem(input) { return { status: 201, headers: { 'X-Echo': input.headers['x-req'] }, body: { id: input.params.id, q: input.query.q, method: input.method, path: input.path, body: input.body } }; }";
-  await up(spec('c-route', body, routes));
-  const answer = await host.callRoute('c-route', {
-    method: 'GET',
+  await up(spec('c-route', body, routesGetAndPost));
+  const posted = await host.callRoute('c-route', {
+    method: 'POST',
     path: '/items/42',
     query: { q: '1' },
     headers: { 'X-Req': 'a' },
     body: { z: 1 },
   });
-  assert.deepEqual(answer, {
+  assert.deepEqual(posted, {
     status: 201,
     headers: { 'x-echo': 'a' },
-    body: { id: '42', q: '1', method: 'GET', path: '/items/42', body: { z: 1 } },
+    body: { id: '42', q: '1', method: 'POST', path: '/items/42', body: { z: 1 } },
+  });
+  const got = await host.callRoute('c-route', {
+    method: 'GET',
+    path: '/items/42',
+    query: { q: '1' },
+    headers: { 'X-Req': 'a' },
+  });
+  assert.deepEqual(got, {
+    status: 201,
+    headers: { 'x-echo': 'a' },
+    body: { id: '42', q: '1', method: 'GET', path: '/items/42', body: null },
   });
 });
 
