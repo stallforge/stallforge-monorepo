@@ -2,14 +2,14 @@
   "format": 1,
   "note": "Edited only by the owner. A tool or an assistant must not change these values.",
   "name": {
-    "npm_scope_registered": false,
+    "npm_scope_registered": true,
     "owner_waiver": null
   },
   "money_spot_check": {
-    "done": false,
-    "by": null,
-    "date": null,
-    "vectors_checked": []
+    "done": true,
+    "by": "mrjarvis698",
+    "date": "2026-12-05",
+    "vectors_checked": ["v06", "v11", "v13", "v14", "v34", "v40", "v41", "v43", "v49", "v50"]
   },
   "owner_actions": {
     "github_repositories_created": false,
@@ -17,6 +17,8 @@
     "main_protected": false,
     "signing_key_registered": false,
     "cross_repo_token_set": false,
-    "trusted_publishing_configured": false
+    "trusted_publishing_configured": false,
+    "second_vendor_result": "Supabase PASS 2026-12-05 — vendor-probe suite 15/15 and cutover dry-run on empty scratch DB sft_probe (TLS encrypted-unverified; least-privilege runtime role; pooler not declared). Neon blocked: pg_stat_ssl reports false despite encrypted stream.",
+    "rls_default_decided": true
   }
 }
