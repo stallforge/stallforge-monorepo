@@ -70,13 +70,17 @@ export const handlers = {
     const variantId = textOf(body.variant_id, 'variant_id');
     const currency = textOf(body.currency, 'currency');
     const amount = amountOf(body.amount);
+    const includesTax = body.includes_tax === undefined ? false : body.includes_tax;
+    if (typeof includesTax !== 'boolean') {
+      throw fail('bad_input', 'includes_tax must be true or false');
+    }
 
     const existing = await findPrice(ctx, variantId, currency);
     if (existing) {
       const updated = (await ctx.sdk.data.update({
         table: 'prices',
         id: String(existing.id),
-        patch: { amount },
+        patch: { amount, includes_tax: includesTax },
         expected_version: existing.version,
       })) as Row;
       return { status: 200, body: updated };
@@ -84,7 +88,7 @@ export const handlers = {
 
     const created = (await ctx.sdk.data.insert({
       table: 'prices',
-      row: { variant_id: variantId, currency, amount },
+      row: { variant_id: variantId, currency, amount, includes_tax: includesTax },
     })) as Row;
     return { status: 201, body: created };
   },
@@ -105,6 +109,7 @@ export const handlers = {
         variant_id: line.variant_id,
         quantity: line.quantity,
         unit_price: String(price.amount),
+        includes_tax: price.includes_tax === true,
       });
     }
     return { lines: priced };

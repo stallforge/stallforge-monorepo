@@ -37,13 +37,52 @@ test('priceLines returns unit prices from the price table as digit strings', asy
         { variant_id: 'var-1', quantity: 2 },
         { variant_id: 'var-1', quantity: 1 },
       ],
-    })) as { lines: Array<{ variant_id: string; quantity: number; unit_price: string }> };
+    })) as {
+      lines: Array<{ variant_id: string; quantity: number; unit_price: string; includes_tax: boolean }>;
+    };
 
     assert.equal(priced.lines.length, 2);
     assert.equal(priced.lines[0].variant_id, 'var-1');
     assert.equal(priced.lines[0].unit_price, '1299');
     assert.equal(priced.lines[0].quantity, 2);
+    assert.equal(priced.lines[0].includes_tax, false);
     assert.equal(priced.lines[1].unit_price, '1299');
+  });
+});
+
+test('PUT /prices accepts includes_tax and priceLines returns it', async () => {
+  await withHost(async (host) => {
+    const written = await host.callRoute('pricing', {
+      method: 'PUT',
+      path: '/prices',
+      params: {},
+      query: {},
+      headers: {},
+      body: { variant_id: 'var-2', currency: 'USD', amount: '1000', includes_tax: true },
+    });
+    assert.ok(written.status === 200 || written.status === 201);
+    assert.equal((written.body as { includes_tax?: boolean }).includes_tax, true);
+
+    const priced = (await host.callHandler('pricing', 'priceLines', {
+      currency: 'USD',
+      lines: [{ variant_id: 'var-2', quantity: 1 }],
+    })) as { lines: Array<{ includes_tax: boolean; unit_price: string }> };
+    assert.equal(priced.lines[0].includes_tax, true);
+    assert.equal(priced.lines[0].unit_price, '1000');
+  });
+});
+
+test('PUT /prices refuses a non-boolean includes_tax with bad_input', async () => {
+  await withHost(async (host) => {
+    const answer = await host.callRoute('pricing', {
+      method: 'PUT',
+      path: '/prices',
+      params: {},
+      query: {},
+      headers: {},
+      body: { variant_id: 'var-3', currency: 'USD', amount: '1000', includes_tax: 'yes' },
+    });
+    assert.equal((answer.body as { error?: { code?: string } }).error?.code, 'bad_input');
   });
 });
 

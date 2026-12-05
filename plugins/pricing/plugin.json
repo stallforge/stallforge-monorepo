@@ -15,7 +15,8 @@
       "columns": [
         { "name": "variant_id", "type": "text" },
         { "name": "currency", "type": "text" },
-        { "name": "amount", "type": "money" }
+        { "name": "amount", "type": "money" },
+        { "name": "includes_tax", "type": "boolean" }
       ],
       "unique": [["variant_id", "currency"]],
       "indexes": [{ "columns": ["variant_id"] }, { "columns": ["currency"] }]
