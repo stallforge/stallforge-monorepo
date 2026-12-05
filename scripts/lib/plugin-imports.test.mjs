@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { brand } from '../../packages/contracts/src/brand/index.mjs';
+import { brand } from '@stallforge/contracts/brand';
 import { findPluginImportViolations } from './plugin-imports.mjs';
 import { createRun } from './test-resources.mjs';
 

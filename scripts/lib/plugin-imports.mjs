@@ -1,7 +1,7 @@
 // Scans plugin and template sources for imports that leave the SDK boundary.
 import fs from 'node:fs';
 import path from 'node:path';
-import { brand } from '../../packages/contracts/src/brand/index.mjs';
+import { brand } from '@stallforge/contracts/brand';
 
 const SDK = `${brand.packageScope}/plugin-sdk`;
 const SKIP_PLUGINS = new Set(['database-postgres']);
