@@ -25,7 +25,7 @@ test('the Dockerfile pins the Node 26 slim image by patch and digest, installs f
   assert.ok(!/:latest|COPY .*\.env/.test(text));
 });
 
-test('the compose file is plain: app plus optional worker, read-only root, loopback port, graceful stop, no privilege, no orchestrator or vendor part', () => {
+test('the compose file is plain: app plus optional worker/postgres/pooler, read-only root, loopback port, graceful stop, no privilege, no orchestrator or vendor part', () => {
   const text = read('compose.yaml');
   for (const needle of [
     'read_only: true',
@@ -36,16 +36,17 @@ test('the compose file is plain: app plus optional worker, read-only root, loopb
     'pull_policy: never',
   ])
     assert.ok(text.includes(needle), needle);
-  assert.equal(
-    (text.match(/^ {2}[a-z]+:$/gm) ?? []).filter((item) => !['  app:', '  worker:', '  data:'].includes(item)).length,
-    0,
-  );
+  const allowed = new Set(['  app:', '  worker:', '  postgres:', '  pooler:', '  data:', '  pgdata:']);
+  assert.equal((text.match(/^ {2}[a-z]+:$/gm) ?? []).filter((item) => !allowed.has(item)).length, 0);
   assert.match(text, /^ {2}worker:$/m);
   assert.match(text, /profiles:\n {6}- worker/);
+  assert.match(text, /^ {2}postgres:$/m);
+  assert.match(text, /^ {2}pooler:$/m);
 
   for (const bad of ['privileged', 'network_mode', 'docker.sock', 'deploy:', 'swarm', 'kubernetes'])
     assert.ok(!text.includes(bad), bad);
-  assert.ok(!/environment:/.test(text), 'settings come from a mounted env file, never inline');
+  // App and worker take settings from a mounted env file; postgres uses _FILE secrets only.
+  assert.ok(!/PASSWORD=[^\s$#\n]+/.test(text));
 });
 
 test('the container document names the build step, the single compose command, the token line and the limits', () => {

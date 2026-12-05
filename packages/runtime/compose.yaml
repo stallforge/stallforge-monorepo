@@ -1,6 +1,6 @@
 # One service, setup mode on SQLite. Build the image once with `npm run image:build`, then `docker compose up`.
 # The port is published on the loopback interface only; put a proxy in front of it to expose it.
-# Optional profile: worker (background jobs when the jobs setting is worker).
+# Optional profiles: postgres (PostgreSQL 18), pooler (PgBouncer transaction mode), worker.
 name: runtime
 services:
   app:
@@ -52,5 +52,50 @@ services:
       interval: 10s
       timeout: 3s
       retries: 3
+  postgres:
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    profiles:
+      - postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_super_password
+      APP_DB_NAME: ${APP_DB_NAME:-app}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    secrets:
+      - pg_super_password
+      - pg_owner_password
+      - pg_runtime_password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+  pooler:
+    image: edoburu/pgbouncer:v1.23.1-p1@sha256:a4dd9fc8d9ccf3e78d9de9c6d4aafb543982c4bf375c1121f2fe9a64a34bad14
+    profiles:
+      - pooler
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./docker/pgbouncer/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./docker/pgbouncer/entrypoint.sh:/entrypoint.sh:ro
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    secrets:
+      - pg_super_password
+      - pg_owner_password
+      - pg_runtime_password
+    restart: unless-stopped
 volumes:
   data:
+  pgdata:
+secrets:
+  pg_super_password:
+    file: ${COMPOSE_SECRETS_DIR:-./.secrets}/pg_super_password
+  pg_owner_password:
+    file: ${COMPOSE_SECRETS_DIR:-./.secrets}/pg_owner_password
+  pg_runtime_password:
+    file: ${COMPOSE_SECRETS_DIR:-./.secrets}/pg_runtime_password

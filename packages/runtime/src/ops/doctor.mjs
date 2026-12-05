@@ -5,9 +5,13 @@ import path from 'node:path';
 import { SDK_VERSION } from '#sdk';
 import { cookieModeFor } from '../auth/cookies.mjs';
 import { ConfigError, loadConfig } from '../config/index.mjs';
+import { createBootCall } from '../database/boot-call.mjs';
+import { peekBoot } from '../database/boot-decision.mjs';
 import { defaultImageDir } from '../kernel/image-dir.mjs';
+import { defaultImagePinsFile, readImagePins } from '../kernel/image-pins.mjs';
 import { checkSdkRange, readBundle, readManifest, scanBundle } from '../loader/bundle.mjs';
 import { readPluginList } from '../loader/list.mjs';
+import { redact } from '../log/redact.mjs';
 import { EXIT } from '../runtime/exit-codes.mjs';
 import { assessNode } from '../runtime/node-policy.mjs';
 import { resolveKeyring } from '../secrets/keyring.mjs';
@@ -149,6 +153,177 @@ async function checkKey(config, store, out) {
       `${keyring.size} key${keyring.size === 1 ? '' : 's'} available, the active key id is ${keyring.activeId}`,
     ),
   );
+}
+
+const PG_CHECK_IDS = [
+  'database-reachable',
+  'database-version',
+  'database-roles',
+  'database-generation',
+  'database-pin',
+];
+
+/** Safe doctor message: never include host, user, or URL fragments. */
+function safeDbMessage(text) {
+  const redacted = redact({ message: String(text ?? '') });
+  return String(redacted.message ?? 'database check failed')
+    .replace(/postgres(ql)?:\/\/\S+/gi, '[redacted]')
+    .replace(/\b[\w.-]+:\d{2,5}\b/g, '[redacted]');
+}
+
+/**
+ * Five postgres facts when the boot record says the active database is PostgreSQL.
+ * On SQLite every id is reported not applicable. Never writes; short timeout.
+ * @param {any} config
+ * @param {any} store
+ * @param {any[]} out
+ * @param {{ imageDir?: string | null, timeoutMs?: number }} [options]
+ */
+export async function checkDatabasePostgres(config, store, out, { imageDir = null, timeoutMs = 5_000 } = {}) {
+  const na = (id, why) => out.push(line(id, 'ok', `not applicable: ${why}`));
+  if (store === null) {
+    for (const id of PG_CHECK_IDS) na(id, 'no system store yet');
+    return;
+  }
+  let record;
+  try {
+    record = (await peekBoot(store)) ?? (await readBootRecord(store));
+  } catch (error) {
+    for (const id of PG_CHECK_IDS) out.push(line(id, 'warn', safeDbMessage(reasonOf(error))));
+    return;
+  }
+  if (record?.provider !== 'postgres' || record?.state !== 'active') {
+    for (const id of PG_CHECK_IDS) na(id, 'active database is not PostgreSQL');
+    return;
+  }
+  /** @type {any} */
+  let boot = null;
+  try {
+    const row = await readConnection(store, 'active');
+    if (row === null) {
+      out.push(line('database-reachable', 'fail', 'the active PostgreSQL connection is missing'));
+      for (const id of PG_CHECK_IDS.slice(1)) out.push(line(id, 'fail', 'no connection to check'));
+      return;
+    }
+    const keyring = await resolveKeyring({
+      masterKey: config.masterKey,
+      masterKeyPrevious: config.masterKeyPrevious,
+      dataDir: config.paths.dataDir,
+      firstInstall: false,
+    });
+    const connection = openConnection({ keyring, sealed: row.sealed });
+    const pinsRead = readImagePins(defaultImagePinsFile());
+    const pins = pinsRead?.pins ?? null;
+    const resolvedImageDir = imageDir ?? defaultImageDir();
+    if (typeof resolvedImageDir !== 'string' || resolvedImageDir === '') {
+      out.push(line('database-reachable', 'fail', 'the database plugin image directory is missing'));
+      for (const id of PG_CHECK_IDS.slice(1)) out.push(line(id, 'fail', 'no image directory to check'));
+      return;
+    }
+    boot = await createBootCall({
+      imageDir: resolvedImageDir,
+      pins: null,
+      plugin: row.plugin ?? 'database-postgres',
+    });
+    const withTimeout = (promise) =>
+      Promise.race([
+        promise,
+        new Promise((_, reject) => {
+          const timer = setTimeout(
+            () => reject(Object.assign(new Error('database check timed out'), { code: 'timeout' })),
+            timeoutMs,
+          );
+          timer.unref?.();
+        }),
+      ]);
+    try {
+      await withTimeout(boot.call('ping', { connection, role: 'owner' }));
+      out.push(line('database-reachable', 'ok', 'the database answered ping'));
+    } catch (error) {
+      out.push(line('database-reachable', 'fail', safeDbMessage(reasonOf(error))));
+      for (const id of PG_CHECK_IDS.slice(1)) out.push(line(id, 'fail', 'unreachable'));
+      return;
+    }
+    try {
+      const version = await withTimeout(
+        boot.call('query', {
+          connection,
+          role: 'owner',
+          sql: 'SHOW server_version',
+          params: [],
+          mode: 'one',
+        }),
+      );
+      const text = String(version?.rows?.[0]?.server_version ?? version?.server_version ?? '');
+      const major = Number.parseInt(text, 10);
+      out.push(
+        line(
+          'database-version',
+          Number.isFinite(major) ? 'ok' : 'warn',
+          Number.isFinite(major) ? `PostgreSQL major ${major}` : 'server version could not be read',
+        ),
+      );
+    } catch (error) {
+      out.push(line('database-version', 'fail', safeDbMessage(reasonOf(error))));
+    }
+    try {
+      const roles = await withTimeout(
+        boot.call('query', {
+          connection,
+          role: 'runtime',
+          sql: `SELECT current_user AS name, rolsuper, rolbypassrls
+                FROM pg_roles WHERE rolname = current_user`,
+          params: [],
+          mode: 'one',
+        }),
+      );
+      const roleRow = roles?.rows?.[0] ?? roles;
+      if (roleRow?.rolsuper === true || roleRow?.rolbypassrls === true) {
+        out.push(line('database-roles', 'fail', 'the runtime role is too strong (superuser or bypass rls)'));
+      } else {
+        out.push(line('database-roles', 'ok', 'the runtime role is not a superuser and cannot bypass rls'));
+      }
+    } catch (error) {
+      out.push(line('database-roles', 'fail', safeDbMessage(reasonOf(error))));
+    }
+    try {
+      const generation = await withTimeout(
+        boot.call('query', {
+          connection,
+          role: 'owner',
+          sql: 'SELECT generation FROM system_generation WHERE id = 1',
+          params: [],
+          mode: 'one',
+        }),
+      );
+      const dbGen = Number(generation?.rows?.[0]?.generation ?? generation?.generation);
+      const volumeGen = Number(record.generation);
+      if (!Number.isFinite(dbGen)) out.push(line('database-generation', 'fail', 'generation row is missing'));
+      else if (dbGen < volumeGen)
+        out.push(line('database-generation', 'fail', 'database generation is older than this volume'));
+      else out.push(line('database-generation', 'ok', `generation ${dbGen} matches the volume`));
+    } catch (error) {
+      out.push(line('database-generation', 'fail', safeDbMessage(reasonOf(error))));
+    }
+    try {
+      const pin = pins?.get?.(row.plugin ?? 'database-postgres') ?? pins?.get?.('database-postgres');
+      if (!pin) {
+        out.push(line('database-pin', 'ok', 'no image pin file; bundle hash was not compared'));
+      } else if (boot.sha256 !== pin) {
+        out.push(line('database-pin', 'fail', 'the database plugin bundle hash does not match the image pin'));
+      } else {
+        out.push(line('database-pin', 'ok', 'database plugin bundle matches the image pin'));
+      }
+    } catch (error) {
+      out.push(line('database-pin', 'fail', safeDbMessage(reasonOf(error))));
+    }
+  } catch (error) {
+    for (const id of PG_CHECK_IDS) {
+      if (!out.some((item) => item.id === id)) out.push(line(id, 'fail', safeDbMessage(reasonOf(error))));
+    }
+  } finally {
+    await boot?.close?.().catch(() => undefined);
+  }
 }
 
 async function checkPlugins(config, store, imageDir, out) {
@@ -302,6 +477,7 @@ export async function runDoctor({
   try {
     await checkKey(config, store, checks);
     await checkDatabaseTls(config, store, checks);
+    await checkDatabasePostgres(config, store, checks, { imageDir });
     await checkPlugins(config, store, imageDir, checks);
   } finally {
     if (store !== null) await store.close();
