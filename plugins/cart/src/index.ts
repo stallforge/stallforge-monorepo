@@ -199,14 +199,23 @@ export const handlers = {
   async createCart(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     const body = asRecord(request?.body);
     if (body === null) throw fail('bad_input', 'a JSON object body is required');
-    onlyKeys(body, ['currency', 'country'], 'body');
+    onlyKeys(body, ['currency', 'country', 'region'], 'body');
     const currency = currencyOf(body.currency);
     const country = textOf(body.country, 'country').toUpperCase();
+    let region: string | null = null;
+    if (body.region !== undefined && body.region !== null) {
+      const value = textOf(body.region, 'region').toUpperCase();
+      if (!/^[A-Z0-9-]{1,10}$/.test(value)) {
+        throw fail('bad_input', 'region must be an ISO 3166-2 style code in capitals');
+      }
+      region = value;
+    }
     const created = (await ctx.sdk.data.insert({
       table: 'carts',
       row: {
         currency,
         country,
+        region,
         shipping_option_id: null,
         shipping_provider: null,
         email: null,
@@ -225,6 +234,7 @@ export const handlers = {
         id: cart.id,
         currency: cart.currency,
         country: cart.country,
+        region: cart.region ?? null,
         shipping_option_id: cart.shipping_option_id,
         shipping_provider: cart.shipping_provider,
         email: cart.email,
@@ -294,6 +304,7 @@ export const handlers = {
     const cart = await loadCart(ctx, cartId);
     const currency = String(cart.currency);
     const country = String(cart.country);
+    const region = cart.region === null || cart.region === undefined || cart.region === '' ? null : String(cart.region);
     const lines = await linesFor(ctx, cartId);
     if (lines.length === 0) throw fail('bad_input', 'a cart with no lines cannot be snapshotted');
 
@@ -410,7 +421,7 @@ export const handlers = {
       shipping = String(match.amount);
     }
 
-    const shipTo = { country };
+    const shipTo = region === null ? { country } : { country, region };
     const tax = (await ctx.sdk.slots.call({
       slot: 'tax',
       handler: 'calculate',

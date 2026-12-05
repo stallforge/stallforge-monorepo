@@ -16,6 +16,7 @@
       "columns": [
         { "name": "currency", "type": "text" },
         { "name": "country", "type": "text" },
+        { "name": "region", "type": "text", "nullable": true },
         { "name": "shipping_option_id", "type": "text", "nullable": true },
         { "name": "shipping_provider", "type": "text", "nullable": true },
         { "name": "email", "type": "text", "nullable": true }
