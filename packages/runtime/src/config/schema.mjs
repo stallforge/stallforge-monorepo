@@ -23,5 +23,9 @@ export const SETTINGS = Object.freeze(
     { key: 'gateDrainMs', name: 'GATE_DRAIN_MS', kind: 'int', min: 500, max: 120000, default: 10000 },
     { key: 'activation', name: 'ACTIVATION', kind: 'enum', values: ['swap', 'restart'], default: 'swap' },
     { key: 'allowUnreviewedPlugins', name: 'ALLOW_UNREVIEWED_PLUGINS', kind: 'bool', default: false },
+    { key: 'databaseConnectionPath', name: 'DATABASE_CONNECTION_PATH', kind: 'path', default: null },
+    { key: 'jobs', name: 'JOBS', kind: 'enum', values: ['inline', 'worker'], default: 'inline' },
+    { key: 'workerHealthPort', name: 'WORKER_HEALTH_PORT', kind: 'int', min: 1, max: 65535, default: 8081 },
+    { key: 'cachePollMs', name: 'CACHE_POLL_MS', kind: 'int', min: 0, max: 60_000, default: 1000 },
   ].map((entry) => Object.freeze(entry)),
 );

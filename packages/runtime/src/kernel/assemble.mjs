@@ -1,5 +1,6 @@
 // The kernel assembly: builds every service in dependency order, registers the routes, and owns start and shutdown.
 // Nothing here names a plugin. The plugin loader is created through a factory so the loader work can replace the default.
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { ACTOR_TYPES, createAudit } from '../audit/audit.mjs';
@@ -9,11 +10,15 @@ import { createRateLimiter } from '../auth/rate-limit.mjs';
 import { createAuthService } from '../auth/service.mjs';
 import { derivePaths, loadConfig } from '../config/index.mjs';
 import { createCutover } from '../cutover/engine.mjs';
+import { recoverCutover } from '../cutover/recovery.mjs';
 import { makeOpenTarget } from '../cutover/target.mjs';
 import { createActiveBackend } from '../data/active-backend.mjs';
 import { createPostgresDataBackend } from '../data/postgres-backend.mjs';
 import { createSqliteDataBackend } from '../data/sqlite-backend.mjs';
 import { createActiveStore } from '../database/active.mjs';
+import { createBootCall, createLateBoundCall } from '../database/boot-call.mjs';
+import { decideBoot } from '../database/boot-decision.mjs';
+import { createProviderStore } from '../database/provider.mjs';
 import { createWriteGate } from '../gate/gate.mjs';
 import { createGatedStore } from '../gate/gated-store.mjs';
 import { createMaintenance } from '../gate/maintenance.mjs';
@@ -32,14 +37,18 @@ import { createRbac } from '../rbac/index.mjs';
 import { isFirstInstall, resolveKeyring } from '../secrets/keyring.mjs';
 import { createVault } from '../secrets/vault.mjs';
 import { createSettings } from '../settings/settings.mjs';
+import { createDatabaseRoutes } from '../setup/database.routes.mjs';
 import { createSetup } from '../setup/setup.mjs';
 import { routes as setupRoutes } from '../setup/setup.routes.mjs';
 import { createStageState } from '../setup/stage.mjs';
+import { openConnection, readConnection } from '../store/boot-connection.mjs';
 import { prepareSystemStore, readBootRecord } from '../store/index.mjs';
 import { createAnchorStore } from '../store/retired-store.mjs';
 import { ensureDefaultScope } from '../tenancy/default-scope.mjs';
 import { createBackground } from './background.mjs';
 import { checkBootRecord, tokenMatcher } from './boot-checks.mjs';
+import { createDegradedKernel, wipedVolumeError } from './degraded.mjs';
+import { KernelError } from './errors.mjs';
 import { defaultImagePinsFile, readImagePins } from './image-pins.mjs';
 import { createKernelLoader } from './loader-adapter.mjs';
 import { assertLoader } from './plugin-seam.mjs';
@@ -49,7 +58,7 @@ import { registerRoutes } from './stage-routes.mjs';
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const SYSTEM = Object.freeze({ type: 'system' });
-const KERNEL_POLICIES = Object.freeze(['plugin:install']);
+const KERNEL_POLICIES = Object.freeze(['plugin:install', 'system:migrate']);
 
 export async function createKernel(options = {}) {
   const {
@@ -96,20 +105,154 @@ export async function createKernel(options = {}) {
       imagePins = pinsRead.pins;
     }
 
+    if (firstInstall && config.databaseConnectionPath) {
+      const filePath = path.resolve(config.databaseConnectionPath);
+      if (fsSync.existsSync(filePath) && imageDir) {
+        const descriptor = JSON.parse(fsSync.readFileSync(filePath, 'utf8'));
+        const boot = await createBootCall({ imageDir, pins: null });
+        try {
+          const row = await boot
+            .call('query', {
+              connection: descriptor,
+              role: 'owner',
+              sql: 'SELECT generation FROM system_generation WHERE id = 1',
+              params: [],
+              mode: 'one',
+            })
+            .catch(() => null);
+          if (row?.generation !== undefined && row?.generation !== null) throw wipedVolumeError();
+        } finally {
+          await boot.close();
+        }
+      }
+    }
+
     const {
       store: rawSqlite,
       applied,
-      bootRecord,
+      bootRecord: preparedBoot,
     } = await prepareSystemStore({
       dataDir: config.paths.dataDir,
       onHookError: (error) => logger.warn('after_commit_hook_failed', { error }),
     });
-    // Modules hold the active store. The cutover retargets it by generation; the SQLite store stays the boot anchor.
+    let bootRecord = preparedBoot;
+    const candidate = await readConnection(rawSqlite, 'candidate');
+    const decision = decideBoot({
+      firstInstall,
+      connectionFile: Boolean(config.databaseConnectionPath),
+      fileTargetGeneration: null,
+      record: bootRecord,
+      candidate: candidate !== null,
+      activeReachable: true,
+    });
+    if (decision.action === 'refuse_wiped_volume') throw wipedVolumeError();
+    if (decision.action === 'refuse') {
+      throw new KernelError('boot_refused', decision.reason ?? 'boot refused', 2);
+    }
+
     const anchor = createAnchorStore(rawSqlite);
     checkBootRecord(bootRecord);
-    const active = createActiveStore(anchor, { generation: bootRecord.generation });
+
+    /** @type {ReturnType<typeof createLateBoundCall> | null} */
+    let lateBound = null;
+    /** @type {string[]} */
+    let instanceWarnings = [];
+    /** @type {any} */
+    let initialStore = anchor;
+    /** @type {object | null} sealed connection used to retarget the data backend after commerce boot */
+    let postgresConnection = null;
+    /** @type {string | null} */
+    let postgresPluginName = null;
+
+    if (bootRecord.provider === 'postgres' && bootRecord.state === 'active') {
+      const row = await readConnection(anchor, 'active');
+      if (row === null) {
+        throw new KernelError('boot_connection_missing', 'the active PostgreSQL connection is missing', 2);
+      }
+      const connection = openConnection({ keyring, sealed: row.sealed });
+      postgresConnection = connection;
+      postgresPluginName = row.plugin;
+      if (connection?.tls_mode === 'encrypted-unverified') {
+        instanceWarnings = ['database-tls-unverified'];
+        logger.warn('database_tls_unverified', { tls_mode: connection.tls_mode });
+      }
+      const bootCall = await createBootCall({
+        imageDir: imageDir ?? path.join(config.paths.dataDir, 'image'),
+        pins: imagePins,
+        plugin: row.plugin,
+      });
+      lateBound = createLateBoundCall(bootCall);
+      try {
+        await lateBound.call('ping', { connection, role: 'owner' });
+      } catch (error) {
+        logger.warn('database_unreachable', { error });
+        return createDegradedKernel({
+          host: host ?? config.host,
+          port: port ?? config.port,
+          logger,
+          anchor,
+          keyring,
+          imageDir,
+          imagePins,
+          plugin: row.plugin,
+        });
+      }
+      const generationRow = await lateBound
+        .call('query', {
+          connection,
+          role: 'owner',
+          sql: 'SELECT generation FROM system_generation WHERE id = 1',
+          params: [],
+          mode: 'one',
+        })
+        .catch(() => null);
+      if (generationRow?.generation !== undefined && Number(generationRow.generation) < Number(bootRecord.generation)) {
+        throw new KernelError('generation_stale', 'the database generation is older than this volume', 2);
+      }
+      const bound = lateBound;
+      const openTarget = makeOpenTarget({
+        callFor: (_plugin, handler, input, callOptions) => bound.call(handler, input, callOptions),
+        keyring,
+      });
+      await recoverCutover({ anchor, keyring, openTarget, logger });
+      initialStore = await createProviderStore({
+        call: (handler, input) => bound.call(handler, { ...input, connection }),
+        connection,
+        role: 'runtime',
+        onHookError: (error) => logger.warn('after_commit_hook_failed', { error }),
+      });
+      anchor.retire();
+      bootRecord = (await readBootRecord(anchor)) ?? bootRecord;
+    } else if (decision.action === 'recover_cutover') {
+      const openTargetEarly = makeOpenTarget({
+        callFor: async (plugin, handler, input, callOptions) => {
+          const boot = await createBootCall({
+            imageDir: imageDir ?? path.join(config.paths.dataDir, 'image'),
+            pins: imagePins,
+            plugin,
+          });
+          try {
+            return await boot.call(handler, input, callOptions);
+          } finally {
+            await boot.close();
+          }
+        },
+        keyring,
+      });
+      await recoverCutover({ anchor, keyring, openTarget: openTargetEarly, logger });
+      bootRecord = (await readBootRecord(anchor)) ?? bootRecord;
+    }
+
+    // Modules hold the active store. The cutover retargets it by generation; the SQLite store stays the boot anchor.
+    const active = createActiveStore(initialStore, { generation: bootRecord.generation });
     const store = createGatedStore(active.store, { gate });
+    // Shutdown hooks run last-registered first. Register the late-bound call before the
+    // store so store.close() still has a bound call (it goes through lateBound after start).
+    if (lateBound !== null) {
+      lifecycle.addShutdownHook('database-boot-call', () => lateBound.close());
+    }
     lifecycle.addShutdownHook('store', () => store.close());
+
     logger.info('boot_record', {
       provider: bootRecord.provider,
       generation: bootRecord.generation,
@@ -149,14 +292,13 @@ export async function createKernel(options = {}) {
     const metrics = createMetrics();
     const readiness = createReadiness({ logger });
     readiness.add('store', async () => {
-      await store.get('SELECT 1 AS ok');
+      await store.get('SELECT 1 AS ok', []);
       return { ok: true };
     });
     readiness.add('boot-record', async () => {
       const current = await readBootRecord(anchor);
       return { ok: current?.state === 'active' && current.generation === active.control.current().generation };
     });
-    readiness.add('write-gate', async () => ({ ok: true, detail: gate.status() }));
 
     // Refused requests of signed-in actors are audited, bounded per actor; anonymous probing writes nothing.
     const denialLimiter = createRateLimiter({ max: 30, windowMs: 60_000, clock: () => clock().getTime() });
@@ -176,6 +318,7 @@ export async function createKernel(options = {}) {
     const backendControl = createActiveBackend(createSqliteDataBackend({ store, clock }));
     const services = createServices({ store, backendControl: backendControl.control, config, gate, clock, logger });
     const background = createBackground({ services, store, config, gate, logger });
+    // Jobs and background ticks share one gate: worker mode stays off until force:true.
     services.hostOptions.allowRun = () => background.allowRun();
 
     /** @type {ReturnType<typeof assertLoader> | null} */
@@ -186,6 +329,9 @@ export async function createKernel(options = {}) {
     let maintenance = null;
     const activationRoutes = createActivationRoutes(() => ({ activation }));
     const maintenanceRoutes = createMaintenanceRoutes(() => ({ maintenance }));
+    /** @type {any} */
+    let kernelRef = null;
+    const databaseRoutes = createDatabaseRoutes(() => kernelRef);
 
     async function buildApp(state = {}) {
       const layer = createRouteLayer({
@@ -201,9 +347,17 @@ export async function createKernel(options = {}) {
         publicLimit: services.publicLimiter,
         clientIp: services.clientIp,
         requestScope: services.requestScope,
+        warnings: () => instanceWarnings,
         services: { auth, setup, readiness, metricsToken: tokenMatcher(config.metricsToken) },
       });
-      registerRoutes(layer, [...coreRoutes, ...authRoutes, ...setupRoutes, ...activationRoutes, ...maintenanceRoutes]);
+      registerRoutes(layer, [
+        ...coreRoutes,
+        ...authRoutes,
+        ...setupRoutes,
+        ...activationRoutes,
+        ...maintenanceRoutes,
+        ...databaseRoutes,
+      ]);
       registerRoutes(layer, loader?.appRoutes?.(state) ?? []);
       return { layer, routeCount: layer.routes().length };
     }
@@ -243,6 +397,7 @@ export async function createKernel(options = {}) {
       ok: true,
       detail: { plugins: loader.states(), restart_recommended: loader.restartRecommended() },
     }));
+    readiness.add('write-gate', async () => ({ ok: true, detail: gate.status() }));
 
     const settings = createSettings({ audit, vault });
     maintenance = createMaintenance({ gate, settings, store, logger });
@@ -364,6 +519,46 @@ export async function createKernel(options = {}) {
         await setup.applyHeadless({ email: config.adminEmail, password: config.adminPassword });
         const pending = await setup.prepare();
         await loader.start({ stage: stage.current() });
+        if (lateBound !== null) {
+          const plugin = postgresPluginName ?? databasePlugin();
+          const digest = lateBound.sha256;
+          lateBound.bind({
+            call: (handler, input, callOptions) => loader.core.callHandler(plugin, handler, input, callOptions),
+            close: async () => undefined,
+            ...(digest ? { sha256: digest } : {}),
+          });
+          // After a commerce restart the system store is already Postgres, but the data backend
+          // still starts as SQLite; retarget it now so plugin tables land on the active engine.
+          if (postgresConnection !== null) {
+            let rowLevelSecurity = true;
+            try {
+              const value = await settings.get(store, {
+                owner: 'core',
+                key: 'tenancy.row_level_security',
+                scope: null,
+              });
+              if (value === false) rowLevelSecurity = false;
+            } catch {
+              rowLevelSecurity = true;
+            }
+            const connection = postgresConnection;
+            const call = (handler, input) =>
+              loader.core.callHandler(plugin, handler, {
+                ...input,
+                connection,
+                role: input?.role ?? 'runtime',
+              });
+            const ownerCall = (handler, input) =>
+              loader.core.callHandler(plugin, handler, {
+                ...input,
+                connection,
+                role: input?.role ?? 'owner',
+              });
+            await backendControl.control.retarget(createPostgresDataBackend({ call, ownerCall, rowLevelSecurity }), {
+              redeclare: true,
+            });
+          }
+        }
         if (stage.current() === 'commerce') {
           await services.scopeResolver.refresh();
           loader.host.setScope(services.scopeSupplier);
@@ -390,7 +585,7 @@ export async function createKernel(options = {}) {
       }
     }
 
-    return Object.freeze({
+    const kernel = Object.freeze({
       config,
       logger,
       store,
@@ -425,6 +620,8 @@ export async function createKernel(options = {}) {
         return address;
       },
     });
+    kernelRef = kernel;
+    return kernel;
   } catch (error) {
     await lifecycle.shutdown('boot_failed').catch(() => {});
     throw error;

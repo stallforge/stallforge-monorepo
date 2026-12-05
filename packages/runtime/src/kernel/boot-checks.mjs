@@ -1,17 +1,17 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { KernelError } from './errors.mjs';
 
-// The boot record says which database is active. This build serves only the SQLite system store in the active state.
+// The boot record says which database is active. SQLite and PostgreSQL are both valid after a cutover.
 export function checkBootRecord(record) {
   if (record === null || record === undefined)
     throw new KernelError('boot_record_missing', 'The system store has no boot record.');
-  if (record.provider !== 'sqlite') {
+  if (record.provider !== 'sqlite' && record.provider !== 'postgres') {
     throw new KernelError(
       'boot_record_provider',
       `The boot record names the provider "${record.provider}", which this build cannot serve.`,
     );
   }
-  if (record.state !== 'active')
+  if (record.state !== 'active' && record.state !== 'migrating')
     throw new KernelError(
       'boot_record_state',
       `The boot record state is "${record.state}"; the store must be active to start.`,

@@ -27,6 +27,18 @@ export async function serve({ env, stderr }) {
     logger.error('boot_failed', { error });
     return bootExitCode(error);
   }
+  if (kernel.degraded === true) {
+    installSignalHandlers({ shutdown: kernel.shutdown, logger });
+    const recovered = await kernel.recovered;
+    logger.info('degraded_recovered', { action: recovered?.action ?? null });
+    try {
+      kernel = await createKernel({ config, logger, imageDir: defaultImageDir() });
+      await kernel.start();
+    } catch (error) {
+      logger.error('boot_failed', { error });
+      return bootExitCode(error);
+    }
+  }
   installSignalHandlers({ shutdown: kernel.shutdown, logger });
   return null;
 }

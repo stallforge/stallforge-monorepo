@@ -12,6 +12,7 @@ import { EXIT } from '../runtime/exit-codes.mjs';
 import { assessNode } from '../runtime/node-policy.mjs';
 import { resolveKeyring } from '../secrets/keyring.mjs';
 import { createVault } from '../secrets/vault.mjs';
+import { openConnection, readConnection } from '../store/boot-connection.mjs';
 import { checksumOf, loadCoreMigrations, openSystemStore, readBootRecord } from '../store/index.mjs';
 
 export const CHILD_PROCESS_FEATURE = 'child-process plugin path';
@@ -195,6 +196,40 @@ async function checkPlugins(config, store, imageDir, out) {
   }
 }
 
+async function checkDatabaseTls(config, store, out) {
+  if (store === null) {
+    out.push(line('database-tls', 'ok', 'no system store yet'));
+    return;
+  }
+  try {
+    const row = await readConnection(store, 'active');
+    if (row === null) {
+      out.push(line('database-tls', 'ok', 'no active database connection is stored'));
+      return;
+    }
+    const keyring = await resolveKeyring({
+      masterKey: config.masterKey,
+      masterKeyPrevious: config.masterKeyPrevious,
+      dataDir: config.paths.dataDir,
+      firstInstall: false,
+    });
+    const descriptor = openConnection({ keyring, sealed: row.sealed });
+    if (descriptor?.tls_mode === 'encrypted-unverified') {
+      out.push(
+        line(
+          'database-tls',
+          'warn',
+          'the active database connection uses encrypted-unverified; certificate identity is not checked',
+        ),
+      );
+      return;
+    }
+    out.push(line('database-tls', 'ok', `tls mode ${descriptor?.tls_mode ?? 'unknown'}`));
+  } catch (error) {
+    out.push(line('database-tls', 'warn', `database TLS could not be checked: ${reasonOf(error)}`));
+  }
+}
+
 export async function runDoctor({
   env = process.env,
   node = assessNode(),
@@ -266,6 +301,7 @@ export async function runDoctor({
   }
   try {
     await checkKey(config, store, checks);
+    await checkDatabaseTls(config, store, checks);
     await checkPlugins(config, store, imageDir, checks);
   } finally {
     if (store !== null) await store.close();

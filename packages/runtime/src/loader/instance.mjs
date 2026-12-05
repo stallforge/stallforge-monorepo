@@ -248,7 +248,7 @@ export function createInstances({
     return record;
   }
 
-  async function callHandler(name, handler, input = null) {
+  async function callHandler(name, handler, input = null, options = {}) {
     const record = live.get(name);
     if (record === undefined || record.state !== 'active')
       throw new PluginCallError('unavailable', `plugin ${name} is not active`, { plugin: name });
@@ -262,9 +262,25 @@ export function createInstances({
     } catch (error) {
       throw plainError(error);
     }
+    const exempt = typeof guard.isExempt === 'function' && guard.isExempt(name) === true;
+    const { DATABASE_CALL_DEFAULT_MS } = await import('../guard/index.mjs');
+    const timeoutMs = exempt
+      ? Number.isFinite(options.timeoutMs)
+        ? options.timeoutMs
+        : DATABASE_CALL_DEFAULT_MS
+      : undefined;
     let result;
     try {
-      result = await guard.run(name, `handler ${handler}`, () => record.handlers[handler](sent, record.ctx));
+      const work = () => guard.run(name, `handler ${handler}`, () => record.handlers[handler](sent, record.ctx));
+      result =
+        timeoutMs === undefined
+          ? await work()
+          : await timeoutAfter(timeoutMs, work(), () =>
+              Object.assign(new Error(`handler ${handler} did not answer within ${timeoutMs} ms`), {
+                code: 'unavailable',
+                details: { reason: 'timeout', plugin: name, timeoutMs },
+              }),
+            );
     } catch (error) {
       throw plainError(error);
     }

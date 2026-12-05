@@ -156,8 +156,10 @@ test('a boot record that is not active stops the boot', async (t) => {
   const record = await readBootRecord(store);
   await store.transaction((tx) => flipBootRecord(tx, { expectedGeneration: record.generation, state: 'retired' }));
   await store.close();
-  await assert.rejects(createKernel({ env: {}, dataDir: dir, port: 0, write: quiet }), (error) =>
-    /^boot_record/.test(error.code),
+  await assert.rejects(
+    createKernel({ env: {}, dataDir: dir, port: 0, write: quiet }),
+    (error) =>
+      (error.code === 'boot_refused' || /^boot_record/.test(error.code)) && /retired/i.test(String(error.message)),
   );
 });
 

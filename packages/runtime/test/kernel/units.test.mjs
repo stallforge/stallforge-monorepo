@@ -20,16 +20,25 @@ test('exit codes: configuration, key and required-plugin problems are 2, everyth
   assert.equal(bootExitCode(new Error('m')), 1);
 });
 
-test('the boot record must be an active sqlite record', () => {
+test('the boot record must be sqlite or postgres and active or migrating', () => {
   assert.deepEqual(checkBootRecord({ provider: 'sqlite', generation: 1, state: 'active' }), {
     provider: 'sqlite',
     generation: 1,
     state: 'active',
   });
+  assert.deepEqual(checkBootRecord({ provider: 'postgres', generation: 2, state: 'active' }), {
+    provider: 'postgres',
+    generation: 2,
+    state: 'active',
+  });
+  assert.deepEqual(checkBootRecord({ provider: 'sqlite', generation: 1, state: 'migrating' }), {
+    provider: 'sqlite',
+    generation: 1,
+    state: 'migrating',
+  });
   for (const [record, code] of [
     [null, 'boot_record_missing'],
-    [{ provider: 'postgres', generation: 2, state: 'active' }, 'boot_record_provider'],
-    [{ provider: 'sqlite', generation: 1, state: 'migrating' }, 'boot_record_state'],
+    [{ provider: 'mysql', generation: 1, state: 'active' }, 'boot_record_provider'],
     [{ provider: 'sqlite', generation: 1, state: 'retired' }, 'boot_record_state'],
   ]) {
     assert.throws(

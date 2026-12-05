@@ -45,11 +45,18 @@ test('defaults load, values are typed, paths derive from the data folder, names 
   );
   assert.equal(config.gateDrainMs, 10_000);
   assert.equal(config.activation, 'swap');
+  assert.equal(config.jobs, 'inline');
+  assert.equal(config.workerHealthPort, 8081);
+  assert.equal(config.cachePollMs, 1000);
+  assert.equal(config.databaseConnectionPath, null);
   assert.equal(loadConfig({ [envName('GATE_DRAIN_MS')]: '2500' }).gateDrainMs, 2500);
   assert.equal(loadConfig({ [envName('ACTIVATION')]: 'restart' }).activation, 'restart');
+  assert.equal(loadConfig({ [envName('JOBS')]: 'worker' }).jobs, 'worker');
   assert.ok(problemsOf({ [envName('GATE_DRAIN_MS')]: '100' }).length >= 1);
   assert.ok(problemsOf({ [envName('GATE_DRAIN_MS')]: '200000' }).length >= 1);
   assert.ok(problemsOf({ [envName('ACTIVATION')]: 'hot' }).length >= 1);
+  assert.ok(problemsOf({ [envName('JOBS')]: 'sidecar' }).length >= 1);
+  assert.ok(problemsOf({ [envName('CACHE_POLL_MS')]: '60001' }).length >= 1);
   assert.equal(config.paths.systemDb, path.join(config.dataDir, 'system.db'));
   assert.ok(Object.isFrozen(config) && path.isAbsolute(config.dataDir));
   assert.deepEqual(derivePaths(config.dataDir), config.paths);
