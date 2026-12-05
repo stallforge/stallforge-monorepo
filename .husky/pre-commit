@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+# Auto-format staged files with Biome, re-stage them, block the commit if anything stays unformatable.
+# Limit: a partially staged file is fully re-staged by the second step.
+set -eu
+staged() { git diff --cached --name-only --diff-filter=ACMR -z; }
+[ -n "$(staged | tr -d '\0')" ] || exit 0
+staged | xargs -0 npx --no-install biome check --write --files-ignore-unknown=true --no-errors-on-unmatched
+staged | xargs -0 git add --
+staged | xargs -0 npx --no-install biome check --error-on-warnings --files-ignore-unknown=true --no-errors-on-unmatched

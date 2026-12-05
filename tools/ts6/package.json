@@ -1,0 +1,9 @@
+{
+  "name": "ts6-for-compiler-api-tools",
+  "private": true,
+  "type": "module",
+  "description": "TypeScript 6 under the name typescript, only for tools that need the compiler API. The repository default compiler is TypeScript 7.",
+  "devDependencies": {
+    "typescript": "npm:@typescript/typescript6@6.0.2"
+  }
+}

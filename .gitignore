@@ -1,0 +1,12 @@
+node_modules/
+.test-logs/
+dist/
+coverage/
+.env
+.env.*
+data/
+master.key
+.local/
+*.local.md
+tools/ts6/node_modules/
+.claude/settings.local.json

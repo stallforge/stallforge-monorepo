@@ -1,0 +1,42 @@
+{
+  "name": "stallforge-monorepo",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "plugins/*",
+    "templates/*"
+  ],
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "scripts": {
+    "lint": "node scripts/check-pins.mjs && biome check --error-on-warnings .",
+    "format": "biome check --write .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "node --test \"scripts/lib/*.test.mjs\" && npm run test --workspaces --if-present",
+    "test:unit": "npm test",
+    "test:contract": "node scripts/stage.mjs contract",
+    "test:route-policy": "node scripts/stage.mjs route-policy",
+    "test:import-boundary": "node scripts/stage.mjs import-boundary",
+    "test:conformance-sqlite": "node scripts/stage.mjs conformance-sqlite",
+    "test:conformance-pg": "node scripts/stage.mjs conformance-pg",
+    "test:soak": "node scripts/stage.mjs soak",
+    "test:load": "node scripts/stage.mjs load",
+    "test:e2e": "node scripts/stage.mjs e2e",
+    "ci:local": "bash scripts/ci-local.sh",
+    "sweep": "bash scripts/test-sweep.sh sweep",
+    "ts6:install": "npm --prefix tools/ts6 install --ignore-scripts",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@changesets/cli": "3.1.0",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "@types/node": "26.6.11",
+    "husky": "9.1.7",
+    "typescript": "7.0.2"
+  }
+}
