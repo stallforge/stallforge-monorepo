@@ -1,6 +1,7 @@
 {
   "name": "@stallforge/contracts",
   "version": "0.4.0",
+  "private": true,
   "description": "Schemas, specifications, golden vectors and tooling shared by every package",
   "license": "Apache-2.0",
   "type": "module",

@@ -1,6 +1,7 @@
 {
   "name": "@stallforge/cli",
   "version": "0.2.0",
+  "private": true,
   "description": "Command line for local development and plugin workflows",
   "license": "Apache-2.0",
   "type": "module",

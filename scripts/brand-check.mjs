@@ -17,6 +17,7 @@ export const PATH_ALLOWED = [
   'docs/',
   'scripts/',
   'infra/',
+  'freeze/',
   '.trail/',
 ];
 

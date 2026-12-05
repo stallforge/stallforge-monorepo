@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "note": "Edited only by the owner. A tool or an assistant must not change these values.",
+  "name": {
+    "npm_scope_registered": false,
+    "owner_waiver": null
+  },
+  "money_spot_check": {
+    "done": false,
+    "by": null,
+    "date": null,
+    "vectors_checked": []
+  },
+  "owner_actions": {
+    "github_repositories_created": false,
+    "first_push_confirmed": false,
+    "main_protected": false,
+    "signing_key_registered": false,
+    "cross_repo_token_set": false,
+    "trusted_publishing_configured": false
+  }
+}

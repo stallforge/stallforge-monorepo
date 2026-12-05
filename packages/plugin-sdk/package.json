@@ -1,6 +1,7 @@
 {
   "name": "@stallforge/plugin-sdk",
   "version": "0.4.0",
+  "private": true,
   "description": "SDK v0 for plugins, with a fake host and an always-serialize loopback transport",
   "license": "Apache-2.0",
   "type": "module",
