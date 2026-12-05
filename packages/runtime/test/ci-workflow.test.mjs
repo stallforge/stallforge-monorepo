@@ -42,3 +42,65 @@ test('the nightly job checks the node:sqlite surface on both lines on a schedule
   assert.ok(nightly.includes('schedule:') && nightly.includes('"26"') && nightly.includes('"24"'));
   assert.ok(nightly.includes('tools/check-sqlite-api.mjs') || nightly.includes('check:sqlite-api'));
 });
+
+/** Top-level job names from a workflow file (2-space indent under `jobs:`). */
+function jobNames(text) {
+  const names = [];
+  let inJobs = false;
+  for (const line of text.split('\n')) {
+    if (/^jobs:\s*$/.test(line)) {
+      inJobs = true;
+      continue;
+    }
+    if (!inJobs) continue;
+    if (/^[a-zA-Z]/.test(line) && !line.startsWith(' ')) break;
+    const match = /^ {2}([a-zA-Z0-9_-]+):\s*$/.exec(line);
+    if (match) names.push(match[1]);
+  }
+  return names;
+}
+
+test('merge gate carries PostgreSQL 18 jobs and never latest or password literals', () => {
+  assert.match(ci, /permissions:\s*\n\s*contents:\s*read/);
+  const names = jobNames(ci);
+  for (const name of ['postgres', 'scope-two-tenant', 'outbox-soak', 'crash-matrix', 'n1', 'conformance-pg18']) {
+    assert.ok(names.includes(name), name);
+  }
+  assert.ok(ci.includes('postgres:18') || /image:\s*postgres:18/.test(ci));
+  assert.ok(!/image:\s*postgres:16/.test(ci), 'PostgreSQL 16 belongs in nightly');
+  assert.ok(ci.includes('POSTGRES_HOST_AUTH_METHOD: trust'));
+  assert.ok(ci.includes('check:n1') || ci.includes('check-n1.mjs'));
+  assert.ok(ci.includes('"26.13.0"') && ci.includes('"24.15.0"'));
+  assert.doesNotMatch(ci, /image:\s*\S*latest/);
+  assert.doesNotMatch(ci, /POSTGRES_PASSWORD=/);
+  assert.ok(!ci.includes('secrets.') || [...ci.matchAll(/secrets\.([A-Z_]+)/g)].every((m) => m[1]));
+});
+
+test('nightly hosts PostgreSQL 16 and 19 plus long soak crash and n1', () => {
+  assert.match(nightly, /permissions:\s*\n\s*contents:\s*read/);
+  assert.ok(nightly.includes('schedule:') && nightly.includes('workflow_dispatch'));
+  const names = jobNames(nightly);
+  for (const name of ['postgres-19', 'postgres-matrix-long', 'soak-long', 'crash-long', 'n1']) {
+    assert.ok(names.includes(name), name);
+  }
+  assert.ok(
+    nightly.includes('postgres:16') ||
+      nightly.includes('pg: "16"') ||
+      /postgres:\$\{\{\s*matrix\.pg\s*\}\}/.test(nightly),
+  );
+  assert.ok(nightly.includes('postgres:19') || /pg:\s*"19"/.test(nightly));
+  assert.doesNotMatch(nightly, /image:\s*\S*latest/);
+});
+
+test('runtime scripts name the postgres and schema-compatibility commands', () => {
+  for (const name of [
+    'test:pg',
+    'test:conformance:pg',
+    'test:conformance-pg',
+    'test:readpath',
+    'check:n1',
+    'compose:secrets',
+  ]) {
+    assert.equal(typeof pkg.scripts[name], 'string', name);
+  }
+});

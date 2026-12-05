@@ -81,6 +81,206 @@ jobs:
           if-no-files-found: ignore
       - if: always()
         run: bash scripts/test-sweep.sh leak-check
+  postgres-19:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      STALLFORGE_TEST_PG_VERSION: "19"
+      PG_TEST_URL: postgres://postgres@127.0.0.1:5432/postgres
+      PG_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version-file: .node-version }
+      - name: Print PostgreSQL server version
+        run: psql "postgres://postgres@127.0.0.1:5432/postgres" -c 'SHOW server_version;'
+      - run: npm ci --ignore-scripts
+      - run: npm run build -w @stallforge/database-postgres
+      - run: bash scripts/test-sweep.sh preflight
+      - env:
+          PG_PLUGIN_BUNDLE: ${{ github.workspace }}/plugins/database-postgres/dist/database-postgres-0.1.0/index.mjs
+        run: npm run test:conformance-pg -w @stallforge/runtime
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 verified
+        with:
+          name: test-logs-postgres-19
+          path: .test-logs/
+          if-no-files-found: ignore
+      - if: always()
+        run: bash scripts/test-sweep.sh leak-check
+  postgres-matrix-long:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: ["16", "18", "19"]
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg }}
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      STALLFORGE_TEST_PG_VERSION: ${{ matrix.pg }}
+      PG_TEST_URL: postgres://postgres@127.0.0.1:5432/postgres
+      PG_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version-file: .node-version }
+      - name: Print PostgreSQL server version
+        run: psql "postgres://postgres@127.0.0.1:5432/postgres" -c 'SHOW server_version;'
+      - run: npm ci --ignore-scripts
+      - run: npm run build -w @stallforge/database-postgres
+      - run: bash scripts/test-sweep.sh preflight
+      - env:
+          PG_PLUGIN_BUNDLE: ${{ github.workspace }}/plugins/database-postgres/dist/database-postgres-0.1.0/index.mjs
+        run: npm run test:conformance-pg -w @stallforge/runtime
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 verified
+        with:
+          name: test-logs-postgres-matrix-${{ matrix.pg }}
+          path: .test-logs/
+          if-no-files-found: ignore
+      - if: always()
+        run: bash scripts/test-sweep.sh leak-check
+  soak-long:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PG_TEST_URL: postgres://postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version-file: .node-version }
+      - run: npm ci --ignore-scripts
+      - run: npm run build -w @stallforge/database-postgres
+      - run: bash scripts/test-sweep.sh preflight
+      - env:
+          PG_PLUGIN_BUNDLE: ${{ github.workspace }}/plugins/database-postgres/dist/database-postgres-0.1.0/index.mjs
+        run: node packages/runtime/tools/outbox-soak.mjs --seconds 600 --writers 8 --scopes 4
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 verified
+        with:
+          name: test-logs-soak-long
+          path: .test-logs/
+          if-no-files-found: ignore
+      - if: always()
+        run: bash scripts/test-sweep.sh leak-check
+  crash-long:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PG_TEST_URL: postgres://postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version-file: .node-version }
+      - run: npm ci --ignore-scripts
+      - run: npm run build -w @stallforge/database-postgres
+      - run: bash scripts/test-sweep.sh preflight
+      - env:
+          PG_PLUGIN_BUNDLE: ${{ github.workspace }}/plugins/database-postgres/dist/database-postgres-0.1.0/index.mjs
+        run: npm run test:crash:long -w @stallforge/runtime
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 verified
+        with:
+          name: test-logs-crash-long
+          path: .test-logs/
+          if-no-files-found: ignore
+      - if: always()
+        run: bash scripts/test-sweep.sh leak-check
+  n1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PG_TEST_URL: postgres://postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version-file: .node-version }
+      - run: npm ci --ignore-scripts
+      - run: npm run build -w @stallforge/database-postgres
+      - run: bash scripts/test-sweep.sh preflight
+      - run: npm run check:n1 -w @stallforge/runtime
+      - env:
+          PG_PLUGIN_BUNDLE: ${{ github.workspace }}/plugins/database-postgres/dist/database-postgres-0.1.0/index.mjs
+        run: node packages/runtime/tools/check-n1.mjs run
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 verified
+        with:
+          name: test-logs-n1
+          path: .test-logs/
+          if-no-files-found: ignore
+      - if: always()
+        run: bash scripts/test-sweep.sh leak-check
   load:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
