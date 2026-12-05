@@ -92,6 +92,7 @@ export interface PluginManifest {
   readonly type: string;
   readonly sdk: string;
   readonly entry?: string;
+  readonly required?: boolean;
   readonly capabilities: Capability[];
   readonly network?: { domains: string[] };
   readonly features?: string[];

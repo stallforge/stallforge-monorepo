@@ -154,6 +154,7 @@ function crossChecks(m) {
 export function normalizeManifest(manifest) {
   return {
     ...structuredClone(manifest),
+    required: manifest.required === true,
     features: manifest.features ? [...manifest.features] : [],
     slots: structuredClone(manifest.slots ?? []),
     dependencies: structuredClone(manifest.dependencies ?? []),

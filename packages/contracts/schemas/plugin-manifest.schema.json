@@ -14,6 +14,10 @@
     "type": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
     "sdk": { "$ref": "#/$defs/range" },
     "entry": { "$ref": "#/$defs/relative_path" },
+    "required": {
+      "type": "boolean",
+      "description": "True for a core plugin that cannot be disabled or removed. Default false."
+    },
     "capabilities": {
       "type": "array",
       "uniqueItems": true,

@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "license": "Apache-2.0",
   "type": "database",
-  "sdk": "^0.1.0",
+  "sdk": "^0.4.0",
   "entry": "index.mjs",
   "capabilities": ["settings:read", "audit:write", "events:emit"],
   "features": ["database.postgres"],
