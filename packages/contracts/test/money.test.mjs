@@ -343,10 +343,11 @@ test('the Python reference accepts the vectors and rejects a changed one', { ski
   }
 });
 
-test('the spec is marked provisional and keeps the human spot-check gate', () => {
+test('the spec is accepted after the human spot-check and keeps its section outline', () => {
   const spec = fs.readFileSync(path.join(root, 'specs/money.md'), 'utf8');
-  assert.match(spec, /\*\*Status: provisional\.\*\*/);
-  assert.match(spec, /No human has checked a vector/);
+  assert.match(spec, /\*\*Status: accepted\.\*\*/);
+  assert.doesNotMatch(spec, /\*\*Status: provisional\.\*\*/);
+  assert.match(spec, /money_spot_check/);
   for (const heading of [
     '## 1. Wire format',
     '## 2. Rounding',
