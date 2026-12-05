@@ -11,7 +11,8 @@
       "!.husky/_",
       "!.trail",
       "!.claude",
-      "!**/vectors/money-vectors.json"
+      "!**/vectors/money-vectors.json",
+      "!**/specs/slot-*.md"
     ]
   },
   "formatter": {

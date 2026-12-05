@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "slot": "cache",
+  "contract_version": "0.2.0",
+  "summary": "A key-value cache with optional expiry. Values are plain data and are copied in and out.",
+  "handlers": [
+    {
+      "name": "get",
+      "summary": "Read one key.",
+      "input": { "key": "key" },
+      "output": { "found": "bool", "value": "json" },
+      "errors": ["bad_input"]
+    },
+    {
+      "name": "set",
+      "summary": "Store one value, replacing any earlier value.",
+      "input": { "key": "key", "value": "json", "ttl_seconds?": "int:1:31536000" },
+      "output": { "stored": "bool" },
+      "errors": ["bad_input", "payload_too_large"]
+    },
+    {
+      "name": "delete",
+      "summary": "Remove one key.",
+      "input": { "key": "key" },
+      "output": { "deleted": "bool" },
+      "errors": ["bad_input"]
+    },
+    {
+      "name": "clear",
+      "summary": "Remove every key under a prefix, or every key.",
+      "input": { "prefix?": "key" },
+      "output": { "removed": "int:0" },
+      "errors": ["bad_input"]
+    }
+  ],
+  "events": [],
+  "rules": [
+    "A key that was never set, was deleted or has expired reads as found false with value null.",
+    "set replaces any earlier value; ttl_seconds, when given, makes the entry expire after that many seconds, and a plugin may expire it sooner but never later.",
+    "clear without a prefix removes every key; the result counts the keys removed."
+  ],
+  "cases": [
+    {
+      "id": "set-then-get",
+      "summary": "A stored value reads back unchanged.",
+      "steps": [
+        {
+          "handler": "set",
+          "input": { "key": "case:a", "value": { "n": 1 } },
+          "expect": { "output": { "stored": true } }
+        },
+        {
+          "handler": "get",
+          "input": { "key": "case:a" },
+          "expect": { "output": { "found": true, "value": { "n": 1 } } }
+        }
+      ]
+    },
+    {
+      "id": "missing-key-reads-as-absent",
+      "summary": "A key never set is absent.",
+      "steps": [
+        { "handler": "get", "input": { "key": "case:none" }, "expect": { "output": { "found": false, "value": null } } }
+      ]
+    },
+    {
+      "id": "delete-removes-the-key",
+      "summary": "A deleted key is gone and a second delete says so.",
+      "steps": [
+        { "handler": "set", "input": { "key": "case:b", "value": 1 }, "expect": { "output": { "stored": true } } },
+        { "handler": "delete", "input": { "key": "case:b" }, "expect": { "output": { "deleted": true } } },
+        { "handler": "delete", "input": { "key": "case:b" }, "expect": { "output": { "deleted": false } } },
+        { "handler": "get", "input": { "key": "case:b" }, "expect": { "output": { "found": false } } }
+      ]
+    },
+    {
+      "id": "clear-by-prefix",
+      "summary": "Clearing a prefix removes only the keys under it.",
+      "steps": [
+        { "handler": "set", "input": { "key": "p:1", "value": 1 }, "expect": { "output": { "stored": true } } },
+        { "handler": "set", "input": { "key": "p:2", "value": 2 }, "expect": { "output": { "stored": true } } },
+        { "handler": "set", "input": { "key": "q:1", "value": 3 }, "expect": { "output": { "stored": true } } },
+        { "handler": "clear", "input": { "prefix": "p:" }, "expect": { "output": { "removed": 2 } } },
+        { "handler": "get", "input": { "key": "q:1" }, "expect": { "output": { "found": true, "value": 3 } } }
+      ]
+    }
+  ]
+}

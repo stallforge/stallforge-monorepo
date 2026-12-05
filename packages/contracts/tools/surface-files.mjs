@@ -12,6 +12,7 @@ export const CONTRACT_PATTERNS = [
   'error-codes.json',
   'event-catalog.json',
   'specs/*.md',
+  'slot-shapes/*.json',
   'vectors/money-vectors.json',
   'types/*.d.ts',
 ];
