@@ -21,7 +21,9 @@ const IDENT = /^[a-z][a-z0-9_]{0,60}$/;
 const MAX_MINOR = 9223372036854775807n;
 const ISO = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?Z$/;
 const COMPARE = { gt: '>', gte: '>=', lt: '<', lte: '<=' };
+const ADDABLE = new Set(['integer', 'bigint_string', 'money']);
 const WIDE = (type) => type === 'bigint_string' || type === 'money';
+/** @param {string} message @param {unknown} [details] */
 const bad = (message, details = null) => new DataError('bad_input', message, details);
 
 function isJson(value, depth = 0) {
@@ -41,6 +43,7 @@ function isIso(value) {
 }
 const canonicalTime = (value) => {
   const match = ISO.exec(value);
+  if (match === null) throw bad(`timestamp is not valid`, { reason: 'bad_value' });
   return `${match[1]}.${(match[2] ?? '').padEnd(6, '0')}Z`;
 };
 const VALUE_CHECKS = {
@@ -382,6 +385,149 @@ export function createSqliteDataBackend({ store, clock = () => new Date() }) {
     await db.run(`DELETE FROM ${meta.physical} WHERE scope_key = ? AND id = ?`, [ctx.scope.key, found.id]);
     return { deleted: true };
   }
+  function guardSql(column, type, op, value, params) {
+    params.push(toParam(type, value));
+    if (op === 'eq') return `${column} IS ?`;
+    if (op === 'ne') return `${column} IS NOT ?`;
+    return `${column} ${COMPARE[op]} ?`;
+  }
+  function guardHolds(type, stored, op, value) {
+    if (op === 'eq') return Object.is(stored, norm(type, value)) || (stored === null && value === null);
+    if (op === 'ne') return !(Object.is(stored, norm(type, value)) || (stored === null && value === null));
+    if (stored === null || value === null) return false;
+    if (WIDE(type)) {
+      const left = BigInt(stored);
+      const right = BigInt(value);
+      if (op === 'gt') return left > right;
+      if (op === 'gte') return left >= right;
+      if (op === 'lt') return left < right;
+      return left <= right;
+    }
+    if (type === 'timestamp_iso') {
+      const left = Date.parse(stored);
+      const right = Date.parse(canonicalTime(value));
+      if (op === 'gt') return left > right;
+      if (op === 'gte') return left >= right;
+      if (op === 'lt') return left < right;
+      return left <= right;
+    }
+    if (op === 'gt') return stored > value;
+    if (op === 'gte') return stored >= value;
+    if (op === 'lt') return stored < value;
+    return stored <= value;
+  }
+  async function doAdjust(db, ctx, input) {
+    const meta = metaFor(ctx.plugin, input.table);
+    const add = input.add ?? {};
+    const set = input.set ?? {};
+    for (const name of Object.keys(add)) {
+      const column = meta.columns.get(name);
+      if (!column)
+        throw bad(`column "${name}" is not declared in table "${meta.name}"`, {
+          reason: 'unknown_column',
+          column: name,
+        });
+      if (!ADDABLE.has(column.type))
+        throw bad(`column "${name}" cannot be added to`, { reason: 'not_numeric', column: name });
+      if (name in set) throw bad(`column "${name}" is in both add and set`, { reason: 'add_and_set', column: name });
+      if (column.type === 'integer' && typeof add[name] !== 'number')
+        throw bad(`column "${name}" takes an integer delta`, { reason: 'bad_delta', column: name });
+      if (WIDE(column.type)) {
+        const delta = add[name];
+        if (typeof delta !== 'number' && typeof delta !== 'string')
+          throw bad(`column "${name}" takes a numeric delta`, { reason: 'bad_delta', column: name });
+        try {
+          BigInt(delta);
+        } catch {
+          throw bad(`column "${name}" takes a numeric delta`, { reason: 'bad_delta', column: name });
+        }
+      }
+    }
+    checkRow(meta, set, true);
+    const guards = input.require ?? [];
+    for (const guard of guards) {
+      const column = meta.columns.get(guard.field);
+      if (!column || column.type === 'json')
+        throw bad(`guard column "${guard.field}" is not comparable`, {
+          reason: 'unknown_column',
+          column: guard.field,
+        });
+      checkValue(guard.field, column.type, guard.op === 'eq' || guard.op === 'ne', guard.value);
+    }
+    const stamp = nowIso(clock());
+    const params = [];
+    const sets = ['version = version + 1', 'updated_at = ?'];
+    params.push(stamp);
+    for (const [name, delta] of Object.entries(add)) {
+      const type = meta.columns.get(name).type;
+      params.push(WIDE(type) ? BigInt(delta) : delta);
+      sets.push(`${name} = ${name} + ?`);
+    }
+    const patch = Object.fromEntries(
+      Object.entries(set).map(([name, value]) => [name, norm(meta.columns.get(name).type, value)]),
+    );
+    for (const [name, value] of Object.entries(patch)) {
+      params.push(toParam(meta.columns.get(name).type, value));
+      sets.push(`${name} = ?`);
+    }
+    const where = ['scope_key = ?', 'id = ?'];
+    params.push(ctx.scope.key, input.id);
+    for (const name of Object.keys(add)) where.push(`${name} IS NOT NULL`);
+    for (const [name, delta] of Object.entries(add)) {
+      const type = meta.columns.get(name).type;
+      if (type === 'integer') {
+        params.push(delta);
+        where.push(`(${name} + ?) BETWEEN -9007199254740991 AND 9007199254740991`);
+      } else {
+        params.push(BigInt(delta), MAX_MINOR);
+        where.push(`(${name} + ?) BETWEEN 0 AND ?`);
+      }
+    }
+    for (const guard of guards)
+      where.push(guardSql(guard.field, meta.columns.get(guard.field).type, guard.op, guard.value, params));
+    const result = await db.run(`UPDATE ${meta.physical} SET ${sets.join(', ')} WHERE ${where.join(' AND ')}`, params);
+    if ((result?.changes ?? 0) > 0) {
+      const stored = await fetchRow(db, ctx, meta, input.id);
+      if (stored === null) throw notFound(meta.name, input.id);
+      return stored;
+    }
+    const found = await fetchRow(db, ctx, meta, input.id);
+    if (found === null) throw notFound(meta.name, input.id);
+    for (const [index, guard] of guards.entries()) {
+      const type = meta.columns.get(guard.field).type;
+      if (!guardHolds(type, found[guard.field], guard.op, guard.value))
+        throw new DataError('precondition_failed', `guard ${index} on "${guard.field}" did not hold`, {
+          index,
+          field: guard.field,
+          table: meta.name,
+          id: found.id,
+        });
+    }
+    for (const name of Object.keys(add)) {
+      if (found[name] === null)
+        throw bad(`column "${name}" is null and cannot be adjusted`, { reason: 'null_column', column: name });
+      const type = meta.columns.get(name).type;
+      try {
+        if (type === 'integer') {
+          const next = found[name] + add[name];
+          if (!Number.isSafeInteger(next))
+            throw bad(`adjusting "${name}" leaves the allowed range`, { reason: 'out_of_range', column: name });
+        } else {
+          const next = BigInt(found[name]) + BigInt(add[name]);
+          if (next < 0n || next > MAX_MINOR)
+            throw bad(`adjusting "${name}" leaves the allowed range`, { reason: 'out_of_range', column: name });
+        }
+      } catch (error) {
+        if (error instanceof DataError) throw error;
+        throw bad(`adjusting "${name}" leaves the allowed range`, { reason: 'out_of_range', column: name });
+      }
+    }
+    throw new DataError('conflict', 'the row changed at the same time; try again', {
+      table: meta.name,
+      id: input.id,
+      retryable: true,
+    });
+  }
   async function doGet(db, ctx, input) {
     const meta = metaFor(ctx.plugin, input.table);
     checkFields(meta, input.fields);
@@ -494,6 +640,8 @@ export function createSqliteDataBackend({ store, clock = () => new Date() }) {
         return doInsertIfAbsent(db, ctx, operation);
       case 'update':
         return view(await doUpdate(db, ctx, operation));
+      case 'adjust':
+        return view(await doAdjust(db, ctx, operation));
       default:
         return doDelete(db, ctx, operation);
     }
@@ -522,6 +670,8 @@ export function createSqliteDataBackend({ store, clock = () => new Date() }) {
         return view(await doUpdate(db, ctx, input));
       case 'delete':
         return doDelete(db, ctx, input);
+      case 'adjust':
+        return view(await doAdjust(db, ctx, input));
       default:
         return doBatch(db, ctx, input);
     }
@@ -539,8 +689,9 @@ export function createSqliteDataBackend({ store, clock = () => new Date() }) {
     const where = scopeOf(scope);
     if (!OPERATIONS.includes(op)) throw new DataError('unknown_method', `data operation "${op}" does not exist`, null);
     const validate = validators[op];
+    if (validate === undefined) throw new DataError('unknown_method', `data operation "${op}" does not exist`, null);
     if (!validate(input)) {
-      const errors = validate.errors.slice(0, 10).map((e) => `${e.instancePath || '(input)'}: ${e.message}`);
+      const errors = (validate.errors ?? []).slice(0, 10).map((e) => `${e.instancePath || '(input)'}: ${e.message}`);
       throw bad('input does not match the data API shape', { reason: 'schema', errors });
     }
     const ctx = { plugin, scope: where };

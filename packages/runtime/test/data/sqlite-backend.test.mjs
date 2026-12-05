@@ -3,13 +3,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { dataBackendCases, TABLES } from '#contracts/src/data-api/conformance-cases.mjs';
 import { createReferenceStore } from '#contracts/src/data-api/reference-store.mjs';
 import { createRun } from '../../../../scripts/lib/test-resources.mjs';
 import { assertDataBackend } from '../../src/data/backend.mjs';
 import { createSqliteDataBackend } from '../../src/data/sqlite-backend.mjs';
 import { applyTables, physicalTable } from '../../src/loader/tables.mjs';
 import { prepareSystemStore } from '../../src/store/index.mjs';
-import { dataBackendCases, TABLES } from './conformance.mjs';
 import { localDataCases } from './local-cases.mjs';
 
 const A = { tenant: 't1', store: 's1' };
