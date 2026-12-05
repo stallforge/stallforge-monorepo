@@ -303,7 +303,7 @@ test('error envelope, request id and shutdown refusal', async () => {
     [boom.status, boom.json.error.code, boom.json.error.message.includes('secret')],
     [500, 'internal_error', false],
   );
-  assert.ok(log.records().some((r) => r.event === 'request_failed'));
+  assert.ok(log.records().some((r) => r.msg === 'request_failed'));
   assert.equal((await call(layer, 'GET', '/t/err/bad-status')).status, 500);
 
   const keep = await call(layer, 'GET', '/t/err/listed', { headers: { 'x-request-id': 'keep-this-id-01' } });

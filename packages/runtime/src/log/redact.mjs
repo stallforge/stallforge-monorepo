@@ -28,8 +28,10 @@ export function redact(value, limits = {}) {
         return Number.isFinite(input) ? input : String(input);
       case 'bigint':
         return input.toString();
-      case 'string':
+      case 'string': {
+        if (/^(Bearer|Basic)\s+\S+/i.test(input)) return REDACTED;
         return input.length > maxString ? `${input.slice(0, maxString)}...[truncated]` : input;
+      }
       case 'function':
       case 'symbol':
         return `[${typeof input}]`;

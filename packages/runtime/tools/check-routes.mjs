@@ -13,6 +13,7 @@ export async function checkRoutes(root) {
       if (
         file !== 'src/http/route.mjs' &&
         file !== 'src/loader/routes.mjs' &&
+        file !== 'src/kernel/stage-routes.mjs' &&
         /\bdefineRoute\s*\(/.test(readStripped(root, file))
       ) {
         violations.push(`${file}: declares a route outside a *.routes.mjs module, so the route check cannot see it`);

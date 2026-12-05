@@ -81,3 +81,9 @@ test('fields cannot overwrite time, level or message; child loggers merge base f
   });
   assert.doesNotThrow(() => broken.error('still fine'));
 });
+
+test('Bearer and Basic credential-looking strings are redacted as values', () => {
+  assert.equal(redact('Bearer abc.def'), REDACTED);
+  assert.equal(redact('Basic dXNlcjpwYXNz'), REDACTED);
+  assert.equal(redact(new Error('Bearer token')).message, REDACTED);
+});

@@ -67,7 +67,7 @@ test('one route through a real socket: validation, access control, envelope, hea
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   }
-  const record = log.records().find((r) => r.event === 'http_request' && r.route === '/api/echo' && r.status === 201);
+  const record = log.records().find((r) => r.msg === 'http_request' && r.route === '/api/echo' && r.status === 201);
   assert.deepEqual([record?.method, record?.actor_id], ['POST', 'staff-1']);
   assert.equal(
     log.lines.some((line) => line.includes('Bearer')),
