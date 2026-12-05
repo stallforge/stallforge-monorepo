@@ -1,0 +1,16 @@
+{
+  "manifest_version": 0,
+  "name": "ref-event-subscriber",
+  "version": "0.2.0",
+  "license": "Apache-2.0",
+  "type": "event-subscriber",
+  "sdk": "^0.4.0",
+  "entry": "index.mjs",
+  "capabilities": [],
+  "slots": [
+    {
+      "slot": "event-subscriber",
+      "mode": "fan-out"
+    }
+  ]
+}

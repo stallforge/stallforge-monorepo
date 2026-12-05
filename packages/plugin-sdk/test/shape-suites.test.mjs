@@ -14,14 +14,6 @@ import { referenceDir } from '../tools/lib/reference.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Slots whose reference plugin is still being written. The last reference-plugin task empties this list.
 const PENDING = [
-  'queue',
-  'lock',
-  'file-storage',
-  'search',
-  'database',
-  'audit-sink',
-  'telemetry-exporter',
-  'event-subscriber',
   'fulfillment',
   'tax',
   'notification',
