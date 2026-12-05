@@ -194,7 +194,7 @@
       "id": "file:slots.json",
       "kind": "contract-file",
       "path": "slots.json",
-      "signature_hash": "3f335d04f17f184222362ff88be04cc009871b1c37f4a6c0035172c58bb66ab1",
+      "signature_hash": "98fef32c64d5763ff1c26621bd3bf237642aaebf18e6962270fc08bf8ca33478",
       "stability": "experimental"
     },
     {
