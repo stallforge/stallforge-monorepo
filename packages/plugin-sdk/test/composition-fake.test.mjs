@@ -140,9 +140,9 @@ test('nested call chains deeper than 8 fail with unavailable naming the depth li
     export const handlers = {
       async bounce(input, ctx) {
         return ctx.sdk.plugins.call({
-          plugin: input.next,
+          plugin: input.peer,
           service: 'bounce',
-          input: { next: input.next, hops: (input.hops ?? 0) + 1 },
+          input: { peer: input.self, self: input.peer, hops: (input.hops ?? 0) + 1 },
         });
       },
     };
@@ -182,7 +182,7 @@ test('nested call chains deeper than 8 fail with unavailable naming the depth li
       starter.plugin.sdk.plugins.call({
         plugin: 'alpha',
         service: 'bounce',
-        input: { next: 'beta', hops: 0 },
+        input: { peer: 'beta', self: 'alpha', hops: 0 },
       }),
     (error) => error.code === 'unavailable' && /depth|8/.test(error.message),
   );

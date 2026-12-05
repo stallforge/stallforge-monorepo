@@ -23,6 +23,8 @@ export const METHODS = Object.freeze({
   'crypto.compare': 'crypto:use',
   'audit.record': 'audit:write',
   'i18n.translate': 'i18n:read',
+  'slots.call': 'slots:call',
+  'plugins.call': 'plugins:call',
 });
 
 export function deniedError(capability, method) {

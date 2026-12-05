@@ -709,6 +709,13 @@
       "signature_hash": "6dfbaa89925f1db9a0e839416a08c36d75c49591bb9c0250e8782ce00b856f50"
     },
     {
+      "id": "sdk:plugins.call",
+      "kind": "method",
+      "signature": "plugins.call(input: { plugin: string; service: string; input?: Plain }): Promise<Plain>",
+      "stability": "stable",
+      "signature_hash": "9cc2a4986fdce420aeac0509740b8aac7c799128d8cd0178044b4c1d07c311ba"
+    },
+    {
       "id": "sdk:rules.plain-data",
       "kind": "module",
       "signature": "null, boolean, finite number, string, array and plain object only; no function, class instance, Date, Map, Set, typed array, Buffer, bigint, symbol, undefined, promise, Error, cycle or accessor",
@@ -737,6 +744,13 @@
       "signature_hash": "ec845d603032413c2359f968cae8b6268d0d7d83bab6df8098581f10180f0dcc"
     },
     {
+      "id": "sdk:slots.call",
+      "kind": "method",
+      "signature": "slots.call(input: { slot: string; handler: string; input?: Plain; provider?: string }): Promise<Plain>",
+      "stability": "stable",
+      "signature_hash": "2cf6ee2154de1038eefc2fc773fa4d15f7c85db9bb854a6841d0ea9a6c17b19a"
+    },
+    {
       "id": "sdk:subpath.conformance",
       "kind": "subpath",
       "signature": "CONFORMANCE_GROUPS, runHostConformance(adapter, { skip, only, onlyCases }), createTestkitAdapter()",
@@ -749,6 +763,13 @@
       "signature": "HOST_LIMITS, resolveLimits(partial), INSTANCE_METHODS, assertAdapter(adapter), assertInstance(instance), lowerHeaders(headers), matchRoute(template, path), normalizeRouteRequest(request), normalizeRouteAnswer(answer), errorAnswer(error), createGuard(options)",
       "stability": "experimental",
       "signature_hash": "ebf35ad0f0154d9c592e5d9147928dd4aa767c9831c902adda21eac37c9f3af1"
+    },
+    {
+      "id": "sdk:subpath.money",
+      "kind": "subpath",
+      "signature": "calculate, allocate, roundDiv, parseMinor, exponentFor, EXPONENTS",
+      "stability": "experimental",
+      "signature_hash": "62fd58d3700fd91d994546c8b4ceef7ecd19cf05acf7768fa2f7c532ccea0685"
     },
     {
       "id": "sdk:subpath.scan",

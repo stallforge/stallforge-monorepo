@@ -84,6 +84,27 @@ export interface I18nArea {
   translate(key: string, options?: { locale?: string; vars?: Record<string, string | number> }): Promise<string>;
 }
 
+export interface SlotsCallInput {
+  slot: string;
+  handler: string;
+  input?: Plain;
+  provider?: string;
+}
+
+export interface PluginsCallInput {
+  plugin: string;
+  service: string;
+  input?: Plain;
+}
+
+export interface SlotsArea {
+  call(input: SlotsCallInput): Promise<Plain>;
+}
+
+export interface PluginsArea {
+  call(input: PluginsCallInput): Promise<Plain>;
+}
+
 export interface Sdk {
   readonly data: DataArea;
   readonly numbers: NumbersArea;
@@ -94,6 +115,8 @@ export interface Sdk {
   readonly crypto: CryptoArea;
   readonly audit: AuditArea;
   readonly i18n: I18nArea;
+  readonly slots: SlotsArea;
+  readonly plugins: PluginsArea;
 }
 
 export interface PluginContext {

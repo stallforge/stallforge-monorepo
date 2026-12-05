@@ -50,6 +50,11 @@ export const SDK_SURFACE = Object.freeze([
     'i18n.translate',
     'i18n.translate(key: string, options?: { locale?: string; vars?: Record<string, string | number> }): Promise<string>',
   ),
+  method(
+    'slots.call',
+    'slots.call(input: { slot: string; handler: string; input?: Plain; provider?: string }): Promise<Plain>',
+  ),
+  method('plugins.call', 'plugins.call(input: { plugin: string; service: string; input?: Plain }): Promise<Plain>'),
   rule('plugin.activate', 'default.activate(ctx: PluginContext): Promise<void>'),
   rule('plugin.dispose', 'default.dispose?(): Promise<void>'),
   rule(
@@ -99,4 +104,5 @@ export const SDK_SURFACE = Object.freeze([
     'testkit',
     'createFixture(options), baseManifest(extra), makePluginDir(options), trackTimers(), withTimerCheck(fn)',
   ),
+  subpath('money', 'calculate, allocate, roundDiv, parseMinor, exponentFor, EXPONENTS'),
 ]);

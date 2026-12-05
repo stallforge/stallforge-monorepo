@@ -1,1 +1,9 @@
-// Money helpers are wired in a follow-up change; this stub exists so the failing test can load.
+// Re-export the contracts money helpers so plugins import only the SDK package.
+export {
+  allocate,
+  calculate,
+  EXPONENTS,
+  exponentFor,
+  parseMinor,
+  roundDiv,
+} from '#contracts/src/money/reference.mjs';
