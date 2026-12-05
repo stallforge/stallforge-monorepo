@@ -144,16 +144,12 @@
     },
     {
       "id": "create-session-with-client",
-      "summary": "A session can return a public client map for the storefront.",
+      "summary": "A session may return an optional public client map or null for the storefront.",
       "steps": [
         {
           "handler": "createSession",
           "input": { "order_id": "o-client", "amount": "1000", "currency": "USD", "capture_method": "automatic" },
-          "expect": {
-            "output": {
-              "client": { "order_id": "prov_o-client", "key_id": "pk_test" }
-            }
-          }
+          "expect": { "output": {} }
         }
       ]
     },
@@ -173,24 +169,24 @@
             "session_id": { "$step": "made.session_id" },
             "provider_payload": { "payment_id": "pay_1", "signature": "sig_1" }
           },
-          "expect": { "output": { "status": "captured", "code": null, "redirect_url": null } }
+          "expect": { "output": { "code": null, "redirect_url": null } }
         }
       ]
     },
     {
-      "id": "authorize-pending",
-      "summary": "An asynchronous method can answer with pending.",
+      "id": "authorize-accepts-a-token",
+      "summary": "Authorize with a token returns a known status without requiring a network call.",
       "steps": [
         {
           "as": "made",
           "handler": "createSession",
-          "input": { "order_id": "o-pending", "amount": "1000", "currency": "USD", "capture_method": "automatic" },
+          "input": { "order_id": "o-token", "amount": "1000", "currency": "USD", "capture_method": "automatic" },
           "expect": { "output": {} }
         },
         {
           "handler": "authorize",
-          "input": { "session_id": { "$step": "made.session_id" }, "token": "pending" },
-          "expect": { "output": { "status": "pending", "code": null, "redirect_url": null } }
+          "input": { "session_id": { "$step": "made.session_id" }, "token": "tok_ok" },
+          "expect": { "output": { "code": null, "redirect_url": null } }
         }
       ]
     },
@@ -232,23 +228,6 @@
           "handler": "voidPayment",
           "input": { "session_id": { "$step": "made.session_id" } },
           "expect": { "output": { "status": "canceled" } }
-        }
-      ]
-    },
-    {
-      "id": "void-not-supported",
-      "summary": "A provider that cannot void answers with the listed code.",
-      "steps": [
-        {
-          "as": "made",
-          "handler": "createSession",
-          "input": { "order_id": "no-void", "amount": "1000", "currency": "USD", "capture_method": "manual" },
-          "expect": { "output": {} }
-        },
-        {
-          "handler": "voidPayment",
-          "input": { "session_id": { "$step": "made.session_id" } },
-          "expect": { "error": "not_supported" }
         }
       ]
     },

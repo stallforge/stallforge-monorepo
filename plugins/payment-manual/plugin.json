@@ -1,0 +1,53 @@
+{
+  "manifest_version": 0,
+  "name": "payment-manual",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "payment",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": ["data:own", "events:emit"],
+  "slots": [
+    {
+      "slot": "payment",
+      "mode": "multi"
+    }
+  ],
+  "tables": [
+    {
+      "name": "sessions",
+      "columns": [
+        { "name": "session_id", "type": "text", "nullable": true },
+        { "name": "order_id", "type": "text" },
+        { "name": "status", "type": "text" },
+        { "name": "amount", "type": "money" },
+        { "name": "currency", "type": "text" },
+        { "name": "capture_method", "type": "text" },
+        { "name": "captured", "type": "money" }
+      ],
+      "unique": [["session_id"]],
+      "indexes": [{ "columns": ["order_id"] }]
+    },
+    {
+      "name": "refunds",
+      "columns": [
+        { "name": "refund_key", "type": "text" },
+        { "name": "session_id", "type": "text" },
+        { "name": "amount", "type": "money" },
+        { "name": "status", "type": "text" }
+      ],
+      "unique": [["refund_key"]],
+      "indexes": [{ "columns": ["session_id"] }]
+    }
+  ],
+  "events": {
+    "emits": ["payment.status_changed"]
+  },
+  "webhooks": [
+    {
+      "name": "provider",
+      "handler": "handleWebhook"
+    }
+  ]
+}

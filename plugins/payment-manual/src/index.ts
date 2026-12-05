@@ -1,0 +1,159 @@
+import type { Plain, PluginContext, PluginModule } from '#sdk';
+import { parseMinor } from '#sdk/money';
+
+type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
+
+const fail = (code: string, message: string) => Object.assign(new Error(message), { code });
+
+function amountOf(value: unknown, label: string): string {
+  if (typeof value !== 'string') throw fail('bad_input', `${label} must be a digit string of minor units`);
+  try {
+    parseMinor(value, label);
+  } catch {
+    throw fail('bad_input', `${label} must be a digit string of minor units`);
+  }
+  return value;
+}
+
+async function loadSession(ctx: PluginContext, sessionId: unknown): Promise<Row> {
+  const page = await ctx.sdk.data.list({
+    table: 'sessions',
+    where: { session_id: String(sessionId) },
+    limit: 1,
+  });
+  if (page.items.length === 0) throw fail('not_found', `session ${String(sessionId)} was not found`);
+  return page.items[0] as Row;
+}
+
+async function setStatus(ctx: PluginContext, row: Row, patch: Record<string, Plain>): Promise<Row> {
+  const next = (await ctx.sdk.data.update({
+    table: 'sessions',
+    id: row.id,
+    patch,
+    expected_version: row.version,
+  })) as Row;
+  await ctx.sdk.events.emit('payment.status_changed', {
+    session_id: next.session_id,
+    status: next.status,
+  });
+  return next;
+}
+
+// biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
+export default {
+  async activate() {},
+  async dispose() {},
+} satisfies PluginModule;
+
+export const handlers = {
+  async createSession(input: Record<string, unknown>, ctx: PluginContext) {
+    const amount = amountOf(input.amount, 'amount');
+    const orderId = String(input.order_id);
+    const captureMethod = input.capture_method === 'manual' ? 'manual' : 'automatic';
+    if (input.test_mode === true) {
+      // Manual provider has no sandbox credentials to refuse.
+    }
+    const created = (await ctx.sdk.data.insert({
+      table: 'sessions',
+      row: {
+        order_id: orderId,
+        status: 'created',
+        amount,
+        currency: String(input.currency),
+        capture_method: captureMethod,
+        captured: '0',
+      },
+    })) as Row;
+    const sessionId = `ps_${created.id}`;
+    const row = await setStatus(ctx, created, { session_id: sessionId });
+    return {
+      session_id: row.session_id,
+      status: 'created' as const,
+      client: null,
+    };
+  },
+
+  async authorize(input: Record<string, unknown>, ctx: PluginContext) {
+    const row = await loadSession(ctx, input.session_id);
+    const hasToken = typeof input.token === 'string' && input.token.length > 0;
+    const hasPayload = input.provider_payload !== undefined && input.provider_payload !== null;
+    if (!hasToken && !hasPayload) throw fail('bad_input', 'authorize needs token or provider_payload');
+    // Any token or payload is accepted; this provider never answers pending and never declines.
+    const next = await setStatus(ctx, row, { status: 'authorized' });
+    return { status: next.status, code: null, redirect_url: null };
+  },
+
+  async completeAction(input: Record<string, unknown>, ctx: PluginContext) {
+    const row = await loadSession(ctx, input.session_id);
+    if (row.status !== 'requires_action') throw fail('bad_input', 'the session is not waiting for an action');
+    const next = await setStatus(ctx, row, { status: 'authorized' });
+    return { status: next.status };
+  },
+
+  async capture(input: Record<string, unknown>, ctx: PluginContext) {
+    const row = await loadSession(ctx, input.session_id);
+    if (row.status !== 'authorized') throw fail('bad_input', 'only an authorized session can be captured');
+    const amount = input.amount === undefined ? String(row.amount) : amountOf(input.amount, 'amount');
+    if (parseMinor(amount, 'amount') > parseMinor(String(row.amount), 'amount')) {
+      throw fail('bad_input', 'capture is more than the authorized amount');
+    }
+    const next = await setStatus(ctx, row, { status: 'captured', captured: amount });
+    return { status: next.status, captured: String(next.captured) };
+  },
+
+  async voidPayment(input: Record<string, unknown>, ctx: PluginContext) {
+    const row = await loadSession(ctx, input.session_id);
+    if (row.status === 'captured' || row.status === 'refunded') {
+      throw fail('not_supported', 'a captured payment cannot be voided');
+    }
+    const next = await setStatus(ctx, row, { status: 'canceled' });
+    return { status: next.status };
+  },
+
+  async refund(input: Record<string, unknown>, ctx: PluginContext) {
+    const row = await loadSession(ctx, input.session_id);
+    const refundKey = String(input.refund_key);
+    const amount = amountOf(input.amount, 'amount');
+    const prior = await ctx.sdk.data.list({
+      table: 'refunds',
+      where: { refund_key: refundKey },
+      limit: 1,
+    });
+    if (prior.items.length > 0) {
+      const first = prior.items[0] as Row;
+      return { status: String(first.status), refunded: String(first.amount) };
+    }
+    if (row.status !== 'captured') throw fail('refund_rejected', 'only a captured session can be refunded');
+    if (parseMinor(amount, 'amount') > parseMinor(String(row.captured), 'captured')) {
+      throw fail('refund_rejected', 'the refund is more than the captured amount');
+    }
+    const next = await setStatus(ctx, row, { status: 'refunded' });
+    await ctx.sdk.data.insert({
+      table: 'refunds',
+      row: {
+        refund_key: refundKey,
+        session_id: String(row.session_id),
+        amount,
+        status: next.status,
+      },
+    });
+    return { status: next.status, refunded: amount };
+  },
+
+  async getStatus(input: Record<string, unknown>, ctx: PluginContext) {
+    const row = await loadSession(ctx, input.session_id);
+    return {
+      session_id: String(row.session_id),
+      order_id: String(row.order_id),
+      status: String(row.status),
+      amount: String(row.amount),
+      currency: String(row.currency),
+      captured: String(row.captured),
+    };
+  },
+
+  async handleWebhook(_input: Record<string, unknown>, _ctx: PluginContext) {
+    // Manual provider has no provider events; acknowledge every delivery.
+    return { status: 200, body_text: '' };
+  },
+};
