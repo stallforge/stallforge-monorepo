@@ -1,0 +1,34 @@
+{
+  "manifest_version": 0,
+  "name": "pricing",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "pricing",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": ["data:own"],
+  "policies": [{ "resource": "pricing", "operations": ["write"] }],
+  "tables": [
+    {
+      "name": "prices",
+      "columns": [
+        { "name": "variant_id", "type": "text" },
+        { "name": "currency", "type": "text" },
+        { "name": "amount", "type": "money" }
+      ],
+      "unique": [["variant_id", "currency"]],
+      "indexes": [{ "columns": ["variant_id"] }, { "columns": ["currency"] }]
+    }
+  ],
+  "routes": [
+    {
+      "method": "PUT",
+      "path": "/prices",
+      "handler": "putPrice",
+      "policy": "pricing:write",
+      "idempotency": "optional"
+    }
+  ],
+  "services": [{ "name": "price_lines", "handler": "priceLines" }]
+}
