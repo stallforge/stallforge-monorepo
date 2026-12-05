@@ -7,10 +7,20 @@ import AjvModule from 'ajv/dist/2020.js';
 import { uuidv7 } from '../ids.mjs';
 
 const Ajv2020 = AjvModule.default ?? AjvModule;
-export const OPERATIONS = Object.freeze(['get', 'list', 'insert', 'insert_if_absent', 'update', 'delete', 'batch']);
+export const OPERATIONS = Object.freeze([
+  'get',
+  'list',
+  'insert',
+  'insert_if_absent',
+  'update',
+  'delete',
+  'batch',
+  'adjust',
+]);
 const RESERVED = ['id', 'tenant_id', 'store_id', 'version', 'created_at', 'updated_at'];
 const OUTPUT_HOST_COLUMNS = ['id', 'version', 'created_at', 'updated_at'];
 const MAX_MINOR = 9223372036854775807n;
+const ADDABLE = new Set(['integer', 'bigint_string', 'money']);
 
 const ajv = new Ajv2020({ strict: true, allErrors: true, $data: false });
 ajv.addSchema(JSON.parse(fs.readFileSync(new URL('../../schemas/data-api.schema.json', import.meta.url), 'utf8')));
@@ -63,6 +73,23 @@ function checkValue(name, type, nullable, value) {
     throw bad(`column "${name}" must be a valid ${type}`, { reason: 'bad_value', column: name, type });
 }
 
+function addDelta(name, type, current, delta) {
+  if (current === null || current === undefined)
+    throw bad(`column "${name}" is null and cannot be adjusted`, { reason: 'null_column', column: name });
+  const outOfRange = () =>
+    bad(`adjusting "${name}" leaves the allowed range`, { reason: 'out_of_range', column: name });
+  if (type === 'integer') {
+    if (typeof delta !== 'number')
+      throw bad(`column "${name}" takes an integer delta`, { reason: 'bad_delta', column: name });
+    const next = current + delta;
+    if (!Number.isSafeInteger(next)) throw outOfRange();
+    return next;
+  }
+  const next = BigInt(current) + BigInt(delta);
+  if (next < 0n || next > MAX_MINOR) throw outOfRange();
+  return next.toString();
+}
+
 function compareValues(type, a, b) {
   const aNull = a === null || a === undefined;
   const bNull = b === null || b === undefined;
@@ -105,7 +132,9 @@ function checkCondition(column, type, condition) {
   for (const [op, operand] of Object.entries(condition)) {
     if (op === 'in') {
       for (const item of operand) checkValue(column, type, true, item);
-    } else checkValue(column, type, op === 'eq' || op === 'ne', operand);
+    } else {
+      checkValue(column, type, op === 'eq' || op === 'ne', operand);
+    }
   }
   return undefined;
 }
@@ -280,6 +309,56 @@ export function createReferenceStore({ now = () => new Date(), newId = () => uui
     return next;
   }
 
+  function doAdjust(ctx, journal, input) {
+    const meta = metaFor(ctx.plugin, input.table);
+    const add = input.add ?? {};
+    const set = input.set ?? {};
+    for (const name of Object.keys(add)) {
+      const column = meta.columns.get(name);
+      if (!column)
+        throw bad(`column "${name}" is not declared in table "${meta.name}"`, {
+          reason: 'unknown_column',
+          column: name,
+        });
+      if (!ADDABLE.has(column.type))
+        throw bad(`column "${name}" cannot be added to`, { reason: 'not_numeric', column: name });
+      if (name in set) throw bad(`column "${name}" is in both add and set`, { reason: 'add_and_set', column: name });
+    }
+    checkRow(meta, set, true);
+    const guards = input.require ?? [];
+    for (const guard of guards) {
+      const column = meta.columns.get(guard.field);
+      if (!column || column.type === 'json')
+        throw bad(`guard column "${guard.field}" is not comparable`, {
+          reason: 'unknown_column',
+          column: guard.field,
+        });
+      checkValue(guard.field, column.type, guard.op === 'eq' || guard.op === 'ne', guard.value);
+    }
+    const map = rowsFor(ctx.scope, ctx.plugin, meta);
+    const found = map.get(input.id);
+    if (!found) throw notFound(meta.name, input.id);
+    guards.forEach((guard, index) => {
+      const type = meta.columns.get(guard.field).type;
+      if (!matches(type, found[guard.field], { [guard.op]: guard.value }))
+        throw new DataError('precondition_failed', `guard ${index} on "${guard.field}" did not hold`, {
+          index,
+          field: guard.field,
+          table: meta.name,
+          id: found.id,
+        });
+    });
+    const next = { ...found, ...structuredClone(set), version: found.version + 1, updated_at: now().toISOString() };
+    for (const [name, delta] of Object.entries(add))
+      next[name] = addDelta(name, meta.columns.get(name).type, found[name], delta);
+    const clash = findConflict(map, meta, next, found.id);
+    if (clash)
+      throw new DataError('conflict', 'a row with the same key already exists', { table: meta.name, key: clash });
+    map.set(found.id, next);
+    journal.push(() => map.set(found.id, found));
+    return next;
+  }
+
   function doDelete(ctx, journal, input) {
     const meta = metaFor(ctx.plugin, input.table);
     const map = rowsFor(ctx.scope, ctx.plugin, meta);
@@ -399,6 +478,8 @@ export function createReferenceStore({ now = () => new Date(), newId = () => uui
         return doInsertIfAbsent(ctx, journal, operation);
       case 'update':
         return view(doUpdate(ctx, journal, operation));
+      case 'adjust':
+        return view(doAdjust(ctx, journal, operation));
       default:
         return doDelete(ctx, journal, operation);
     }
@@ -454,6 +535,8 @@ export function createReferenceStore({ now = () => new Date(), newId = () => uui
           return view(doUpdate(ctx, journal, input));
         case 'delete':
           return doDelete(ctx, journal, input);
+        case 'adjust':
+          return view(doAdjust(ctx, journal, input));
         default:
           return doBatch(ctx, input);
       }

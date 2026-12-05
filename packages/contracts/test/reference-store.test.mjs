@@ -32,8 +32,11 @@ const fails = (fn, code) =>
     return true;
   });
 
-test('the store offers exactly seven operations and no raw query', () => {
-  assert.deepEqual([...OPERATIONS], ['get', 'list', 'insert', 'insert_if_absent', 'update', 'delete', 'batch']);
+test('the store offers exactly eight operations and no raw query', () => {
+  assert.deepEqual(
+    [...OPERATIONS],
+    ['get', 'list', 'insert', 'insert_if_absent', 'update', 'delete', 'batch', 'adjust'],
+  );
   const store = fresh();
   fails(() => store.execute(A, 'shop', 'query', { sql: 'select 1' }), 'unknown_method');
   fails(() => store.execute(A, 'shop', 'raw', {}), 'unknown_method');

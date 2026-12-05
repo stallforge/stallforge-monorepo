@@ -1,4 +1,5 @@
 import type {
+  AdjustInput,
   BatchInput,
   BatchResult,
   DeleteInput,
@@ -26,6 +27,7 @@ export interface DataArea {
   update(input: UpdateInput): Promise<Row>;
   delete(input: DeleteInput): Promise<{ deleted: true }>;
   batch(input: BatchInput): Promise<BatchResult>;
+  adjust(input: AdjustInput): Promise<Row>;
 }
 
 export interface EventsArea {

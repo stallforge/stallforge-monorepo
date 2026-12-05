@@ -102,11 +102,24 @@ export interface DeleteInput {
   id: string;
   expected_version?: number;
 }
+export interface AdjustGuard {
+  field: string;
+  op: 'eq' | 'ne' | 'gt' | 'gte' | 'lt' | 'lte';
+  value: Scalar;
+}
+export interface AdjustInput {
+  table: string;
+  id: string;
+  require?: AdjustGuard[];
+  add?: Record<string, number | string>;
+  set?: Record<string, ColumnValue>;
+}
 export type BatchOperation =
   | ({ op: 'insert' } & InsertInput)
   | ({ op: 'insert_if_absent' } & InsertIfAbsentInput)
   | ({ op: 'update' } & UpdateInput)
-  | ({ op: 'delete' } & DeleteInput);
+  | ({ op: 'delete' } & DeleteInput)
+  | ({ op: 'adjust' } & AdjustInput);
 export type Precondition =
   | { kind: 'row_exists'; table: string; id: string }
   | { kind: 'row_absent'; table: string; key: Record<string, Scalar> }

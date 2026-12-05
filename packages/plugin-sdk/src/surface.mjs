@@ -23,6 +23,7 @@ export const SDK_SURFACE = Object.freeze([
   method('data.update', 'data.update(input: UpdateInput): Promise<Row>'),
   method('data.delete', 'data.delete(input: DeleteInput): Promise<{ deleted: true }>'),
   method('data.batch', 'data.batch(input: BatchInput): Promise<BatchResult>'),
+  method('data.adjust', 'data.adjust(input: AdjustInput): Promise<Row>'),
   method('events.emit', 'events.emit(name: string, payload?: Plain): Promise<{ delivered: number }>'),
   method('events.on', 'events.on(name: string, handler: string): Promise<null>'),
   method(

@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { loadPlugin } from '../src/loader.mjs';
 import { baseManifest, createFixture, makePluginDir } from '../src/testkit.mjs';
 
-const contracts = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../contracts');
+const contractsRoot = path.dirname(fileURLToPath(import.meta.resolve('#contracts/package.json')));
 const tables = JSON.parse(
-  fs.readFileSync(path.join(contracts, 'fixtures/plugins/kitchen-sink/plugin.json'), 'utf8'),
+  fs.readFileSync(path.join(contractsRoot, 'fixtures/plugins/kitchen-sink/plugin.json'), 'utf8'),
 ).tables;
 const row = (n, extra = {}) => ({
   order_id: `o${n}`,
@@ -28,9 +28,10 @@ async function open(capabilities = ['data:own']) {
   return { ...fixture, sdk: loaded.plugin.sdk };
 }
 
-test('the data area has exactly the seven brokered operations and no raw query', async () => {
+test('the data area has exactly the eight brokered operations and no raw query', async () => {
   const { sdk } = await open();
   assert.deepEqual(Object.keys(sdk.data).sort(), [
+    'adjust',
     'batch',
     'delete',
     'get',
@@ -84,6 +85,87 @@ test('a duplicate provider event changes state once: batch with a row_absent pre
   assert.equal((await sdk.data.get({ table: 'payments', id: payment.id })).version, 2);
 });
 
+test('adjust applies a guarded change in one step over the loopback transport', async () => {
+  const { sdk } = await open();
+  const created = await sdk.data.insert({ table: 'payments', row: row(1, { attempts: 2 }) });
+  const next = await sdk.data.adjust({
+    table: 'payments',
+    id: created.id,
+    require: [{ field: 'attempts', op: 'gte', value: 1 }],
+    add: { attempts: -1 },
+  });
+  assert.equal(next.attempts, 1);
+  assert.equal(next.version, 2);
+  await assert.rejects(
+    () =>
+      sdk.data.adjust({
+        table: 'payments',
+        id: created.id,
+        require: [{ field: 'attempts', op: 'gte', value: 2 }],
+        add: { attempts: -1 },
+      }),
+    (error) => error.code === 'precondition_failed' && error.details.index === 0 && error.details.field === 'attempts',
+  );
+  const after = await sdk.data.get({ table: 'payments', id: created.id });
+  assert.equal(after.attempts, 1);
+  assert.equal(after.version, 2);
+});
+
+test('adjust refuses bad input with a reason and a missing row with not_found', async () => {
+  const { sdk } = await open();
+  const created = await sdk.data.insert({ table: 'payments', row: row(1, { attempts: 2, amount: '10' }) });
+  const reason = async (input) => {
+    try {
+      await sdk.data.adjust({ table: 'payments', id: created.id, ...input });
+    } catch (error) {
+      assert.equal(error.code, 'bad_input');
+      return error.details.reason;
+    }
+    return 'no error';
+  };
+  assert.equal(await reason({ add: { nope: 1 } }), 'unknown_column');
+  assert.equal(await reason({ add: { status: 1 } }), 'not_numeric');
+  assert.equal(await reason({ add: { attempts: 1 }, set: { attempts: 3 } }), 'add_and_set');
+  assert.equal(await reason({ add: { amount: '-11' } }), 'out_of_range');
+  assert.equal((await sdk.data.get({ table: 'payments', id: created.id })).amount, '10');
+  assert.equal((await sdk.data.adjust({ table: 'payments', id: created.id, add: { amount: '-5' } })).amount, '5');
+  await assert.rejects(
+    () => sdk.data.adjust({ table: 'payments', id: 'missing', add: { attempts: 1 } }),
+    (error) => error.code === 'not_found',
+  );
+  const clash = await sdk.data.insert({ table: 'payments', row: row(2) });
+  await assert.rejects(
+    () => sdk.data.adjust({ table: 'payments', id: clash.id, set: { event_id: 'e1' } }),
+    (error) => error.code === 'conflict',
+  );
+});
+
+test('adjust works inside batch, and a failing second adjust undoes the first and reports its index', async () => {
+  const { sdk } = await open();
+  const one = await sdk.data.insert({ table: 'payments', row: row(1, { attempts: 5 }) });
+  const two = await sdk.data.insert({ table: 'payments', row: row(2, { attempts: 0 }) });
+  const step = (created, extra) => ({ op: 'adjust', table: 'payments', id: created.id, ...extra });
+  const guard = [{ field: 'attempts', op: 'gte', value: 1 }];
+  await assert.rejects(
+    () =>
+      sdk.data.batch({
+        operations: [step(one, { add: { attempts: -1 } }), step(two, { require: guard, add: { attempts: -1 } })],
+      }),
+    (error) => error.code === 'precondition_failed' && error.details.batch_index === 1,
+  );
+  assert.equal((await sdk.data.get({ table: 'payments', id: one.id })).attempts, 5);
+  const done = await sdk.data.batch({
+    operations: [
+      step(one, { require: guard, add: { attempts: -1 } }),
+      step(one, { require: guard, add: { attempts: -1 } }),
+    ],
+  });
+  assert.deepEqual(
+    done.results.map((result) => result.attempts),
+    [4, 3],
+  );
+});
+
 test('two scopes see different rows and the plugin never passes a scope', async () => {
   const { sdk, host } = await open();
   host.setScope({ tenant: 'tenant-a', store: 'store-a' });
@@ -123,6 +205,14 @@ test('a plugin without the data capability is denied, and the denial is audited 
   assert.equal(denials.length, 1);
   assert.equal(denials[0].plugin, 'shop');
   assert.equal(denials[0].source, 'host');
+});
+
+test('adjust without the data capability is denied', async () => {
+  const { sdk } = await open(['audit:write']);
+  await assert.rejects(
+    () => sdk.data.adjust({ table: 'payments', id: 'x', add: { attempts: 1 } }),
+    (error) => error.code === 'capability_denied' && error.details.capability === 'data:own',
+  );
 });
 
 test('the host also refuses a data call that did not come through the facade', async () => {

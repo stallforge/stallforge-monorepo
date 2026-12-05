@@ -26,7 +26,7 @@
       "id": "file:schemas/data-api.schema.json",
       "kind": "contract-file",
       "path": "schemas/data-api.schema.json",
-      "signature_hash": "9fa8530760cd1d8d3745678b22ef3f39409a79292a8b02375942793452a9a2a1",
+      "signature_hash": "6a56665db71f2ee47f963b7862ffa87377e2891fd553ba544086fff9b8c8175b",
       "stability": "stable"
     },
     {
@@ -208,7 +208,7 @@
       "id": "file:specs/data-api.md",
       "kind": "contract-file",
       "path": "specs/data-api.md",
-      "signature_hash": "69e3e14d57f3bcee0d6d3ac4fbc661f9e6e1bf8dff49f9ab794f636261e3dcac",
+      "signature_hash": "0defd316d9318315f919c3374db455cc839dc4c4f707d5dc30ba58fa32709892",
       "stability": "experimental"
     },
     {
@@ -390,7 +390,7 @@
       "id": "file:types/data-api.d.ts",
       "kind": "contract-file",
       "path": "types/data-api.d.ts",
-      "signature_hash": "4597a33696fa842a4b24511357f45434edd933ddc6ffa295d05e5f804293b5db",
+      "signature_hash": "03e816884e67abae3f57a2e345e8be090412d0abf0962655c11f6b89ad5da9a6",
       "stability": "experimental"
     },
     {
@@ -441,6 +441,13 @@
       "signature": "crypto.sha256(input: DataBytes): Promise<string>",
       "stability": "stable",
       "signature_hash": "f731c5321426bc97e51b319a01ef93ae513c7abe283b05ff8e4772e3eb3df2c5"
+    },
+    {
+      "id": "sdk:data.adjust",
+      "kind": "method",
+      "signature": "data.adjust(input: AdjustInput): Promise<Row>",
+      "stability": "stable",
+      "signature_hash": "6a20d3cc605ada4dcd23a805dae49ed301eb8711f7c526352b99f570efa244cd"
     },
     {
       "id": "sdk:data.batch",
