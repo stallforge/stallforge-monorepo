@@ -148,6 +148,12 @@ function crossChecks(m) {
   duplicates(m.webhooks ?? [], (w) => w.name, '/webhooks', 'webhook');
   duplicates(m.screens ?? [], (s) => s.id, '/screens', 'screen');
   duplicates(m.actions ?? [], (a) => a.id, '/actions', 'action');
+  duplicates(m.services ?? [], (s) => s.name, '/services', 'service');
+  duplicates(m.services ?? [], (s) => s.handler, '/services', 'service handler');
+
+  if ((m.capabilities ?? []).includes('plugins:call') && (m.dependencies?.length ?? 0) === 0) {
+    add('/capabilities', 'composition', 'plugins:call requires at least one entry in dependencies');
+  }
 
   const needsCode = (m.routes?.length ?? 0) + (m.webhooks?.length ?? 0) + (m.jobs?.length ?? 0) > 0;
   if (needsCode && m.entry === undefined)
@@ -165,6 +171,7 @@ export function normalizeManifest(manifest) {
     features: manifest.features ? [...manifest.features] : [],
     slots: structuredClone(manifest.slots ?? []),
     dependencies: structuredClone(manifest.dependencies ?? []),
+    services: structuredClone(manifest.services ?? []),
     settings: structuredClone(manifest.settings ?? []),
     policies: structuredClone(manifest.policies ?? []),
     tables: structuredClone(manifest.tables ?? []),

@@ -8,7 +8,9 @@ export type Capability =
   | 'crypto:use'
   | 'audit:write'
   | 'i18n:read'
-  | 'numbers:use';
+  | 'numbers:use'
+  | 'slots:call'
+  | 'plugins:call';
 
 export type SlotMode = 'exclusive' | 'multi' | 'fan-out';
 export type ColumnType = 'text' | 'integer' | 'bigint_string' | 'boolean' | 'timestamp_iso' | 'json' | 'money';
@@ -52,6 +54,11 @@ export interface Route {
   path: string;
   handler: string;
   policy: string;
+  idempotency?: 'required' | 'optional';
+}
+export interface Service {
+  name: string;
+  handler: string;
 }
 export interface Screen {
   id: string;
@@ -101,6 +108,7 @@ export interface PluginManifest {
   readonly features?: string[];
   readonly slots?: SlotClaim[];
   readonly dependencies?: Dependency[];
+  readonly services?: Service[];
   readonly settings?: Setting[];
   readonly policies?: Policy[];
   readonly tables?: TableDeclaration[];
