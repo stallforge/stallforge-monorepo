@@ -33,15 +33,19 @@ export function createStageState({ store, clock = () => new Date() }) {
   return {
     current: () => current,
     async refresh() {
+      const row = await readStageRecord(store);
+      if (row?.stage === 'commerce') {
+        if (store.kind === 'postgres') {
+          current = 'commerce';
+          return current;
+        }
+        throw new KernelError(
+          'stage_unsupported',
+          'The stored stage is "commerce"; this build serves only the setup and system stages.',
+        );
+      }
       const derived = await deriveStage(store);
       await store.transaction(async (tx) => {
-        const row = await readStageRecord(tx);
-        if (row?.stage === 'commerce') {
-          throw new KernelError(
-            'stage_unsupported',
-            'The stored stage is "commerce"; this build serves only the setup and system stages.',
-          );
-        }
         await writeStageRecord(tx, derived, clock());
       });
       current = derived;
