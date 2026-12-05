@@ -4,6 +4,7 @@
 
 ### Added
 
+- Provider store over the database slot, retargetable active store, shared store contract suite, PostgreSQL transaction-lock migration runner (`pg-xact`), `postgres` migration namespace, and image pin check (`image-plugins.json` + `tools/pin-image-plugins.mjs`) for official image database plugins.
 - Container image and compose file (pinned Node 26 slim, non-root, read-only root, health check); `doctor`, `migrate`, `worker` (reserved), and `env-example` commands; host-conformance suite on the testkit and the real kernel; `ALLOW_UNREVIEWED_PLUGINS` setting (doctor fails when true; loader still refuses unreviewed).
 - Kernel guard with circuit breaker, loop sampler and timer leak watch; plugin approval and reactivation (routes and `plugin approve` command); feature registry; trust and containment document; extended boundary checks for core and core plugins.
 - Host areas for the nineteen SDK methods, SQLite plugin data backend with conformance cases, inbound webhooks with raw bodies, and the kernel loader adapter as the default `createLoader`.

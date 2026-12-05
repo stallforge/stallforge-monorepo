@@ -25,6 +25,10 @@ The same image serves every role by command: `serve` (default: the API and its b
 - On SIGTERM it stops accepting requests, drains in-flight ones, flushes audit and cache buffers, disposes plugins and closes the database, then exits 0. `stop_grace_period` is 30 seconds; a second signal exits at once.
 - The image health check calls `/health/live`. A health check only marks the container unhealthy: plain compose does not restart an unhealthy container, so a plugin that blocks the event loop forever shows as unhealthy until the operator or the platform restarts it.
 
+## Image plugin allow-list
+
+Official plugins that ship inside the image are listed in `image-plugins.json` at the runtime root (`{ "format": 1, "plugins": [{ "name", "sha256" }] }`). The image build runs `node tools/pin-image-plugins.mjs --plugins <image-plugins-folder> --out image-plugins.json` after copying verified bundles into that folder. At boot the loader refuses an image-sourced official database plugin whose bundle hash does not match the pin. When the file is absent the check is off and boot logs `image_pins_absent` once.
+
 ## Limits
 
 Plugins run in the server process; the scan and the guard are a guardrail, not a sandbox. The child-process path for unreviewed plugins does not exist in this version; `doctor` reports it as unavailable.

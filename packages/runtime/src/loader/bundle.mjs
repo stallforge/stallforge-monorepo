@@ -130,10 +130,12 @@ export function readBundle(entry, manifest, manifestBytes) {
  * @param {any} entry
  * @param {any} manifest
  * @param {string | null} source
+ * @param {{ profile?: string }} [options]
  */
-export function scanBundle(entry, manifest, source) {
+export function scanBundle(entry, manifest, source, options = {}) {
   if (source === null) return { warnings: [], used: [] };
-  const result = scan(source, { capabilities: manifest.capabilities });
+  const profile = options.profile;
+  const result = scan(source, { capabilities: manifest.capabilities, profile });
   if (!result.ok) {
     const lines = result.errors.map((finding) => formatFinding(finding, 'bundle'));
     throw new LoadRefusal(

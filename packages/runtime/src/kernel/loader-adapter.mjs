@@ -63,6 +63,7 @@ export function createKernelLoader(context, options = {}) {
     paths: config.paths,
     env: context.env ?? process.env,
     imageDir: context.imageDir ?? null,
+    imagePins: context.imagePins ?? null,
     getStage: stage.current,
     dormancy,
     limits,

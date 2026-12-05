@@ -6,6 +6,7 @@ import { sdkSatisfies } from '#contracts/src/manifest/sdk-range.mjs';
 import { SDK_VERSION } from '#sdk';
 import { resolveLimits } from '#sdk/host-contract';
 import { pluginSecretEnvName } from '../config/index.mjs';
+import { checkImagePin } from '../kernel/image-pins.mjs';
 import { silentLogger } from '../obs/log.mjs';
 import { CORE_POLICIES } from '../rbac/policies.mjs';
 import { importSecretsFromEnv } from '../secrets/env-import.mjs';
@@ -35,11 +36,13 @@ export function createPluginBoot(options) {
     getStage,
     dormancy = 'on',
     imageDir = null,
+    imagePins = null,
     sdkVersion = SDK_VERSION,
     log = silentLogger,
     clock = () => new Date(),
   } = options;
   if (typeof getStage !== 'function') throw new TypeError('createLoader needs getStage()');
+  if (imagePins === null) log.info('image_pins_absent');
   const limits = resolveLimits(options.limits);
   const guard = options.guard ?? createTimeoutGuard({ limits });
   const instances = createInstances({
@@ -158,7 +161,8 @@ export function createPluginBoot(options) {
     }
     checkSdkRange(entry, manifest, sdkVersion);
     const { reg, source, file, sha256 } = readBundle(entry, manifest, manifestBytes);
-    const scanned = scanBundle(entry, manifest, source);
+    const profile = manifest.type === 'database' && entry.source === 'image' ? 'database-driver' : undefined;
+    const scanned = scanBundle(entry, manifest, source, { profile });
     for (const warning of scanned.warnings) log.warn('plugin_scan_warning', { plugin: entry.name, warning });
     const own = new Set(policyList(manifest));
     for (const route of manifest.routes ?? []) {
@@ -227,6 +231,16 @@ export function createPluginBoot(options) {
       throw park(name, 'dormant', 'dormant_dependency', `stays dormant because ${dormantDependency} is dormant`);
 
     record.caps = capabilitiesHash(manifest);
+    if (imagePins !== null && entry.source === 'image' && entry.trust === 'official') {
+      const pinMessage = checkImagePin(imagePins, {
+        name,
+        type: manifest.type,
+        sha256: record.bundle?.sha256,
+      });
+      if (pinMessage !== null) {
+        throw new LoadRefusal(name, 'precondition_failed', 'bundle_hash_mismatch', pinMessage);
+      }
+    }
     if ((await registry.approvalFor(name, manifest.version, record.caps)) === null) {
       if (entry.source === 'image' && entry.trust === 'official')
         await store.transaction((tx) => registry.recordApproval(tx, { manifest, approvedBy: 'system' }));

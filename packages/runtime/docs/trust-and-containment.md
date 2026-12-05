@@ -8,7 +8,7 @@ Plugins declare a trust level in the plugin list.
 
 - **official or reviewed** plugins run in-process with the kernel.
 - **unreviewed** is refused in this build. The child-process path for unreviewed plugins is not built and needs a newer Node; until that path exists, only official or reviewed plugins load.
-- The **database provider** is always official and in-process (tier 0). A database plugin with any other trust level is refused before its bundle is imported. There is no signature check until a registry exists.
+- The **database provider** is always official and in-process (tier 0). A database plugin with any other trust level is refused before its bundle is imported. The official database plugin that ships in the image is hash-pinned by the image build (`image-plugins.json`); there is no signature check until a registry exists. A mismatched pin refuses the load before the bundle is imported.
 
 ## Bundle scan
 
