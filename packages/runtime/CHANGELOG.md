@@ -4,6 +4,14 @@
 
 ### Added
 
+- Setup mode with a one-time token, atomic first administrator (HTTP and headless), and stage record (migration 0050).
+- Kernel assembly: boot checks, setup-stage route restriction, plugin loader seam, `createKernel`, graceful signal handling, and `node src/main.mjs serve` / `npm start`.
+- First-run operator document.
+
+### Migration notes
+
+- Migration `0050_setup.sql` adds `setup_token` and `instance_stage`. Forward-only; roll back by restoring a prior data directory.
+
 - System store on the SQLite module of Node, forward-only migration runner with checksums and a lock, and the boot record.
 - Password hashing, token hashing and signing, the master keyring and secret vault, secret import from the environment, the audit writer, and a settings repository.
 - HTTP route layer with declared policy, strict validation, health/ready/metrics, route-policy and boundary checks.
