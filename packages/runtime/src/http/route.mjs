@@ -44,10 +44,27 @@ export function defineRoute(definition) {
     scope,
     authenticate,
     gateExempt,
+    rateLimit,
   } = definition ?? {};
   const id = `${String(method)} ${String(path)}`;
   const bad = (why) => new TypeError(`${id}: ${why}`);
   if (gateExempt !== undefined && typeof gateExempt !== 'boolean') throw bad('gateExempt must be a boolean');
+  let frozenRateLimit;
+  if (rateLimit !== undefined) {
+    if (
+      rateLimit === null ||
+      typeof rateLimit !== 'object' ||
+      !Number.isInteger(rateLimit.capacity) ||
+      rateLimit.capacity < 1 ||
+      rateLimit.capacity > 10_000 ||
+      !Number.isInteger(rateLimit.per_second) ||
+      rateLimit.per_second < 1 ||
+      rateLimit.per_second > 1000
+    ) {
+      throw bad('rateLimit must be { capacity: 1..10000, per_second: 1..1000 }');
+    }
+    frozenRateLimit = Object.freeze({ capacity: rateLimit.capacity, per_second: rateLimit.per_second });
+  }
   if (!METHODS.includes(method)) throw bad(`method must be one of ${METHODS.join(', ')}`);
   if (
     typeof path !== 'string' ||
@@ -102,11 +119,12 @@ export function defineRoute(definition) {
     schema: Object.freeze({ params, query, body: schema.body }),
     handler,
     idempotency: mode,
-    maxBodyBytes,
     bodyMode,
+    maxBodyBytes,
     coerceQuery: coerceQuery === true,
     scope,
     authenticate,
     gateExempt: gateExempt === true,
+    rateLimit: frozenRateLimit,
   });
 }

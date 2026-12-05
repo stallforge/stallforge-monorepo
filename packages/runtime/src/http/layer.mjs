@@ -103,6 +103,8 @@ export function createRouteLayer(options = {}) {
     onDenied = null,
     gate = null,
     clientIp = (_request, env) => env?.incoming?.socket?.remoteAddress ?? null,
+    publicLimit = null,
+    requestScope = null,
   } = options;
   if (typeof getStage !== 'function') throw new TypeError('createRouteLayer needs getStage()');
   if (typeof authorize !== 'function')
@@ -204,6 +206,19 @@ export function createRouteLayer(options = {}) {
         state.actorId = actor?.id ?? null;
         if (actor?.superuser !== true)
           throw await deny(route, actor, requestId, 'no_policy', 'forbidden', 'You may not do this.');
+      }
+
+      if (publicLimit && route.policy?.public === true && !isHealth(route)) {
+        const verdict = publicLimit.check({
+          route,
+          ip,
+          scope: typeof requestScope === 'function' ? requestScope({ route, headers }) : null,
+        });
+        if (!verdict.allowed) {
+          throw new HttpError('rate_limited', 'Too many requests.', {
+            headers: { 'retry-after': String(verdict.retryAfterSeconds) },
+          });
+        }
       }
 
       const bytes = await readBody(request, route.maxBodyBytes ?? maxBodyBytes);
