@@ -40,8 +40,6 @@ export interface Column {
   name: string;
   type: ColumnType;
   nullable?: boolean;
-  /** Safe integer lower bound; only allowed when type is integer. */
-  min?: number;
 }
 export interface TableDeclaration {
   name: string;

@@ -112,12 +112,6 @@ function crossChecks(m) {
       }
       if (columns.has(column.name))
         add(`/tables/${t}/columns/${c}/name`, 'duplicate', `column "${column.name}" is declared twice`);
-      if (column.min !== undefined && column.type !== 'integer')
-        add(
-          `/tables/${t}/columns/${c}/min`,
-          'min_type',
-          `min is only allowed on integer columns, not "${column.type}"`,
-        );
       columns.add(column.name);
       types.set(column.name, column.type);
     });

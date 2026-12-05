@@ -73,21 +73,14 @@ function checkValue(name, type, nullable, value) {
     throw bad(`column "${name}" must be a valid ${type}`, { reason: 'bad_value', column: name, type });
 }
 
-const DECIMAL_DELTA = /^-?(0|[1-9][0-9]{0,18})$/;
-
-function goodDelta(type, value) {
-  if (type === 'integer') return Number.isSafeInteger(value);
-  return Number.isSafeInteger(value) || (typeof value === 'string' && DECIMAL_DELTA.test(value));
-}
-
 function addDelta(name, type, current, delta) {
-  if (!goodDelta(type, delta))
-    throw bad(`column "${name}" takes an integer delta`, { reason: 'bad_delta', column: name });
   if (current === null || current === undefined)
     throw bad(`column "${name}" is null and cannot be adjusted`, { reason: 'null_column', column: name });
   const outOfRange = () =>
     bad(`adjusting "${name}" leaves the allowed range`, { reason: 'out_of_range', column: name });
   if (type === 'integer') {
+    if (typeof delta !== 'number')
+      throw bad(`column "${name}" takes an integer delta`, { reason: 'bad_delta', column: name });
     const next = current + delta;
     if (!Number.isSafeInteger(next)) throw outOfRange();
     return next;
@@ -153,16 +146,7 @@ const uniqueValue = (set, row) => {
 };
 
 function buildMeta(table) {
-  const columns = new Map(
-    table.columns.map((c) => [
-      c.name,
-      {
-        type: c.type,
-        nullable: c.nullable === true,
-        ...(c.type === 'integer' && Number.isSafeInteger(c.min) ? { min: c.min } : {}),
-      },
-    ]),
-  );
+  const columns = new Map(table.columns.map((c) => [c.name, { type: c.type, nullable: c.nullable === true }]));
   const uniques = (table.unique ?? []).map((set) => [...set]);
   const queryable = new Set(['id']);
   for (const set of uniques) for (const column of set) queryable.add(column);
@@ -223,14 +207,6 @@ export function createReferenceStore({ now = () => new Date(), newId = () => uui
           column: name,
         });
       checkValue(name, column.type, column.nullable, value);
-      if (
-        column.type === 'integer' &&
-        Number.isSafeInteger(column.min) &&
-        value !== null &&
-        Number.isSafeInteger(value) &&
-        value < column.min
-      )
-        throw bad(`column "${name}" is below its minimum`, { reason: 'out_of_range', column: name });
     }
     if (!partial) {
       for (const [name, column] of meta.columns) {
@@ -347,8 +323,6 @@ export function createReferenceStore({ now = () => new Date(), newId = () => uui
       if (!ADDABLE.has(column.type))
         throw bad(`column "${name}" cannot be added to`, { reason: 'not_numeric', column: name });
       if (name in set) throw bad(`column "${name}" is in both add and set`, { reason: 'add_and_set', column: name });
-      if (!goodDelta(column.type, add[name]))
-        throw bad(`column "${name}" takes an integer delta`, { reason: 'bad_delta', column: name });
     }
     checkRow(meta, set, true);
     const guards = input.require ?? [];
@@ -375,17 +349,8 @@ export function createReferenceStore({ now = () => new Date(), newId = () => uui
         });
     });
     const next = { ...found, ...structuredClone(set), version: found.version + 1, updated_at: now().toISOString() };
-    for (const [name, delta] of Object.entries(add)) {
-      const column = meta.columns.get(name);
-      next[name] = addDelta(name, column.type, found[name], delta);
-      if (column.type === 'integer' && Number.isSafeInteger(column.min) && next[name] < column.min)
-        throw new DataError('precondition_failed', `adjusting "${name}" would go below its minimum`, {
-          reason: 'below_min',
-          field: name,
-          table: meta.name,
-          id: found.id,
-        });
-    }
+    for (const [name, delta] of Object.entries(add))
+      next[name] = addDelta(name, meta.columns.get(name).type, found[name], delta);
     const clash = findConflict(map, meta, next, found.id);
     if (clash)
       throw new DataError('conflict', 'a row with the same key already exists', { table: meta.name, key: clash });

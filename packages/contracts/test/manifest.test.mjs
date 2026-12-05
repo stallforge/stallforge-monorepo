@@ -138,21 +138,3 @@ test('numbers:use is a valid capability and an unknown capability is still refus
   assert.equal(refused.ok, false);
   assert.ok(refused.errors.some((error) => error.includes('/capabilities')));
 });
-
-test('integer columns may declare a safe min; other types and unsafe mins are refused', () => {
-  const base = fixture('kitchen-sink');
-  const withMin = structuredClone(base);
-  const attempts = withMin.tables[0].columns.find((c) => c.name === 'attempts');
-  assert.ok(attempts);
-  attempts.min = 0;
-  assert.equal(validateManifest(withMin).ok, true, validateManifest(withMin).errors.join('; '));
-  const onText = structuredClone(base);
-  onText.tables[0].columns.find((c) => c.name === 'status').min = 0;
-  assert.equal(validateManifest(onText).ok, false);
-  const unsafe = structuredClone(base);
-  unsafe.tables[0].columns.find((c) => c.name === 'attempts').min = Number.MAX_SAFE_INTEGER + 1;
-  assert.equal(validateManifest(unsafe).ok, false);
-  const asFloat = structuredClone(base);
-  asFloat.tables[0].columns.find((c) => c.name === 'attempts').min = 1.5;
-  assert.equal(validateManifest(asFloat).ok, false);
-});
