@@ -26,6 +26,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"test/**/*.test.mjs\"",
     "brand:check": "node ../../scripts/brand-check.mjs --root ../..",
-    "plan-ids:check": "node ../../scripts/no-plan-ids.mjs --root ../.."
+    "plan-ids:check": "node ../../scripts/no-plan-ids.mjs --root ../..",
+    "templates:check": "node tools/sync-payment.mjs --check",
+    "templates:write": "node tools/sync-payment.mjs --write"
   }
 }

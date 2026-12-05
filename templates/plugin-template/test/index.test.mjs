@@ -4,8 +4,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { TEMPLATES_ROOT, templatesRoot } from '../src/index.mjs';
 
-test('templatesRoot points at an absolute templates directory', () => {
-  assert.equal(templatesRoot(), TEMPLATES_ROOT);
+test('templates root is an absolute directory', () => {
+  assert.equal(TEMPLATES_ROOT, templatesRoot());
   assert.ok(path.isAbsolute(TEMPLATES_ROOT));
   assert.ok(fs.statSync(TEMPLATES_ROOT).isDirectory());
 });

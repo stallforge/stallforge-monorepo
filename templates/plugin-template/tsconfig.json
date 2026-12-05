@@ -4,7 +4,8 @@
     "allowJs": true,
     "checkJs": true,
     "noEmit": true,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "noImplicitAny": false
   },
   "include": ["src/**/*.mjs", "types/**/*.d.ts"]
 }
