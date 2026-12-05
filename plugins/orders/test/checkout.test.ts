@@ -47,9 +47,10 @@ async function seedCart(host: Host, sku: string, amount: string, quantity = 1) {
     headers: {},
     body: {
       title: `Order ${sku}`,
-      handle: `order-${sku.toLowerCase()}`,
+      handle: `order-${sku.toLowerCase().replaceAll('_', '-')}`,
       price_min_minor: amount,
       available: true,
+      status: 'published',
       variants: [{ sku, weight_grams: 250, tax_class: 'standard' }],
     },
   });
