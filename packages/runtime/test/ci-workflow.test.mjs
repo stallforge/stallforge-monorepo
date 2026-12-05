@@ -14,6 +14,8 @@ const pkg = JSON.parse(read(pkgRoot, 'package.json'));
 test('both Node versions run on the unit job and every runtime check script is named', () => {
   assert.ok(ci.includes('"26.13.0"') && ci.includes('"24.15.0"'));
   assert.ok(!ci.includes('continue-on-error') && !/if:\s*false/.test(ci));
+  assert.ok(ci.includes('EXPECTED'));
+  assert.ok(ci.includes('Confirm the Node version that runs'));
   for (const name of ['check:deps', 'check:routes', 'check:boundaries', 'check:sqlite-api']) {
     assert.equal(typeof pkg.scripts[name], 'string', name);
     assert.ok(ci.includes(`npm run ${name}`), name);
@@ -21,6 +23,11 @@ test('both Node versions run on the unit job and every runtime check script is n
   assert.ok(ci.includes('npm run test:unit'));
   assert.ok(ci.includes('npm run slot-suites:check'));
   assert.ok(ci.includes('npm audit --omit=dev') || nightly.includes('npm audit'));
+  assert.ok(/^ {2}image:/m.test(ci), 'image job');
+  assert.ok(ci.includes('smoke:container') || ci.includes('container-smoke'));
+  assert.equal(typeof pkg.scripts['check:all'], 'string');
+  assert.equal(typeof pkg.scripts['image:build'], 'string');
+  assert.equal(typeof pkg.scripts['smoke:container'], 'string');
 });
 
 test('every action is pinned to a full commit hash', () => {

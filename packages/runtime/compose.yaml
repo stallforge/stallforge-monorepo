@@ -1,0 +1,25 @@
+# One service, setup mode on SQLite. Build the image once with `npm run image:build`, then `docker compose up`.
+# The port is published on the loopback interface only; put a proxy in front of it to expose it.
+name: runtime
+services:
+  app:
+    image: ${RUNTIME_IMAGE:-runtime:local}
+    pull_policy: never
+    read_only: true
+    tmpfs:
+      - /tmp
+    ports:
+      - "127.0.0.1:${RUNTIME_PORT:-8080}:8080"
+    volumes:
+      - data:/data
+    env_file:
+      - path: .env
+        required: false
+    stop_grace_period: 30s
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  data:

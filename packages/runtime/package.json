@@ -24,7 +24,11 @@
     "check:deps": "node tools/check-deps.mjs",
     "check:routes": "node tools/check-routes.mjs",
     "check:sqlite-api": "node tools/check-sqlite-api.mjs",
-    "check:boundaries": "node tools/check-boundaries.mjs"
+    "check:boundaries": "node tools/check-boundaries.mjs",
+    "check:all": "npm run lint && npm run typecheck && npm run brand:check && npm run plan-ids:check && npm run check:deps && npm run check:routes && npm run check:boundaries && npm run check:sqlite-api && npm test",
+    "image:build": "node tools/image-context.mjs --out ../../.image-context --build runtime:local",
+    "smoke:container": "node tools/container-smoke.mjs",
+    "test:conformance-sqlite": "node --test test/conformance.test.mjs"
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",
