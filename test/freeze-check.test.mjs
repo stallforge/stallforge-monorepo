@@ -4,14 +4,22 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  checkCiMatrix,
+  checkLinksPinned,
   checkLockstep,
+  checkLockstepGroups,
   checkMoneyGate,
   checkNameGate,
+  checkNoShapePending,
   checkOwnerActions,
+  checkPhaseOwnerActions,
   checkPrivate,
   checkSuites,
   checkWorkspaceArtifacts,
   exitCode,
+  findFileLinks,
+  PHASE_NODES,
+  PHASE_OWNER_ACTIONS,
   result,
   verdict,
   WORKSPACE_ARTIFACTS,
@@ -168,7 +176,92 @@ test('the owner-actions list names every owner step, including the first push an
     'trusted publishing',
     'spot-check',
     'owner-gates.json',
+    'package list',
+    'RELEASE_ENABLED',
+    'dry-run',
   ]) {
     assert.ok(text.toLowerCase().includes(needle.toLowerCase()), needle);
   }
+});
+
+test('lockstep groups pass for consistent groups and fail when a member differs', () => {
+  const ok = [
+    { repo: 'contracts', group: 'platform', version: '0.4.0' },
+    { repo: 'plugin-sdk', group: 'platform', version: '0.4.0' },
+    { repo: 'cli', group: 'tools', version: '0.2.0' },
+  ];
+  assert.equal(checkLockstepGroups(ok).status, 'pass');
+  const bad = [...ok, { repo: 'public-surface', group: 'platform', version: '0.3.0' }];
+  assert.equal(checkLockstepGroups(bad).status, 'fail');
+});
+
+test('no-shape-pending passes for a full report and fails for pending, failing or missing slots', () => {
+  const expected = ['a', 'b'];
+  const full = {
+    slots: [
+      { slot: 'a', ok: true, pending: false, failed: [] },
+      { slot: 'b', ok: true, pending: false, failed: [] },
+    ],
+  };
+  assert.equal(checkNoShapePending(full, expected).status, 'pass');
+  assert.equal(
+    checkNoShapePending(
+      {
+        slots: [
+          { slot: 'a', ok: true, pending: true, failed: [] },
+          { slot: 'b', ok: true, pending: false, failed: [] },
+        ],
+      },
+      expected,
+    ).status,
+    'fail',
+  );
+  assert.equal(
+    checkNoShapePending(
+      {
+        slots: [
+          { slot: 'a', ok: false, pending: false, failed: ['call'] },
+          { slot: 'b', ok: true, pending: false, failed: [] },
+        ],
+      },
+      expected,
+    ).status,
+    'fail',
+  );
+  assert.equal(
+    checkNoShapePending({ slots: [{ slot: 'a', ok: true, pending: false, failed: [] }] }, expected).status,
+    'fail',
+  );
+});
+
+test('ci-matrix requires both Node versions and a version assert, and refuses continue-on-error', () => {
+  const good = `node: ["${PHASE_NODES[0]}", "${PHASE_NODES[1]}"]\nEXPECTED\nprocess.versions.node`;
+  assert.equal(checkCiMatrix({ root: good }).status, 'pass');
+  assert.equal(checkCiMatrix({ root: null }).status, 'fail');
+  assert.equal(checkCiMatrix({ root: `node: ["${PHASE_NODES[0]}"]\nEXPECTED\nprocess.versions.node` }).status, 'fail');
+  assert.equal(checkCiMatrix({ root: `${good}\ncontinue-on-error` }).status, 'fail');
+  assert.equal(checkCiMatrix({ root: `node: ["${PHASE_NODES[0]}", "${PHASE_NODES[1]}"]` }).status, 'fail');
+});
+
+test('links-pinned warns without a release and fails with one; findFileLinks sees file specs', () => {
+  const pkg = {
+    name: '@acme/tool',
+    private: false,
+    links: findFileLinks({ dependencies: { '@acme/libs': 'file:../libs' } }).map((item) => item.spec),
+  };
+  assert.deepEqual(pkg.links, ['file:../libs']);
+  assert.equal(checkLinksPinned([pkg], undefined).status, 'warn');
+  assert.equal(checkLinksPinned([pkg], '0.4.0').status, 'fail');
+  assert.equal(
+    checkLinksPinned([{ name: '@acme/tool', private: true, links: ['file:../libs'] }], '0.4.0').status,
+    'pass',
+  );
+  assert.equal(checkLinksPinned([{ name: '@acme/tool', private: false, links: [] }], '0.4.0').status, 'pass');
+});
+
+test('phase owner actions warn for missing keys and pass when every key is true', () => {
+  assert.equal(checkPhaseOwnerActions({}).status, 'warn');
+  assert.match(checkPhaseOwnerActions({}).message, new RegExp(PHASE_OWNER_ACTIONS[0]));
+  const done = { owner_actions: Object.fromEntries(PHASE_OWNER_ACTIONS.map((key) => [key, true])) };
+  assert.equal(checkPhaseOwnerActions(done).status, 'pass');
 });
