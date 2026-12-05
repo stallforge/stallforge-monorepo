@@ -31,7 +31,11 @@
     "lint": "biome check --error-on-warnings .",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"test/**/*.test.mjs\"",
-    "brand:check": "node ../../scripts/brand-check.mjs --root ../.."
+    "brand:check": "node ../../scripts/brand-check.mjs --root ../..",
+    "surface:check": "node tools/surface-sync.mjs --check",
+    "surface:write": "node tools/surface-sync.mjs --write",
+    "slot-suites:write": "node tools/gen-slot-suites.mjs",
+    "slot-suites:check": "node tools/gen-slot-suites.mjs --check"
   },
   "dependencies": {
     "@stallforge/contracts": "0.4.0"

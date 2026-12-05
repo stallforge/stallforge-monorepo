@@ -1,0 +1,426 @@
+{
+  "format": 1,
+  "entries": [
+    {
+      "id": "file:error-codes.json",
+      "kind": "contract-file",
+      "path": "error-codes.json",
+      "signature_hash": "cbbd40f805596abe10c5b96091edc31485b81d43feefae01515f41d3a52175ca",
+      "stability": "stable"
+    },
+    {
+      "id": "file:event-catalog.json",
+      "kind": "contract-file",
+      "path": "event-catalog.json",
+      "signature_hash": "588186fe789de820d0520ce731b4a8013b0a3e53075b3affbb8ffaedaa384320",
+      "stability": "stable"
+    },
+    {
+      "id": "file:schemas/api-conventions.schema.json",
+      "kind": "contract-file",
+      "path": "schemas/api-conventions.schema.json",
+      "signature_hash": "e3cbc7dca6a0f462cfbddf88eeda8ae16639786afd8392424b129269c1000c26",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:schemas/data-api.schema.json",
+      "kind": "contract-file",
+      "path": "schemas/data-api.schema.json",
+      "signature_hash": "9fa8530760cd1d8d3745678b22ef3f39409a79292a8b02375942793452a9a2a1",
+      "stability": "stable"
+    },
+    {
+      "id": "file:schemas/money.schema.json",
+      "kind": "contract-file",
+      "path": "schemas/money.schema.json",
+      "signature_hash": "3325de3f2e01905ca7f0d0eb2f43100343f419c83ae4922b251c5c04ed3b5293",
+      "stability": "stable"
+    },
+    {
+      "id": "file:schemas/plugin-manifest.schema.json",
+      "kind": "contract-file",
+      "path": "schemas/plugin-manifest.schema.json",
+      "signature_hash": "ff03a8bdc1add167b5272a26b444e181feefe7170619096ac4786307c886bfc5",
+      "stability": "stable"
+    },
+    {
+      "id": "file:slots.json",
+      "kind": "contract-file",
+      "path": "slots.json",
+      "signature_hash": "e05ddfe1b0254be8bcf886c9339d871ccc54d920cb2816a7037f59e5fd5709ed",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:specs/api-conventions.md",
+      "kind": "contract-file",
+      "path": "specs/api-conventions.md",
+      "signature_hash": "1d69349c2a8fb08420f7e169cba86a8b7677920212c3efd67868b0e812e8814e",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:specs/data-api.md",
+      "kind": "contract-file",
+      "path": "specs/data-api.md",
+      "signature_hash": "69e3e14d57f3bcee0d6d3ac4fbc661f9e6e1bf8dff49f9ab794f636261e3dcac",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:specs/idempotency.md",
+      "kind": "contract-file",
+      "path": "specs/idempotency.md",
+      "signature_hash": "f869667c00bb683dc01f262bd98d44fbeb1a483f9cebeedd0ba8c2d526321afd",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:specs/money.md",
+      "kind": "contract-file",
+      "path": "specs/money.md",
+      "signature_hash": "ff31648b4ff3a56a517fbdbc714283669e7c8bfa95717aec007c0fb6199a03a4",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:specs/slot-payment.md",
+      "kind": "contract-file",
+      "path": "specs/slot-payment.md",
+      "signature_hash": "73a91a7ff548a7c6e5194f2c0c80a9c35739a2138a0c83ce92bf1602c80f5b94",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:specs/stability-and-versioning.md",
+      "kind": "contract-file",
+      "path": "specs/stability-and-versioning.md",
+      "signature_hash": "bb43035611d3fd9120eca97ffefe9d2837902fbb956de1492c89bea722df5fec",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:specs/transaction-context-and-lifecycle.md",
+      "kind": "contract-file",
+      "path": "specs/transaction-context-and-lifecycle.md",
+      "signature_hash": "cc2d4a5aeb23e059817134dca9586594229925031f253c22959767df548ebe49",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:types/brand.d.ts",
+      "kind": "contract-file",
+      "path": "types/brand.d.ts",
+      "signature_hash": "5df0391a6f53abae63163273e1465b107ab1394a45b48116b1574fd9c21f9d1d",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:types/data-api.d.ts",
+      "kind": "contract-file",
+      "path": "types/data-api.d.ts",
+      "signature_hash": "4597a33696fa842a4b24511357f45434edd933ddc6ffa295d05e5f804293b5db",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:types/manifest.d.ts",
+      "kind": "contract-file",
+      "path": "types/manifest.d.ts",
+      "signature_hash": "8ab7b15fe2ba5046151de79fde8a8e5734661447d3c1cfc3814c6a176a8d92d0",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:vectors/money-vectors.json",
+      "kind": "contract-file",
+      "path": "vectors/money-vectors.json",
+      "signature_hash": "39fd211485c3c04ce576b3fc9c1337aea29c16fc07d19514019a298ea5f6cc77",
+      "stability": "stable"
+    },
+    {
+      "id": "sdk:audit.record",
+      "kind": "method",
+      "signature": "audit.record(input: { action: string; target?: string; details?: Plain }): Promise<{ recorded: true }>",
+      "stability": "stable",
+      "signature_hash": "eea227db8e467a27ef8e02694ea26b20bf5fdf7260eaef4ad1018ea853411269"
+    },
+    {
+      "id": "sdk:crypto.compare",
+      "kind": "method",
+      "signature": "crypto.compare(input: { a: string; b: string }): Promise<boolean>",
+      "stability": "stable",
+      "signature_hash": "b3aa10074da636ef45dd43feb383e8d6085045dcfb42dda0b2b2848f52f73335"
+    },
+    {
+      "id": "sdk:crypto.hmac",
+      "kind": "method",
+      "signature": "crypto.hmac(input: DataBytes & { secret: string; encoding?: \"hex\" | \"base64\" }): Promise<string>",
+      "stability": "stable",
+      "signature_hash": "f9431c464b3c7ac2c0ce263995be85ae7f0582e1b65a7e5c65d03f3e0558f6db"
+    },
+    {
+      "id": "sdk:crypto.random_bytes",
+      "kind": "method",
+      "signature": "crypto.random_bytes(input: { length: number }): Promise<string>",
+      "stability": "stable",
+      "signature_hash": "c1c5bdcf3f36905db802abedfc4843df00ebc6e22b12c1ec9579cf736b60c2b1"
+    },
+    {
+      "id": "sdk:crypto.sha256",
+      "kind": "method",
+      "signature": "crypto.sha256(input: DataBytes): Promise<string>",
+      "stability": "stable",
+      "signature_hash": "f731c5321426bc97e51b319a01ef93ae513c7abe283b05ff8e4772e3eb3df2c5"
+    },
+    {
+      "id": "sdk:data.batch",
+      "kind": "method",
+      "signature": "data.batch(input: BatchInput): Promise<BatchResult>",
+      "stability": "stable",
+      "signature_hash": "f9f771c2d5b7b9cae3f57a50c7bee6bc966213a1534dfb22d282811f0e80a45d"
+    },
+    {
+      "id": "sdk:data.delete",
+      "kind": "method",
+      "signature": "data.delete(input: DeleteInput): Promise<{ deleted: true }>",
+      "stability": "stable",
+      "signature_hash": "83d6869f66c6a88ef421e420a307ff57a0fcfd6f1ae23fe82bcf25121df08b85"
+    },
+    {
+      "id": "sdk:data.get",
+      "kind": "method",
+      "signature": "data.get(input: GetInput): Promise<Row>",
+      "stability": "stable",
+      "signature_hash": "6bdd1de4677be3594696dcda35efeb66d1150c6e73b6f379f884318234ba300a"
+    },
+    {
+      "id": "sdk:data.insert",
+      "kind": "method",
+      "signature": "data.insert(input: InsertInput): Promise<Row>",
+      "stability": "stable",
+      "signature_hash": "d3661178774f78ac92d592ca7ec12fae19d19e2cfea34ddeb023bf7d2729e9c5"
+    },
+    {
+      "id": "sdk:data.insert_if_absent",
+      "kind": "method",
+      "signature": "data.insert_if_absent(input: InsertIfAbsentInput): Promise<InsertIfAbsentResult>",
+      "stability": "stable",
+      "signature_hash": "4253b2928ecfd5944ad803c6f205e6b65b03b24602da5897a41a69b6218af250"
+    },
+    {
+      "id": "sdk:data.list",
+      "kind": "method",
+      "signature": "data.list(input: ListInput): Promise<ListResult>",
+      "stability": "stable",
+      "signature_hash": "ae63f5eee59e612398843b676fb5188fa2ae896315acecfdf4d83afd68e424e5"
+    },
+    {
+      "id": "sdk:data.update",
+      "kind": "method",
+      "signature": "data.update(input: UpdateInput): Promise<Row>",
+      "stability": "stable",
+      "signature_hash": "1c802fdc14ddb85c92a5573ea3752aa2439f15df615cf3ced9aaadf62b4f50d7"
+    },
+    {
+      "id": "sdk:events.emit",
+      "kind": "method",
+      "signature": "events.emit(name: string, payload?: Plain): Promise<{ delivered: number }>",
+      "stability": "stable",
+      "signature_hash": "1fd11fe3f0a929c927e233918ee233a33462e3b5a16bad770639fc6ec62e4ded"
+    },
+    {
+      "id": "sdk:events.on",
+      "kind": "method",
+      "signature": "events.on(name: string, handler: string): Promise<null>",
+      "stability": "stable",
+      "signature_hash": "8959f43d3a38d97ea8cde4069be3254ed6f1dd7ec20b6bc32a4d7e792e58a4ba"
+    },
+    {
+      "id": "sdk:export.DISPOSE_TIMEOUT_MS",
+      "kind": "export",
+      "signature": "const DISPOSE_TIMEOUT_MS: number",
+      "stability": "experimental",
+      "signature_hash": "e9f051a5b73219571d628b6b2f478921175414c85b293d9270e9b06b3f634b3b"
+    },
+    {
+      "id": "sdk:export.HostError",
+      "kind": "export",
+      "signature": "class HostError extends Error { code: ErrorCode; details: object | null }",
+      "stability": "experimental",
+      "signature_hash": "4c587d283be3fead120c66c802320d74609cafe2d52a8693ed2289e9f4f4e7d1"
+    },
+    {
+      "id": "sdk:export.MAX_MESSAGE_BYTES",
+      "kind": "export",
+      "signature": "const MAX_MESSAGE_BYTES: number",
+      "stability": "experimental",
+      "signature_hash": "c26b10f363be8a97acb5efaa45be20d7c11d49febe467d13cc52c4c0a97d2edf"
+    },
+    {
+      "id": "sdk:export.METHODS",
+      "kind": "export",
+      "signature": "const METHODS: Record<string, Capability>",
+      "stability": "experimental",
+      "signature_hash": "6df9596d3059c5b9817e468503024218cd193237d428ac46a7d869a94095a43e"
+    },
+    {
+      "id": "sdk:export.PlainDataError",
+      "kind": "export",
+      "signature": "class PlainDataError extends Error { code: \"not_plain\"; details: { path: string } }",
+      "stability": "experimental",
+      "signature_hash": "1b7b67a3a60420621b0a83ed62a7c6ec65d08a7b96fb9c5769387c88a059213d"
+    },
+    {
+      "id": "sdk:export.RESTART_RECOMMENDED_AFTER",
+      "kind": "export",
+      "signature": "const RESTART_RECOMMENDED_AFTER: number",
+      "stability": "experimental",
+      "signature_hash": "eafae0fbb35fe83e21740a17890e64d0118e9bf5a75d380093452e54729fb3de"
+    },
+    {
+      "id": "sdk:export.SDK_VERSION",
+      "kind": "export",
+      "signature": "const SDK_VERSION: string",
+      "stability": "experimental",
+      "signature_hash": "06e42559fd8c9d221637c3efabec87dbb896899a36a251b8e41fd505bde92985"
+    },
+    {
+      "id": "sdk:export.assertPlain",
+      "kind": "export",
+      "signature": "assertPlain(value: unknown): void",
+      "stability": "experimental",
+      "signature_hash": "ccfc7e399d83e0a76465b94755090a43a5802b69e150063bd0f5fb87817f8f85"
+    },
+    {
+      "id": "sdk:export.buildFacade",
+      "kind": "export",
+      "signature": "buildFacade(options): Sdk",
+      "stability": "experimental",
+      "signature_hash": "5bbb32ef69a65621e63d9d52ca8e76f60a8f955f3eab07466c9406f8b08a748d"
+    },
+    {
+      "id": "sdk:export.createHost",
+      "kind": "export",
+      "signature": "createHost(options?): Host",
+      "stability": "experimental",
+      "signature_hash": "651da83f78acf2fcbab185d0eb2a5260d59be46ee6320f8f425fe59d9cb462e8"
+    },
+    {
+      "id": "sdk:export.createLoopbackTransport",
+      "kind": "export",
+      "signature": "createLoopbackTransport(host): Transport",
+      "stability": "experimental",
+      "signature_hash": "e9f08751c56c62e19dcd080b9705d80900a9abdc63960952e1af165ea9c84259"
+    },
+    {
+      "id": "sdk:export.deniedError",
+      "kind": "export",
+      "signature": "deniedError(capability: string, method: string): PlainError",
+      "stability": "experimental",
+      "signature_hash": "af35d86befd10ec841b2efb56ddcb6ea5e1ac49c6e60ab53c4b60590d57ce701"
+    },
+    {
+      "id": "sdk:export.loadPlugin",
+      "kind": "export",
+      "signature": "loadPlugin(options): Promise<LoadResult>",
+      "stability": "experimental",
+      "signature_hash": "a7d641c62a648403b71281f80a46c6f39b48bff77e54e0d93cd66ec80e2d7e70"
+    },
+    {
+      "id": "sdk:export.toPlainError",
+      "kind": "export",
+      "signature": "toPlainError(error: unknown): PlainError",
+      "stability": "experimental",
+      "signature_hash": "32b9ed7c7a641b29cbc2efda8f6374195c30baf5c141d47b89f1e5defba6a5c9"
+    },
+    {
+      "id": "sdk:export.unloadPlugin",
+      "kind": "export",
+      "signature": "unloadPlugin(loaded, host, options?): Promise<UnloadResult>",
+      "stability": "experimental",
+      "signature_hash": "a1bb0b55e183c307fad55813fbf95d2ecb9528a7486052970d60b21719457a83"
+    },
+    {
+      "id": "sdk:export.webhookPath",
+      "kind": "export",
+      "signature": "webhookPath(plugin: string, name: string): string",
+      "stability": "experimental",
+      "signature_hash": "e256d87483a485f60547313ae27d15f57e148e4c8b6422effecf05320ec6e188"
+    },
+    {
+      "id": "sdk:i18n.translate",
+      "kind": "method",
+      "signature": "i18n.translate(key: string, options?: { locale?: string; vars?: Record<string, string | number> }): Promise<string>",
+      "stability": "stable",
+      "signature_hash": "e288ed4f7891146db22996fa4baedf725fc19311c867b1770c9f0bd2ba39bbac"
+    },
+    {
+      "id": "sdk:jobs.cancel",
+      "kind": "method",
+      "signature": "jobs.cancel(id: string): Promise<null>",
+      "stability": "stable",
+      "signature_hash": "68e9444968cbb0510bc2e22021a33e0f1b6ac3da0d0b4734b532c323a0edecc1"
+    },
+    {
+      "id": "sdk:jobs.register",
+      "kind": "method",
+      "signature": "jobs.register(id: string, schedule: { cron: string } | { every_ms: number }): Promise<null>",
+      "stability": "stable",
+      "signature_hash": "d89cf6f4f3f2f521cff5ef7501764c0aa3d1187209ba4be61593a9a68ffd1854"
+    },
+    {
+      "id": "sdk:network.fetch",
+      "kind": "method",
+      "signature": "network.fetch(url: string, init?: FetchInit): Promise<FetchResult>",
+      "stability": "stable",
+      "signature_hash": "dfc1a5665eebb1756ef3878b1833b022f4c6a5f67bf68531f74d4ae0322848db"
+    },
+    {
+      "id": "sdk:plugin.activate",
+      "kind": "module",
+      "signature": "default.activate(ctx: PluginContext): Promise<void>",
+      "stability": "stable",
+      "signature_hash": "de5790a79e5d1f16576d939cea7ab0c9b349b5db47a2c9a55ccb8d7ecb13f799"
+    },
+    {
+      "id": "sdk:plugin.context",
+      "kind": "module",
+      "signature": "PluginContext = { sdk: Sdk; plugin: { name: string; version: string } }",
+      "stability": "stable",
+      "signature_hash": "db0fe6b8a905706933588379bb5b56463bc07a25bf47fb521d96e57ed9a80b94"
+    },
+    {
+      "id": "sdk:plugin.dispose",
+      "kind": "module",
+      "signature": "default.dispose?(): Promise<void>",
+      "stability": "stable",
+      "signature_hash": "fbc7711c7306643d382909fe61ad9060f91b7edcbbb8cd5b5cf55c31ef82c7cf"
+    },
+    {
+      "id": "sdk:plugin.handlers",
+      "kind": "module",
+      "signature": "handlers: Record<string, (input: Record<string, Plain>, ctx: PluginContext) => Promise<Plain>>",
+      "stability": "stable",
+      "signature_hash": "6dfbaa89925f1db9a0e839416a08c36d75c49591bb9c0250e8782ce00b856f50"
+    },
+    {
+      "id": "sdk:rules.plain-data",
+      "kind": "module",
+      "signature": "null, boolean, finite number, string, array and plain object only; no function, class instance, Date, Map, Set, typed array, Buffer, bigint, symbol, undefined, promise, Error, cycle or accessor",
+      "stability": "stable",
+      "signature_hash": "06725b1d167b5b95577b95ecf3172ab4cf72910ce3fd58c3392fe9ced3d4ad8d"
+    },
+    {
+      "id": "sdk:rules.plain-error",
+      "kind": "module",
+      "signature": "PlainError = { code: ErrorCode; message: string; details: object | null }",
+      "stability": "stable",
+      "signature_hash": "7b7ddf506851bc78c11ba1fe2cf312a29e99e721afce9d1822a9141f6ab6aba3"
+    },
+    {
+      "id": "sdk:rules.webhook",
+      "kind": "module",
+      "signature": "webhook handler(input: { headers: lowercase names; body_text: string; body_base64: string }): Promise<{ status: number; body_text: string }>",
+      "stability": "stable",
+      "signature_hash": "96e58f4530936d70efed475e8a74a987c9c2fccd192bcd35c7b96df6b253eb78"
+    },
+    {
+      "id": "sdk:settings.get",
+      "kind": "method",
+      "signature": "settings.get(key: string): Promise<string | number | boolean | null>",
+      "stability": "stable",
+      "signature_hash": "ec845d603032413c2359f968cae8b6268d0d7d83bab6df8098581f10180f0dcc"
+    }
+  ],
+  "version": "0.4.0"
+}

@@ -56,7 +56,9 @@
     "lint": "biome check --error-on-warnings .",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"test/**/*.test.mjs\"",
-    "brand:check": "node ../../scripts/brand-check.mjs --root ../.."
+    "brand:check": "node ../../scripts/brand-check.mjs --root ../..",
+    "surface:write": "node tools/surface-files.mjs --write --root .",
+    "surface:check": "node tools/surface-files.mjs --check --root ."
   },
   "dependencies": {
     "ajv": "8.20.0"
