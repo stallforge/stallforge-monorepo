@@ -4,7 +4,7 @@ A plugin reaches data only through brokered, declarative operations on the table
 
 ## 1. Rows
 
-Every row has the host columns `id` (time-ordered uuid assigned by the host), `version` (integer, starts at 1), `created_at` and `updated_at` (ISO timestamps). The host also keeps the tenant and store columns and never shows them. A plugin cannot choose an id, cannot write a host column and cannot pass a scope. Column types: `text`, `integer`, `bigint_string`, `boolean`, `timestamp_iso`, `json`, `money`. Money and bigint values are strings of decimal digits, and the store enforces that: a JSON number in such a column is refused with `bad_input`.
+Every row has the host columns `id` (time-ordered uuid assigned by the host), `version` (integer, starts at 1), `created_at` and `updated_at` (ISO timestamps). The host also keeps the tenant and store columns and never shows them. A plugin cannot choose an id, cannot write a host column and cannot pass a scope. Column types: `text`, `integer`, `bigint_string`, `boolean`, `timestamp_iso`, `json`, `money`. An integer column may declare `min` (a safe integer); counters, stock and balances should use `min: 0`, because without it an adjust with no `require` guard can go negative. Insert or update below `min` is `bad_input` with reason `out_of_range`; adjust below `min` is `precondition_failed` with reason `below_min`. Money and bigint values are strings of decimal digits, and the store enforces that: a JSON number in such a column is refused with `bad_input`.
 
 ## 2. Operations
 

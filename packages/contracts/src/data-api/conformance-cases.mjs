@@ -438,6 +438,102 @@ add('adjust refuses bad columns and deltas with a reason and changes nothing', a
   assert.equal((await run(h, 'get', { table: 'payments', id: row.id })).version, 1);
 });
 
+add('adjust refuses unsafe integer deltas and leaves the row unchanged', async (h) => {
+  const row = await insert(h, payment(1, { attempts: 2 }));
+  // Floats and null fail the data-api schema first; values below pass the schema and the store answers bad_delta.
+  for (const delta of [1.5, null]) {
+    const error = await adjust(h, { id: row.id, add: { attempts: delta } }).catch((e) => e);
+    assert.equal(error.code, 'bad_input', String(delta));
+    assert.equal(error.details?.reason, 'schema', String(delta));
+  }
+  for (const delta of [Number.MAX_SAFE_INTEGER + 1, '2']) {
+    const error = await adjust(h, { id: row.id, add: { attempts: delta } }).catch((e) => e);
+    assert.equal(error.code, 'bad_input', String(delta));
+    assert.equal(error.details?.reason, 'bad_delta', String(delta));
+  }
+  assert.deepEqual(await run(h, 'get', { table: 'payments', id: row.id }), row);
+});
+
+add('adjust that would leave the safe integer range answers out_of_range', async (h) => {
+  const row = await insert(h, payment(1, { attempts: Number.MAX_SAFE_INTEGER }));
+  const error = await adjust(h, { id: row.id, add: { attempts: 1 } }).catch((e) => e);
+  assert.equal(error.code, 'bad_input');
+  assert.equal(error.details?.reason, 'out_of_range');
+  assert.deepEqual(await run(h, 'get', { table: 'payments', id: row.id }), row);
+});
+
+add('adjust refuses bad money and bigint deltas before changing the row', async (h) => {
+  const row = await insert(h, payment(1, { amount: '10', external_ref: '5' }));
+  for (const add of [
+    { amount: 1.5 },
+    { amount: '1.5' },
+    { amount: '01' },
+    { amount: 'abc' },
+    { amount: null },
+    { external_ref: '1.0' },
+    { external_ref: 1.5 },
+  ]) {
+    const error = await adjust(h, { id: row.id, add }).catch((e) => e);
+    assert.equal(error.code, 'bad_input', JSON.stringify(add));
+    assert.equal(error.details?.reason, 'schema', JSON.stringify(add));
+  }
+  const unsafe = await adjust(h, { id: row.id, add: { amount: Number.MAX_SAFE_INTEGER + 1 } }).catch((e) => e);
+  assert.equal(unsafe.code, 'bad_input');
+  assert.equal(unsafe.details?.reason, 'bad_delta');
+  assert.deepEqual(await run(h, 'get', { table: 'payments', id: row.id }), row);
+});
+
+add('adjust checks deltas before guards so a bad delta wins over a failing guard', async (h) => {
+  const row = await insert(h, payment(1, { attempts: 0 }));
+  const error = await adjust(h, {
+    id: row.id,
+    require: [guard('attempts', 'gte', 1)],
+    add: { attempts: '2' },
+  }).catch((e) => e);
+  assert.equal(error.code, 'bad_input');
+  assert.equal(error.details?.reason, 'bad_delta');
+  assert.deepEqual(await run(h, 'get', { table: 'payments', id: row.id }), row);
+});
+
+const STOCK = {
+  name: 'stock',
+  columns: [
+    { name: 'sku', type: 'text' },
+    { name: 'qty', type: 'integer', min: 0 },
+  ],
+  unique: [['sku']],
+};
+
+add('adjust below a declared minimum answers below_min and leaves the row', async (h) => {
+  await h.prepare('shop', [...TABLES, STOCK]);
+  const row = await run(h, 'insert', { table: 'stock', row: { sku: 'a', qty: 1 } });
+  const error = await run(h, 'adjust', { table: 'stock', id: row.id, add: { qty: -2 } }).catch((e) => e);
+  assert.equal(error.code, 'precondition_failed');
+  assert.equal(error.details?.reason, 'below_min');
+  assert.equal(error.details?.field, 'qty');
+  assert.deepEqual(await run(h, 'get', { table: 'stock', id: row.id }), row);
+  const exact = await run(h, 'adjust', { table: 'stock', id: row.id, add: { qty: -1 } });
+  assert.equal(exact.qty, 0);
+  assert.equal(exact.version, 2);
+});
+
+add('insert and update below a declared minimum answer out_of_range', async (h) => {
+  await h.prepare('shop', [...TABLES, STOCK]);
+  const badInsert = await run(h, 'insert', { table: 'stock', row: { sku: 'b', qty: -1 } }).catch((e) => e);
+  assert.equal(badInsert.code, 'bad_input');
+  assert.equal(badInsert.details?.reason, 'out_of_range');
+  const row = await run(h, 'insert', { table: 'stock', row: { sku: 'c', qty: 2 } });
+  const badUpdate = await run(h, 'update', {
+    table: 'stock',
+    id: row.id,
+    expected_version: row.version,
+    patch: { qty: -3 },
+  }).catch((e) => e);
+  assert.equal(badUpdate.code, 'bad_input');
+  assert.equal(badUpdate.details?.reason, 'out_of_range');
+  assert.equal((await run(h, 'get', { table: 'stock', id: row.id })).qty, 2);
+});
+
 add('adjust through set can not break a unique key', async (h) => {
   await insert(h, payment(1));
   const second = await insert(h, payment(2));
