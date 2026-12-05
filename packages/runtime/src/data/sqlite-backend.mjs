@@ -23,6 +23,12 @@ const ISO = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?Z$/;
 const COMPARE = { gt: '>', gte: '>=', lt: '<', lte: '<=' };
 const ADDABLE = new Set(['integer', 'bigint_string', 'money']);
 const WIDE = (type) => type === 'bigint_string' || type === 'money';
+const DECIMAL_DELTA = /^-?(0|[1-9][0-9]{0,18})$/;
+/** @param {string} type @param {unknown} value */
+const goodDelta = (type, value) =>
+  type === 'integer'
+    ? Number.isSafeInteger(value)
+    : Number.isSafeInteger(value) || (typeof value === 'string' && DECIMAL_DELTA.test(value));
 /** @param {string} message @param {unknown} [details] */
 const bad = (message, details = null) => new DataError('bad_input', message, details);
 
@@ -107,7 +113,16 @@ function buildMeta(plugin, table) {
   if (!/^p_[a-z0-9_]+__[a-z][a-z0-9_]*$/.test(physical) || !names.every((name) => IDENT.test(name))) {
     throw new TypeError(`plugin ${plugin}: a table, column or index name cannot be used by the data backend`);
   }
-  const columns = new Map(table.columns.map((c) => [c.name, { type: c.type, nullable: c.nullable === true }]));
+  const columns = new Map(
+    table.columns.map((c) => [
+      c.name,
+      {
+        type: c.type,
+        nullable: c.nullable === true,
+        ...(c.type === 'integer' && Number.isSafeInteger(c.min) ? { min: c.min } : {}),
+      },
+    ]),
+  );
   const queryable = new Set(['id']);
   const uniques = (table.unique ?? []).map((set) => [...set]);
   for (const set of uniques) for (const column of set) queryable.add(column);
@@ -254,6 +269,14 @@ export function createSqliteDataBackend({ store, clock = () => new Date() }) {
           column: name,
         });
       checkValue(name, column.type, column.nullable, value);
+      if (
+        column.type === 'integer' &&
+        Number.isSafeInteger(column.min) &&
+        value !== null &&
+        Number.isSafeInteger(value) &&
+        value < column.min
+      )
+        throw bad(`column "${name}" is below its minimum`, { reason: 'out_of_range', column: name });
     }
     if (!partial) {
       for (const [name, column] of meta.columns) {
@@ -430,18 +453,8 @@ export function createSqliteDataBackend({ store, clock = () => new Date() }) {
       if (!ADDABLE.has(column.type))
         throw bad(`column "${name}" cannot be added to`, { reason: 'not_numeric', column: name });
       if (name in set) throw bad(`column "${name}" is in both add and set`, { reason: 'add_and_set', column: name });
-      if (column.type === 'integer' && typeof add[name] !== 'number')
+      if (!goodDelta(column.type, add[name]))
         throw bad(`column "${name}" takes an integer delta`, { reason: 'bad_delta', column: name });
-      if (WIDE(column.type)) {
-        const delta = add[name];
-        if (typeof delta !== 'number' && typeof delta !== 'string')
-          throw bad(`column "${name}" takes a numeric delta`, { reason: 'bad_delta', column: name });
-        try {
-          BigInt(delta);
-        } catch {
-          throw bad(`column "${name}" takes a numeric delta`, { reason: 'bad_delta', column: name });
-        }
-      }
     }
     checkRow(meta, set, true);
     const guards = input.require ?? [];
@@ -474,10 +487,15 @@ export function createSqliteDataBackend({ store, clock = () => new Date() }) {
     params.push(ctx.scope.key, input.id);
     for (const name of Object.keys(add)) where.push(`${name} IS NOT NULL`);
     for (const [name, delta] of Object.entries(add)) {
-      const type = meta.columns.get(name).type;
+      const column = meta.columns.get(name);
+      const type = column.type;
       if (type === 'integer') {
         params.push(delta);
         where.push(`(${name} + ?) BETWEEN -9007199254740991 AND 9007199254740991`);
+        if (Number.isSafeInteger(column.min)) {
+          params.push(delta);
+          where.push(`(${name} + ?) >= ${column.min}`);
+        }
       } else {
         params.push(BigInt(delta), MAX_MINOR);
         where.push(`(${name} + ?) BETWEEN 0 AND ?`);
@@ -506,10 +524,18 @@ export function createSqliteDataBackend({ store, clock = () => new Date() }) {
     for (const name of Object.keys(add)) {
       if (found[name] === null)
         throw bad(`column "${name}" is null and cannot be adjusted`, { reason: 'null_column', column: name });
-      const type = meta.columns.get(name).type;
+      const column = meta.columns.get(name);
+      const type = column.type;
       try {
         if (type === 'integer') {
           const next = found[name] + add[name];
+          if (Number.isSafeInteger(column.min) && next < column.min)
+            throw new DataError('precondition_failed', `adjusting "${name}" would go below its minimum`, {
+              reason: 'below_min',
+              field: name,
+              table: meta.name,
+              id: found.id,
+            });
           if (!Number.isSafeInteger(next))
             throw bad(`adjusting "${name}" leaves the allowed range`, { reason: 'out_of_range', column: name });
         } else {
