@@ -1,0 +1,11 @@
+{
+  "manifest_version": 0,
+  "name": "ref-cache",
+  "version": "0.2.0",
+  "license": "Apache-2.0",
+  "type": "cache",
+  "sdk": "^0.4.0",
+  "entry": "index.mjs",
+  "capabilities": [],
+  "slots": [{ "slot": "cache", "mode": "exclusive" }]
+}

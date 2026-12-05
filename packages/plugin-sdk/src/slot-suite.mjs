@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import errorCodes from '#contracts/error-codes.json' with { type: 'json' };
 import events from '#contracts/event-catalog.json' with { type: 'json' };
 import slots from '#contracts/slots.json' with { type: 'json' };
+import { subsetProblems, substitute } from '#contracts/src/slot-shapes/cases.mjs';
+import { compileShape, getShape } from '#contracts/src/slot-shapes/index.mjs';
 import { loadPlugin, unloadPlugin } from './loader.mjs';
 import { baseManifest, createFixture, makePluginDir } from './testkit.mjs';
 
@@ -85,6 +87,7 @@ const paymentCases = [
 export function defineSuite(slotName) {
   const slot = slots.slots.find((item) => item.name === slotName);
   if (!slot) throw new Error(`unknown slot ${slotName}`);
+  const shape = getShape(slotName);
   return {
     slot: slot.name,
     mode: slot.mode,
@@ -92,6 +95,8 @@ export function defineSuite(slotName) {
     contractVersion: slot.contract_version,
     status: slot.status,
     handlers: slot.handlers,
+    shape,
+    cases: shape?.cases ?? [],
     extraCases: slotName === 'payment' ? paymentCases : [],
   };
 }
@@ -133,37 +138,127 @@ export async function runHostCases(suite) {
   return results;
 }
 
-// The handler shape and the example cases, against a plugin folder.
-export async function runPluginCases(suite, dir) {
-  if (suite.handlers === null) {
-    return [
-      { id: 'shape', status: 'not_run', message: 'shape pending: the handler list for this slot is not written yet' },
-    ];
-  }
+// Loads the plugin folder into a fresh host, runs body, and always unloads. Throws when the plugin does not load.
+async function withPlugin(dir, afterLoad, body) {
   const fixture = createFixture();
   const loaded = await loadPlugin({ dir, ...fixture });
-  if (loaded.state !== 'active') return [fail('loads', loaded.errors.join('; '))];
+  if (loaded.state !== 'active') throw new Error(`the plugin did not load: ${loaded.errors.join('; ')}`);
+  try {
+    if (afterLoad) await afterLoad(loaded, fixture);
+    return await body({ fixture, loaded });
+  } finally {
+    await unloadPlugin(loaded, fixture.host);
+  }
+}
+
+// One shape case: its steps run in order against one loaded plugin.
+async function runShapeCase(kase, compiled, { fixture, loaded }) {
+  const id = `case:${kase.id}`;
+  const outputs = {};
+  for (const [index, step] of kase.steps.entries()) {
+    const label = `step ${index + 1} (${step.handler})`;
+    const handler = compiled.handler(step.handler);
+    let input;
+    try {
+      input = substitute(step.input, outputs);
+    } catch (error) {
+      return fail(id, `${label}: ${error.message}`);
+    }
+    const inputProblems = handler.inputProblems(input);
+    if (inputProblems.length > 0)
+      return fail(id, `${label}: the case input does not fit the shape: ${inputProblems.join('; ')}`);
+    let output;
+    let rejected = null;
+    try {
+      output = await fixture.host.callHandler(loaded.plugin.name, step.handler, input);
+    } catch (error) {
+      rejected = error;
+    }
+    if (step.expect.error !== undefined) {
+      if (rejected === null)
+        return fail(id, `${label}: expected the error ${step.expect.error} but the call returned an answer`);
+      if (rejected.code !== step.expect.error)
+        return fail(
+          id,
+          `${label}: expected the error ${step.expect.error} but got ${rejected.code}: ${rejected.message}`,
+        );
+      continue;
+    }
+    if (rejected !== null) return fail(id, `${label}: the call failed with ${rejected.code}: ${rejected.message}`);
+    const outputProblems = handler.outputProblems(output);
+    if (outputProblems.length > 0)
+      return fail(id, `${label}: the output does not fit the shape: ${outputProblems.join('; ')}`);
+    let expected;
+    try {
+      expected = substitute(step.expect.output, outputs);
+    } catch (error) {
+      return fail(id, `${label}: ${error.message}`);
+    }
+    const mismatch = subsetProblems(expected, output);
+    if (mismatch.length > 0) return fail(id, `${label}: ${mismatch.join('; ')}`);
+    if (step.as !== undefined) outputs[step.as] = output;
+  }
+  return pass(id);
+}
+
+// The handler shape and the cases, against a plugin folder. Every case starts from a fresh load.
+export async function runPluginCases(suite, dir, { afterLoad } = {}) {
+  if (suite.handlers === null || !suite.shape) {
+    return [
+      {
+        id: 'shape',
+        status: 'not_run',
+        message: 'shape pending: the handler shape for this slot is not written yet',
+      },
+    ];
+  }
   const results = [];
-  const claim = loaded.plugin.manifest.slots.find((item) => item.slot === suite.slot);
-  results.push(
-    claim && claim.mode === suite.mode
-      ? pass('claims-the-slot')
-      : fail('claims-the-slot', `no claim of ${suite.slot} with mode ${suite.mode}`),
-  );
-  const missing = suite.handlers.filter((name) => typeof loaded.plugin.module?.handlers?.[name] !== 'function');
-  results.push(
-    missing.length === 0
-      ? pass('exports-every-handler')
-      : fail('exports-every-handler', `missing: ${missing.join(', ')}`),
-  );
+  try {
+    await withPlugin(dir, afterLoad, async ({ loaded }) => {
+      const claim = loaded.plugin.manifest.slots.find((item) => item.slot === suite.slot);
+      results.push(
+        claim && claim.mode === suite.mode
+          ? pass('claims-the-slot')
+          : fail('claims-the-slot', `no claim of ${suite.slot} with mode ${suite.mode}`),
+      );
+      const missing = suite.handlers.filter((name) => typeof loaded.plugin.module?.handlers?.[name] !== 'function');
+      results.push(
+        missing.length === 0
+          ? pass('exports-every-handler')
+          : fail('exports-every-handler', `missing: ${missing.join(', ')}`),
+      );
+    });
+  } catch (error) {
+    return [fail('loads', error.message.replace(/^the plugin did not load: /, ''))];
+  }
+  if (suite.cases.length === 0) results.push(fail('has-plugin-cases', 'the suite for this slot has no plugin cases'));
+  const compiled = compileShape(suite.shape);
+  for (const kase of suite.cases) {
+    try {
+      results.push(await withPlugin(dir, afterLoad, (context) => runShapeCase(kase, compiled, context)));
+    } catch (error) {
+      results.push(fail(`case:${kase.id}`, error.message));
+    }
+  }
   for (const item of suite.extraCases) {
     try {
-      await item.run({ fixture, loaded });
+      await withPlugin(dir, afterLoad, (context) => item.run(context));
       results.push(pass(item.id));
     } catch (error) {
       results.push(fail(item.id, error.message));
     }
   }
-  await unloadPlugin(loaded, fixture.host);
   return results;
+}
+
+// The host cases and the plugin cases of one slot in one call.
+export async function runSlotSuite(slotName, dir, options) {
+  const suite = defineSuite(slotName);
+  const host = (await runHostCases(suite)).map((item) => ({ part: 'host', ...item }));
+  const plugin = (await runPluginCases(suite, dir, options)).map((item) => ({
+    part: 'plugin',
+    ...item,
+  }));
+  const results = [...host, ...plugin];
+  return { slot: slotName, ok: results.every((item) => item.status === 'pass'), results };
 }

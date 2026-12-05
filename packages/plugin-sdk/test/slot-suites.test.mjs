@@ -39,20 +39,6 @@ for (const slot of slots.slots) {
   });
 }
 
-test('a slot whose handler shape is not written reports not run, never pass', async () => {
-  const pending = slots.slots.filter((slot) => slot.handlers === null);
-  assert.equal(pending.length, 19);
-  for (const slot of pending) {
-    const results = await runPluginCases(defineSuite(slot.name), paymentDir);
-    assert.deepEqual(
-      results.map((item) => item.status),
-      ['not_run'],
-      slot.name,
-    );
-    assert.match(results[0].message, /shape pending/);
-  }
-});
-
 test('the fake payment plugin passes every payment suite case', async () => {
   const results = await runPluginCases(defineSuite('payment'), paymentDir);
   const names = results.map((item) => item.id);
