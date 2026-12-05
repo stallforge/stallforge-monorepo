@@ -13,18 +13,7 @@ import { referenceDir } from '../tools/lib/reference.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Slots whose reference plugin is still being written. The last reference-plugin task empties this list.
-const PENDING = [
-  'fulfillment',
-  'tax',
-  'notification',
-  'login-provider',
-  'cdn',
-  'exchange-rate',
-  'template-engine',
-  'media-transform',
-  'allocation-strategy',
-  'backup-destination',
-];
+const PENDING = [];
 const have = slots.slots.map((slot) => slot.name).filter((name) => !PENDING.includes(name));
 
 test('every suite is shape-driven: handlers, shape and at least one case for all 20 slots', () => {

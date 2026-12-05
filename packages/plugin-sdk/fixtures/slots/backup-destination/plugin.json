@@ -1,0 +1,16 @@
+{
+  "manifest_version": 0,
+  "name": "ref-backup-destination",
+  "version": "0.2.0",
+  "license": "Apache-2.0",
+  "type": "backup-destination",
+  "sdk": "^0.4.0",
+  "entry": "index.mjs",
+  "capabilities": ["crypto:use"],
+  "slots": [
+    {
+      "slot": "backup-destination",
+      "mode": "multi"
+    }
+  ]
+}

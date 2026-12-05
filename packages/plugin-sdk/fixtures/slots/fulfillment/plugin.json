@@ -1,0 +1,16 @@
+{
+  "manifest_version": 0,
+  "name": "ref-fulfillment",
+  "version": "0.2.0",
+  "license": "Apache-2.0",
+  "type": "fulfillment",
+  "sdk": "^0.4.0",
+  "entry": "index.mjs",
+  "capabilities": [],
+  "slots": [
+    {
+      "slot": "fulfillment",
+      "mode": "multi"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "manifest_version": 0,
+  "name": "ref-login-provider",
+  "version": "0.2.0",
+  "license": "Apache-2.0",
+  "type": "login-provider",
+  "sdk": "^0.4.0",
+  "entry": "index.mjs",
+  "capabilities": [],
+  "slots": [
+    {
+      "slot": "login-provider",
+      "mode": "exclusive"
+    }
+  ]
+}
