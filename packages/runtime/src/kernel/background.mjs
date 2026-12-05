@@ -1,13 +1,5 @@
 // Background work for the kernel: relay, cache poller and housekeeping timers.
-
-export class WorkerRefusal extends Error {
-  /** @param {string} message */
-  constructor(message) {
-    super(message);
-    this.name = 'WorkerRefusal';
-    this.exitCode = 2;
-  }
-}
+import { WorkerRefusal } from '../worker/preconditions.mjs';
 
 export function jobsMode(config) {
   return config.jobs ?? 'inline';
