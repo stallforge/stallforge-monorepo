@@ -81,6 +81,111 @@ jobs:
           if-no-files-found: ignore
       - if: always()
         run: bash scripts/test-sweep.sh leak-check
+  # Legs moved out of the push workflow: PostgreSQL 16 and Node 24 on PostgreSQL 18.
+  postgres-16:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --shm-size=512mb
+          --tmpfs /var/lib/postgresql
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      STALLFORGE_TEST_PG_VERSION: "16"
+      PG_TEST_URL: postgres://postgres@127.0.0.1:5432/postgres
+      PG_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version: "26.13.0" }
+      - name: Print PostgreSQL server version
+        run: psql "postgres://postgres@127.0.0.1:5432/postgres" -c 'SHOW server_version;'
+      - uses: ./.github/actions/pg-test-settings
+      - run: npm ci --ignore-scripts
+        timeout-minutes: 3
+      - run: npm run build -w @stallforge/database-postgres
+      - run: bash scripts/test-sweep.sh preflight
+      - name: Full postgres suite on 16
+        timeout-minutes: 25
+        env:
+          PG_PLUGIN_BUNDLE: ${{ github.workspace }}/plugins/database-postgres/dist/database-postgres-0.1.0/index.mjs
+        run: npm run test:pg -w @stallforge/runtime
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 verified
+        with:
+          name: nightly-postgres-16
+          path: |
+            packages/runtime/test-results/
+            .test-logs/
+          retention-days: 7
+          if-no-files-found: warn
+      - if: always()
+        run: bash scripts/test-sweep.sh leak-check
+  postgres-node24:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --shm-size=512mb
+          --tmpfs /var/lib/postgresql
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      STALLFORGE_TEST_PG_VERSION: "18"
+      PG_TEST_URL: postgres://postgres@127.0.0.1:5432/postgres
+      PG_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version: "24.15.0" }
+      - name: Confirm the Node version that runs
+        env:
+          EXPECTED: "24.15.0"
+        run: node -e "if (process.versions.node !== process.env.EXPECTED) { console.error('running ' + process.versions.node + ', expected ' + process.env.EXPECTED); process.exit(1); }"
+      - name: Print PostgreSQL server version
+        run: psql "postgres://postgres@127.0.0.1:5432/postgres" -c 'SHOW server_version;'
+      - uses: ./.github/actions/pg-test-settings
+      - run: npm ci --ignore-scripts
+        timeout-minutes: 3
+      - run: npm run build -w @stallforge/database-postgres
+      - run: bash scripts/test-sweep.sh preflight
+      - name: Full postgres suite on Node 24
+        timeout-minutes: 25
+        env:
+          PG_PLUGIN_BUNDLE: ${{ github.workspace }}/plugins/database-postgres/dist/database-postgres-0.1.0/index.mjs
+        run: npm run test:pg -w @stallforge/runtime
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 verified
+        with:
+          name: nightly-postgres-node24
+          path: |
+            packages/runtime/test-results/
+            .test-logs/
+          retention-days: 7
+          if-no-files-found: warn
+      - if: always()
+        run: bash scripts/test-sweep.sh leak-check
   postgres-19:
     runs-on: ubuntu-24.04
     timeout-minutes: 45

@@ -82,3 +82,17 @@ Live monorepo phase profile with `CONFORMANCE_TIMING=1` on `load-and-refuse` bef
 | Before (recorded serial file)                         | ~1 658 851 ms (~27.6 min)         |
 
 Restored cases skip boot1/admin/activate/cutover/imageCopy after the first case per group.
+
+## CI shards and soak (monorepo measured 2026-12-05)
+
+| metric                                     | value                                                                                                                                                             |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Machine                                    | 12 CPUs, Node v26.13.0, Docker PostgreSQL 18 on local port 55432                                                                                                  |
+| `list-pg-tests --shards` (no timing file)  | `["1","serial"]`                                                                                                                                                  |
+| Sample shard (2 files, concurrency 2)      | **1.86 s**                                                                                                                                                        |
+| Typecheck (all workspaces)                 | **0 errors**; suppression directives in runtime src/tools/types: **0**                                                                                            |
+| Soak `--seconds 30 --writers 4 --scopes 2` | wall **33.15 s**, committed 6297, delivered 6297, pending 0, dead 0, lost 0, drained true, max_backlog_seen 880 (cap 800)                                         |
+| Projected push critical path               | plan + verify legs in parallel with postgres shards; wall dominated by longest of unit (~15 min budget), longest shard (12 min), crash (15 min), image after unit |
+| First green GitHub run                     | OPEN — owner records link and minutes after push                                                                                                                  |
+
+See also `docs/ci-diagnosis.md`. Sibling clone pins do not apply in the monorepo.

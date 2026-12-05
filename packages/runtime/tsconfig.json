@@ -5,6 +5,7 @@
     "checkJs": false,
     "noEmit": true,
     "resolveJsonModule": true,
+    "preserveSymlinks": true,
     "paths": {
       "#contracts/src/numbers/reference-series.mjs": ["./types/numbers-shim.d.ts"]
     }

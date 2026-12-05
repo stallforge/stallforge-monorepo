@@ -4,12 +4,16 @@
  *
  * Parallel files share one Node process; serial files run after, concurrency 1.
  * Conformance groups each run in their own process on a slot database, then the
- * merge file runs last in serial.
+ * merge file runs last in serial. `--shards` / `--shard` plan CI slices.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CONFORMANCE_GROUPS } from '#sdk/conformance';
+
+/** Target serial-equivalent budget per parallel shard (about 6 minutes wall at concurrency 4). */
+const SHARD_TARGET_MS = 360_000;
+const SHARD_CONCURRENCY_ASSUMPTION = 4;
 
 const PARALLEL = [
   'test/data/pg-backend.test.mjs',
@@ -93,14 +97,93 @@ function assertPresent(list, label) {
   }
 }
 
+function fileWeight(file, timingByFile) {
+  if (timingByFile.has(file)) return timingByFile.get(file);
+  try {
+    return statSync(join(process.cwd(), file)).size;
+  } catch {
+    return 1;
+  }
+}
+
+function loadTimingByFile() {
+  const timingPath = join(process.cwd(), 'test-results/pg-timing.json');
+  const byFile = new Map();
+  if (!existsSync(timingPath)) return byFile;
+  try {
+    const raw = JSON.parse(readFileSync(timingPath, 'utf8'));
+    const files = Array.isArray(raw?.files) ? raw.files : [];
+    for (const entry of files) {
+      if (entry?.file && Number.isFinite(entry.ms)) byFile.set(entry.file, entry.ms);
+    }
+  } catch {
+    // fall back to file size
+  }
+  return byFile;
+}
+
+/** Greedy least-loaded balance of the parallel group; always appends a serial shard id. */
+export function planShards(parallel = PARALLEL, timingByFile = loadTimingByFile()) {
+  assertPresent(parallel, 'parallel');
+  const items = parallel
+    .map((file) => ({ file, ms: fileWeight(file, timingByFile) }))
+    .sort((a, b) => b.ms - a.ms || a.file.localeCompare(b.file));
+  const total = items.reduce((sum, item) => sum + item.ms, 0);
+  const targetSum = SHARD_TARGET_MS * SHARD_CONCURRENCY_ASSUMPTION;
+  const n = Math.max(1, Math.min(8, Math.ceil(total / Math.max(targetSum, 1))));
+  /** @type {{ ms: number, files: string[] }[]} */
+  const buckets = Array.from({ length: n }, () => ({ ms: 0, files: /** @type {string[]} */ ([]) }));
+  for (const item of items) {
+    let best = 0;
+    for (let i = 1; i < buckets.length; i += 1) {
+      if (buckets[i].ms < buckets[best].ms) best = i;
+    }
+    buckets[best].ms += item.ms;
+    buckets[best].files.push(item.file);
+  }
+  /** @type {{ id: string, files: string[], ms: number | null, conformance?: boolean }[]} */
+  const shards = buckets.map((bucket, index) => ({
+    id: String(index + 1),
+    files: bucket.files.sort((a, b) => a.localeCompare(b)),
+    ms: bucket.ms,
+  }));
+  shards.push({ id: 'serial', files: [...SERIAL], ms: null, conformance: true });
+  return shards;
+}
+
 function main() {
   const args = process.argv.slice(2);
   const asJson = args.includes('--json');
   const worker = args.includes('--worker');
+  const shardsFlag = args.includes('--shards');
+  const shardAt = args.indexOf('--shard');
+  const shardId = shardAt >= 0 ? args[shardAt + 1] : null;
   const groupAt = args.indexOf('--group');
   const group = groupAt >= 0 ? args[groupAt + 1] : null;
   const lists = LISTS;
   const allMain = [...PARALLEL, ...SERIAL];
+
+  if (shardsFlag) {
+    const planned = planShards();
+    process.stdout.write(`${JSON.stringify(planned.map((shard) => shard.id))}\n`);
+    return;
+  }
+
+  if (shardId) {
+    const planned = planShards();
+    const match = planned.find((shard) => shard.id === shardId);
+    if (!match) {
+      console.error(`list-pg-tests: unknown shard ${shardId}`);
+      process.exit(1);
+    }
+    if (args.includes('--json')) {
+      process.stdout.write(`${JSON.stringify(match)}\n`);
+      return;
+    }
+    process.stdout.write(match.files.join(' '));
+    return;
+  }
+
   if (asJson) {
     assertPresent(PARALLEL, 'parallel');
     assertPresent(SERIAL, 'serial');

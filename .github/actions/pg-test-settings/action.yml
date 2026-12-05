@@ -1,0 +1,24 @@
+name: pg-test-settings
+description: Apply test-only Postgres durability and connection settings (never for compose or production)
+runs:
+  using: composite
+  steps:
+    - name: Apply test-only Postgres settings
+      shell: bash
+      run: |
+        set -euo pipefail
+        # Test service only — never copy these into compose or production.
+        psql "postgres://postgres@127.0.0.1:5432/postgres" -v ON_ERROR_STOP=1 <<'SQL'
+        ALTER SYSTEM SET fsync = off;
+        ALTER SYSTEM SET synchronous_commit = off;
+        ALTER SYSTEM SET full_page_writes = off;
+        ALTER SYSTEM SET max_connections = 300;
+        ALTER SYSTEM SET shared_buffers = '256MB';
+        SQL
+        docker restart "${{ job.services.postgres.id }}"
+        for i in $(seq 1 30); do
+          if psql "postgres://postgres@127.0.0.1:5432/postgres" -c "SELECT 1" >/dev/null 2>&1; then break; fi
+          sleep 1
+        done
+        psql "postgres://postgres@127.0.0.1:5432/postgres" -c "SHOW fsync"
+        psql "postgres://postgres@127.0.0.1:5432/postgres" -c "SHOW max_connections"
