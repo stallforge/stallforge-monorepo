@@ -91,6 +91,18 @@
     {
       "table": "stores",
       "reason": "the scope registry itself is not row-scoped"
+    },
+    {
+      "table": "lock_leases",
+      "reason": "instance-level lease locks shared across processes"
+    },
+    {
+      "table": "cache_invalidations",
+      "reason": "instance-level shared cache invalidation log"
+    },
+    {
+      "table": "job_ticks",
+      "reason": "instance-level once-per-tick job ledger"
     }
   ]
 }
