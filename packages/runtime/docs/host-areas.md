@@ -1,6 +1,6 @@
 # Host areas
 
-Plugins reach the kernel only through the SDK facade. Every call is checked against the manifest capabilities on the host as well as in the facade. None of this is a sandbox: a plugin that blocks the event loop or never returns is handled by the guard (a later change), not by these areas.
+Plugins reach the kernel only through the SDK facade. Every call is checked against the manifest capabilities on the host as well as in the facade. None of this is a sandbox: a plugin that blocks the event loop or never returns is handled by the kernel guard (see [trust-and-containment.md](trust-and-containment.md)), not by these areas.
 
 ## The nineteen methods
 

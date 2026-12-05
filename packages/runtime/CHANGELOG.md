@@ -4,6 +4,7 @@
 
 ### Added
 
+- Kernel guard with circuit breaker, loop sampler and timer leak watch; plugin approval and reactivation (routes and `plugin approve` command); feature registry; trust and containment document; extended boundary checks for core and core plugins.
 - Host areas for the nineteen SDK methods, SQLite plugin data backend with conformance cases, inbound webhooks with raw bodies, and the kernel loader adapter as the default `createLoader`.
 - Setup mode with a one-time token, atomic first administrator (HTTP and headless), and stage record (migration 0050).
 - Kernel assembly: boot checks, setup-stage route restriction, plugin loader seam, `createKernel`, graceful signal handling, and `node src/main.mjs serve` / `npm start`.
