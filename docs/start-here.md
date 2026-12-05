@@ -1,0 +1,44 @@
+---
+
+title: Start here
+section: Start
+order: 1
+---
+
+# Start here
+
+A store is the kernel plus the required plugins. Every plugin, including the ones that ship with the platform, runs on the same SDK. The kernel loads plugins, owns the HTTP surface, and keeps tenant and store scope on every data call. Plugins own their tables and reach each other only through declared services and slots.
+
+## Boot on PostgreSQL and place a test order
+
+Install the workspace, then point the checkout end-to-end test at a local PostgreSQL 18 instance and the built database plugin bundle:
+
+```bash
+npm ci --ignore-scripts
+npm run ts6:install
+
+export PG_TEST_URL='postgres://stallforge:stallforge_test@127.0.0.1:55432/stallforge'
+export PG_PLUGIN_BUNDLE="$PWD/plugins/database-postgres/dist/database-postgres-0.1.0/index.mjs"
+
+npm run test:e2e
+```
+
+`npm run test:e2e` boots a commerce kernel, cuts over to PostgreSQL, seeds a product, price, stock, shipping option and cart, then posts checkout with an idempotency key. The full steps live in [`packages/runtime/test/e2e/checkout.e2e.test.mjs`](../packages/runtime/test/e2e/checkout.e2e.test.mjs). That file is the source of truth for the happy path; do not copy it into docs.
+
+You can also run only the checkout case:
+
+```bash
+node --test packages/runtime/test/e2e/checkout.e2e.test.mjs
+```
+
+## Manual payment
+
+The built-in `payment-manual` provider authorizes without calling an external gateway. It is for test orders and local development. A token of `tok_fail` declines so failure paths can be exercised; any other token authorizes.
+
+## How plugins call each other
+
+See [Concepts](concepts.md) for service and slot calls, attempt rows, and money helpers.
+
+## About the name
+
+Stallforge is a placeholder product name until the owner confirms it is final.
