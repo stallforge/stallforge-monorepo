@@ -43,9 +43,11 @@ export function defineRoute(definition) {
     coerceQuery = false,
     scope,
     authenticate,
+    gateExempt,
   } = definition ?? {};
   const id = `${String(method)} ${String(path)}`;
   const bad = (why) => new TypeError(`${id}: ${why}`);
+  if (gateExempt !== undefined && typeof gateExempt !== 'boolean') throw bad('gateExempt must be a boolean');
   if (!METHODS.includes(method)) throw bad(`method must be one of ${METHODS.join(', ')}`);
   if (
     typeof path !== 'string' ||
@@ -105,5 +107,6 @@ export function defineRoute(definition) {
     coerceQuery: coerceQuery === true,
     scope,
     authenticate,
+    gateExempt: gateExempt === true,
   });
 }

@@ -9,16 +9,23 @@ import { createRateLimiter } from '../auth/rate-limit.mjs';
 import { createAuthService } from '../auth/service.mjs';
 import { derivePaths, loadConfig } from '../config/index.mjs';
 import { createActiveStore } from '../database/active.mjs';
+import { createWriteGate } from '../gate/gate.mjs';
+import { createMaintenance } from '../gate/maintenance.mjs';
+import { createMaintenanceRoutes } from '../gate/maintenance.routes.mjs';
 import { routes as coreRoutes } from '../http/core.routes.mjs';
 import { createRouteLayer } from '../http/layer.mjs';
 import { createLifecycle } from '../http/lifecycle.mjs';
 import { startServer } from '../http/server.mjs';
+import { createAppSwap } from '../http/swap.mjs';
 import { createLogger } from '../log/index.mjs';
 import { createMetrics } from '../obs/metrics.mjs';
 import { createReadiness } from '../obs/readiness.mjs';
+import { createActivation } from '../plugin-admin/activation.mjs';
+import { createActivationRoutes } from '../plugin-admin/activation.routes.mjs';
 import { createRbac } from '../rbac/index.mjs';
 import { isFirstInstall, resolveKeyring } from '../secrets/keyring.mjs';
 import { createVault } from '../secrets/vault.mjs';
+import { createSettings } from '../settings/settings.mjs';
 import { createSetup } from '../setup/setup.mjs';
 import { routes as setupRoutes } from '../setup/setup.routes.mjs';
 import { createStageState } from '../setup/stage.mjs';
@@ -54,6 +61,7 @@ export async function createKernel(options = {}) {
   }
   const logger = options.logger ?? createLogger({ level: config.logLevel, write });
   const lifecycle = createLifecycle({ logger, drainMs: config.drainMs });
+  const gate = createWriteGate({ logger, drainMs: config.gateDrainMs });
   try {
     // The key comes first: opening the store creates the database file, and "first install" means the folder was empty before that.
     await fs.mkdir(config.paths.dataDir, { recursive: true, mode: 0o700 });
@@ -137,6 +145,7 @@ export async function createKernel(options = {}) {
       const current = await readBootRecord(sqliteStore);
       return { ok: current?.state === 'active' && current.generation === active.control.current().generation };
     });
+    readiness.add('write-gate', async () => ({ ok: true, detail: gate.status() }));
 
     // Refused requests of signed-in actors are audited, bounded per actor; anonymous probing writes nothing.
     const denialLimiter = createRateLimiter({ max: 30, windowMs: 60_000, clock: () => clock().getTime() });
@@ -153,20 +162,40 @@ export async function createKernel(options = {}) {
       });
     };
 
-    const layer = createRouteLayer({
-      getStage: stage.current,
-      authorize: rbac.authorize,
-      authenticate: rbac.withPermissions(chainAuthenticators(auth.authenticate, rbac.authenticateApiKey)),
-      logger,
-      metrics,
-      lifecycle,
-      onDenied,
-      services: { auth, setup, readiness, metricsToken: tokenMatcher(config.metricsToken) },
-    });
-    const register = (routes) => registerRoutes(layer, routes);
-    register([...coreRoutes, ...authRoutes, ...setupRoutes]);
+    /** @type {ReturnType<typeof assertLoader> | null} */
+    let loader = null;
+    /** @type {ReturnType<typeof createActivation> | null} */
+    let activation = null;
+    /** @type {ReturnType<typeof createMaintenance> | null} */
+    let maintenance = null;
+    const activationRoutes = createActivationRoutes(() => ({ activation }));
+    const maintenanceRoutes = createMaintenanceRoutes(() => ({ maintenance }));
 
-    const loader = assertLoader(
+    async function buildApp(state = {}) {
+      const layer = createRouteLayer({
+        getStage: stage.current,
+        authorize: rbac.authorize,
+        authenticate: rbac.withPermissions(chainAuthenticators(auth.authenticate, rbac.authenticateApiKey)),
+        logger,
+        metrics,
+        lifecycle,
+        onDenied,
+        gate,
+        services: { auth, setup, readiness, metricsToken: tokenMatcher(config.metricsToken) },
+      });
+      registerRoutes(layer, [...coreRoutes, ...authRoutes, ...setupRoutes, ...activationRoutes, ...maintenanceRoutes]);
+      registerRoutes(layer, loader?.appRoutes?.(state) ?? []);
+      return { layer, routeCount: layer.routes().length };
+    }
+
+    const swap = createAppSwap({
+      buildApp,
+      gate,
+      logger,
+      drainMs: config.gateDrainMs,
+    });
+
+    loader = assertLoader(
       createLoader({
         config,
         logger,
@@ -175,8 +204,7 @@ export async function createKernel(options = {}) {
         rbac,
         vault,
         keyring,
-        layer,
-        registerRoutes: register,
+        registerRoutes: () => undefined,
         readiness,
         dormancy,
         clock,
@@ -184,6 +212,7 @@ export async function createKernel(options = {}) {
         env,
         imageDir,
         imagePins,
+        allowRun: () => !gate.isHeld(),
       }),
     );
     readiness.add('plugins', async () => ({
@@ -191,21 +220,34 @@ export async function createKernel(options = {}) {
       detail: { plugins: loader.states(), restart_recommended: loader.restartRecommended() },
     }));
 
+    const settings = createSettings({ audit, vault });
+    maintenance = createMaintenance({ gate, settings, store, logger });
+    await maintenance.load();
+
+    activation = createActivation({
+      loader,
+      swap,
+      stage,
+      mode: config.activation,
+    });
+    if (typeof loader.host?.jobs?.settled === 'function') gate.addDrainable('jobs', () => loader.host.jobs.settled());
+    await swap.install();
+
     // Expired sessions and old audit rows are removed on a timer that never keeps the process alive.
-    const maintenance = setInterval(() => {
+    const housekeeping = setInterval(() => {
       for (const job of [() => auth.purge(), () => audit.prune()])
         Promise.resolve()
           .then(job)
           .catch((error) => logger.warn('maintenance_failed', { error }));
     }, maintenanceMs);
-    maintenance.unref();
-    // Hooks run in reverse order of registration: maintenance, buffers, plugins, final flush, store.
+    housekeeping.unref();
+    // Hooks run in reverse order of registration: housekeeping, buffers, plugins, final flush, store.
     lifecycle.addShutdownHook('plugins', () => loader.stop(), { timeoutMs: 120_000 });
     lifecycle.addShutdownHook('flush-buffers', async () => {
       await audit.flush();
       await rbac.buffer.flush();
     });
-    lifecycle.addShutdownHook('maintenance', () => clearInterval(maintenance));
+    lifecycle.addShutdownHook('housekeeping', () => clearInterval(housekeeping));
 
     /** @type {{ host: string, port: number } | null} */
     let address = null;
@@ -217,9 +259,10 @@ export async function createKernel(options = {}) {
         await setup.applyHeadless({ email: config.adminEmail, password: config.adminPassword });
         const pending = await setup.prepare();
         await loader.start({ stage: stage.current() });
+        await swap.install();
         if (listen) {
           const bound = await startServer({
-            layer,
+            layer: swap,
             host: host ?? config.host,
             port: port ?? config.port,
             lifecycle,
@@ -249,7 +292,13 @@ export async function createKernel(options = {}) {
       keyring,
       stage,
       setup,
-      layer,
+      gate,
+      swap,
+      activation,
+      maintenance,
+      get layer() {
+        return swap.current().layer;
+      },
       lifecycle,
       loader,
       bootRecord,

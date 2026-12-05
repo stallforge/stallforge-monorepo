@@ -11,6 +11,8 @@ export const SETUP_STAGE_PATHS = Object.freeze([
   '/api/plugins',
   '/api/plugins/:name/approval',
   '/api/plugins/:name/approve',
+  '/api/plugins/:name/activate',
+  '/api/plugins/:name/deactivate',
 ]);
 
 export function restrictToStages(route, allowedInSetup = SETUP_STAGE_PATHS) {

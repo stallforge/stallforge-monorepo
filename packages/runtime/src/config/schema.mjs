@@ -20,6 +20,8 @@ export const SETTINGS = Object.freeze(
     { key: 'sessionIdleHours', name: 'SESSION_IDLE_HOURS', kind: 'int', min: 1, max: 720, default: 24 },
     { key: 'auditRetentionDays', name: 'AUDIT_RETENTION_DAYS', kind: 'int', min: 0, max: 3650, default: 365 },
     { key: 'drainMs', name: 'DRAIN_MS', kind: 'int', min: 1000, max: 120000, default: 25000 },
+    { key: 'gateDrainMs', name: 'GATE_DRAIN_MS', kind: 'int', min: 500, max: 120000, default: 10000 },
+    { key: 'activation', name: 'ACTIVATION', kind: 'enum', values: ['swap', 'restart'], default: 'swap' },
     { key: 'allowUnreviewedPlugins', name: 'ALLOW_UNREVIEWED_PLUGINS', kind: 'bool', default: false },
   ].map((entry) => Object.freeze(entry)),
 );

@@ -63,19 +63,23 @@ export function createMetrics() {
 }
 
 export function registerHttpMetrics(metrics) {
+  // Hot activation rebuilds the route layer against the same metrics object; reuse the first registration.
+  if (metrics.__httpHooks !== undefined) return metrics.__httpHooks;
   const requests = metrics.counter('http_requests_total', 'Requests answered, by method, route template and status.', [
     'method',
     'route',
     'status',
   ]);
   const inFlight = metrics.gauge('http_requests_in_flight', 'Requests being handled now.');
-  return {
+  const hooks = {
     started: () => inFlight.inc(),
     finished({ method, route, status }) {
       inFlight.dec();
       requests.inc({ method: METHODS.has(method) ? method : 'OTHER', route, status });
     },
   };
+  metrics.__httpHooks = hooks;
+  return hooks;
 }
 
 // The scraper token lives in a file. Only its SHA-256 digest is kept, and comparison is constant time.

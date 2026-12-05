@@ -101,6 +101,7 @@ export function createRouteLayer(options = {}) {
     services = {},
     maxBodyBytes = 1_048_576,
     onDenied = null,
+    gate = null,
     clientIp = (_request, env) => env?.incoming?.socket?.remoteAddress ?? null,
   } = options;
   if (typeof getStage !== 'function') throw new TypeError('createRouteLayer needs getStage()');
@@ -160,6 +161,7 @@ export function createRouteLayer(options = {}) {
       }
       const stage = getStage();
       if (!route.stages.includes(stage)) throw new HttpError('not_found', 'No such route.');
+      state.release = gate?.admit(route) ?? null;
       const version = negotiateVersion(request.headers.get('api-version'), versions);
       if (!version.ok)
         throw new HttpError('bad_input', 'The Api-Version header is not a supported version.', {
@@ -325,7 +327,12 @@ export function createRouteLayer(options = {}) {
     return response;
   }
 
-  const freshState = () => ({ versionHeaders: { 'api-version': newest }, actorId: null, replayed: false });
+  const freshState = () => ({
+    versionHeaders: { 'api-version': newest },
+    actorId: null,
+    replayed: false,
+    release: null,
+  });
 
   async function handle(entry, c) {
     const { route } = entry;
@@ -348,6 +355,7 @@ export function createRouteLayer(options = {}) {
       );
       return conclude(result, { request, requestId, route, state, startedAt });
     } finally {
+      state.release?.();
       done();
     }
   }
