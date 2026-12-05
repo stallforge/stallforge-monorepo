@@ -4,6 +4,9 @@ import crypto from 'node:crypto';
 import errorCodes from '#contracts/error-codes.json' with { type: 'json' };
 import { createReferenceStore, DataError } from '#contracts/src/data-api/reference-store.mjs';
 import { METHODS } from './facade.mjs';
+import { createGuard } from './guard.mjs';
+import { errorAnswer, matchRoute, normalizeRouteAnswer, normalizeRouteRequest } from './host-contract.mjs';
+import { HOST_LIMITS } from './limits.mjs';
 import { assertPlain } from './plain.mjs';
 import { findShapeProblem } from './shape.mjs';
 
@@ -16,7 +19,7 @@ export class HostError extends Error {
   }
 }
 
-export const DISPOSE_TIMEOUT_MS = 10_000;
+export const DISPOSE_TIMEOUT_MS = HOST_LIMITS.disposeMs;
 export const RESTART_RECOMMENDED_AFTER = 10;
 const MAX_BODY_BYTES = 1024 * 1024;
 const CODE_SET = new Set(errorCodes.codes.map((entry) => entry.code));
@@ -114,6 +117,7 @@ export function createHost({
   fetchImpl = (...args) => fetch(...args),
   allowLoopback = false,
   now = () => new Date(),
+  limits = {},
 } = {}) {
   let currentScope = { ...scope };
   const store = createReferenceStore({ now });
@@ -139,6 +143,14 @@ export function createHost({
   const record = (plugin, source, action, outcome, details = null) =>
     audit.push({ at: now().toISOString(), plugin, source, action, outcome, details });
 
+  const guard = createGuard({
+    limits,
+    onOpen(plugin, reason) {
+      record(plugin, 'host', 'plugin_deactivated', 'deactivated', { reason });
+      for (const job of jobs.values()) if (job.plugin === plugin) job.cancelled = true;
+    },
+  });
+
   function requireHandler(plugin, handler) {
     if (typeof entry(plugin).handlers[handler] !== 'function') {
       throw new HostError('unknown_handler', `handler ${String(handler)} is not exported by ${plugin}`);
@@ -158,7 +170,7 @@ export function createHost({
     const target = entry(plugin);
     let result;
     try {
-      result = await target.handlers[handler](copy(input), target.ctx);
+      result = await guard.run(plugin, handler, () => target.handlers[handler](copy(input), target.ctx));
       if (result === undefined) result = null;
       assertPlain(result, '$result');
     } catch (error) {
@@ -317,6 +329,27 @@ export function createHost({
     logs,
     audit,
     store,
+    guard,
+    state(name) {
+      if (!plugins.has(name)) return 'absent';
+      return guard.isOpen(name) ? 'deactivated' : 'active';
+    },
+    // Route calls follow the host contract: the answer is { status, headers, body }, errors are answers, never throws.
+    async callRoute(plugin, request) {
+      try {
+        const call = normalizeRouteRequest(request);
+        const target = entry(plugin);
+        for (const route of target.manifest.routes ?? []) {
+          if (route.method !== call.method) continue;
+          const params = matchRoute(route.path, call.path);
+          if (params === null) continue;
+          return normalizeRouteAnswer(await runHandler(plugin, route.handler, { ...call, params }));
+        }
+        throw new HostError('not_found', `no route ${call.method} ${call.path} in plugin ${plugin}`);
+      } catch (error) {
+        return errorAnswer(error);
+      }
+    },
     setScope(next) {
       currentScope = { ...next };
     },
@@ -355,6 +388,7 @@ export function createHost({
       for (let i = subs.length - 1; i >= 0; i -= 1) if (subs[i].plugin === name) subs.splice(i, 1);
       for (const key of [...jobs.keys()]) if (jobs.get(key).plugin === name) jobs.delete(key);
       for (const [key, holder] of [...claims]) if (holder === name) claims.delete(key);
+      guard.reset(name);
     },
     recordDenial({ plugin, capability, method }) {
       record(plugin, 'host', 'capability_denied', 'denied', { capability, method });
