@@ -1,0 +1,112 @@
+// The loader factory of the kernel assembly. It joins the real plugin loader, the host areas and the data backend behind the
+// four-method seam the assembly expects, and registers the routes the loader and the host own. Plugins are loaded at boot only.
+import { createSqliteDataBackend } from '../data/sqlite-backend.mjs';
+import { createHostAreas } from '../host/index.mjs';
+import { createWebhookRoutes } from '../host/webhook.routes.mjs';
+import { createLoader } from '../loader/index.mjs';
+import { createSettings } from '../settings/settings.mjs';
+
+export function createKernelLoader(context, options = {}) {
+  const { config, logger, store, audit, rbac, vault, registerRoutes, clock, stage, dormancy } = context;
+  const { network = {}, backend = createSqliteDataBackend({ store, clock }), scope, extension = null } = options;
+  const limits = {
+    timeoutMs: config.pluginTimeoutMs,
+    blockMs: config.pluginBlockLimitMs,
+    ...(options.limits ?? {}),
+  };
+  const settings = createSettings({ audit, vault });
+  /** @type {null | ReturnType<typeof createLoader>} */
+  let core = null;
+  /** @type {null | object} */
+  let api = null;
+  const bridge = {
+    manifestOf: (name) => core.manifestOf(name),
+    isActive: (name) => core.get(name)?.state === 'active',
+    call: (plugin, handler, input) => core.callHandler(plugin, handler, input),
+    claimants: (slot) =>
+      core
+        .list()
+        .filter(
+          (plugin) =>
+            plugin.state === 'active' &&
+            (core.manifestOf(plugin.name)?.slots ?? []).some((claim) => claim.slot === slot),
+        )
+        .map((plugin) => plugin.name),
+  };
+  const host = createHostAreas({
+    store,
+    audit,
+    vault,
+    settings,
+    backend,
+    loader: bridge,
+    log: logger,
+    clock,
+    network,
+    scope,
+  });
+  const parts = { limits, host, audit, log: logger, getLoader: () => api, config, store, stage };
+  const ext = extension === null ? {} : extension(parts);
+
+  core = createLoader({
+    store,
+    audit,
+    vault,
+    settings,
+    policies: rbac.policies,
+    paths: config.paths,
+    env: context.env ?? process.env,
+    imageDir: context.imageDir ?? null,
+    getStage: stage.current,
+    dormancy,
+    limits,
+    guard: ext.guard,
+    invoke: host.invoke,
+    onDetached: (name) => host.detach(name),
+    timerCount: ext.timerCount,
+    log: logger,
+    clock,
+  });
+
+  let started = false;
+  api = Object.freeze({
+    async start() {
+      if (started) throw new Error('the plugin loader is already started');
+      started = true;
+      await ext.start?.();
+      const summary = await core.loadAll();
+      for (const plugin of summary.plugins) if (plugin.state === 'active') host.attach(plugin.name);
+      registerRoutes([
+        ...core.routes(),
+        ...createWebhookRoutes(() => host),
+        ...(ext.routes?.({ loader: api, host }) ?? []),
+      ]);
+      return { states: summary.plugins.map(({ name, state }) => ({ name, state })) };
+    },
+    async stop() {
+      try {
+        await core.close();
+      } finally {
+        host.close();
+        await ext.stop?.();
+      }
+    },
+    states: () => {
+      const breakers = new Map((ext.breakers?.() ?? []).map((item) => [item.plugin, item]));
+      return core.list().map(({ name, state }) => ({ name, state, breaker: breakers.get(name) ?? null }));
+    },
+    restartRecommended: () => core.status().restartRecommended,
+    async reactivate(name, opts) {
+      ext.beforeReactivate?.(name);
+      const result = await core.reactivate(name, opts);
+      if (result.state === 'active') host.attach(name);
+      return result;
+    },
+    deactivate: (name, opts) => core.deactivate(name, opts),
+    core,
+    host,
+    backend,
+    settings,
+  });
+  return api;
+}

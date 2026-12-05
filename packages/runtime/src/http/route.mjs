@@ -39,6 +39,7 @@ export function defineRoute(definition) {
     handler,
     idempotency,
     maxBodyBytes,
+    bodyMode = 'schema',
     coerceQuery = false,
     scope,
     authenticate,
@@ -85,6 +86,9 @@ export function defineRoute(definition) {
   closed(params, `${id} params`);
   closed(query, `${id} query`);
   if (schema.body !== undefined) closed(schema.body, `${id} body`);
+  if (!['schema', 'json', 'raw'].includes(bodyMode)) throw bad('bodyMode must be schema, json or raw');
+  if (bodyMode !== 'schema' && schema.body !== undefined)
+    throw bad('a route with bodyMode json or raw cannot also declare a body schema');
   for (const n of names) if (!(n in (params.properties ?? {}))) throw bad(`the params schema does not describe :${n}`);
   return Object.freeze({
     [ROUTE]: true,
@@ -97,6 +101,7 @@ export function defineRoute(definition) {
     handler,
     idempotency: mode,
     maxBodyBytes,
+    bodyMode,
     coerceQuery: coerceQuery === true,
     scope,
     authenticate,

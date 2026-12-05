@@ -23,7 +23,8 @@ import { routes as setupRoutes } from '../setup/setup.routes.mjs';
 import { createStageState } from '../setup/stage.mjs';
 import { prepareSystemStore, readBootRecord } from '../store/index.mjs';
 import { checkBootRecord, tokenMatcher } from './boot-checks.mjs';
-import { assertLoader, createNoLoader } from './plugin-seam.mjs';
+import { createKernelLoader } from './loader-adapter.mjs';
+import { assertLoader } from './plugin-seam.mjs';
 import { registerRoutes } from './stage-routes.mjs';
 
 const DAY = 86_400_000;
@@ -40,7 +41,8 @@ export async function createKernel(options = {}) {
     write,
     clock = () => new Date(),
     maintenanceMs = HOUR,
-    createLoader = () => createNoLoader(),
+    imageDir = null,
+    createLoader = (context) => createKernelLoader(context),
   } = options;
   if (dormancy !== 'on' && dormancy !== 'off') throw new TypeError('dormancy must be "on" or "off"');
   let config = options.config ?? loadConfig(env);
@@ -162,6 +164,8 @@ export async function createKernel(options = {}) {
         dormancy,
         clock,
         stage: { current: stage.current },
+        env,
+        imageDir,
       }),
     );
     readiness.add('plugins', async () => ({

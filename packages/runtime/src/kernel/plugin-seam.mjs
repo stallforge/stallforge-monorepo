@@ -1,4 +1,4 @@
-// What the kernel expects from the plugin loader. The loader is built by another plan; until then the kernel runs with the no-op loader below.
+// What the kernel expects from the plugin loader. The real implementation is loader-adapter.mjs; createNoLoader stays for tests that pass their own factory.
 // createLoader(context) must return { start({ stage }) -> { states }, stop(), states() -> [{ name, state }], restartRecommended() -> boolean }.
 // stop() must be safe when start() failed or never ran.
 export const LOADER_METHODS = Object.freeze(['start', 'stop', 'states', 'restartRecommended']);

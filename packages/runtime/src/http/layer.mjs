@@ -206,8 +206,11 @@ export function createRouteLayer(options = {}) {
 
       const bytes = await readBody(request, route.maxBodyBytes ?? maxBodyBytes);
       let body;
-      if (bytes.byteLength > 0) {
-        if (entry.body === null) throw new HttpError('bad_input', 'This route does not take a body.');
+      if (route.bodyMode === 'raw') {
+        // The bytes stay exactly as received; the handler reads ctx.rawBody. Nothing is parsed or validated here.
+      } else if (bytes.byteLength > 0) {
+        if (entry.body === null && route.bodyMode !== 'json')
+          throw new HttpError('bad_input', 'This route does not take a body.');
         body = parseJsonBody(bytes, request.headers.get('content-type'));
       } else if (entry.body !== null) {
         throw new HttpError('bad_input', 'A JSON body is required.');
@@ -273,6 +276,7 @@ export function createRouteLayer(options = {}) {
         params,
         query,
         body,
+        rawBody: route.bodyMode === 'raw' ? Buffer.from(bytes) : null,
         headers,
         ip,
         actor,
