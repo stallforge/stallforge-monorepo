@@ -27,6 +27,8 @@
     "test:e2e": "node scripts/stage.mjs e2e",
     "ci:local": "bash scripts/ci-local.sh",
     "sweep": "bash scripts/test-sweep.sh sweep",
+    "brand:check": "node scripts/brand-check.mjs --root .",
+    "plan-ids:check": "node scripts/no-plan-ids.mjs --root .",
     "ts6:install": "npm --prefix tools/ts6 install --ignore-scripts",
     "prepare": "husky"
   },

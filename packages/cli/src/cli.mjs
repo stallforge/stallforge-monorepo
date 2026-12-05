@@ -1,2 +1,4 @@
 #!/usr/bin/env node
-process.exitCode = 0;
+import { brand } from '../../contracts/src/brand/index.mjs';
+
+process.stdout.write(`${brand.cliName}\n`);

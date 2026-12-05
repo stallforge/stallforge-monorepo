@@ -21,5 +21,8 @@
     "lint": "biome check --error-on-warnings .",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"test/**/*.test.mjs\""
+  },
+  "dependencies": {
+    "@stallforge/contracts": "0.4.0"
   }
 }

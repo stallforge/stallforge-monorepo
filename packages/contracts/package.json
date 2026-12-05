@@ -1,14 +1,41 @@
 {
   "name": "@stallforge/contracts",
   "version": "0.4.0",
-  "description": "Shared contracts and schemas for the product",
+  "description": "Schemas, specifications, golden vectors and tooling shared by every package",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
     "node": ">=24.15.0"
   },
+  "exports": {
+    "./package.json": "./package.json",
+    "./brand": {
+      "types": "./types/brand.d.ts",
+      "default": "./src/brand/index.mjs"
+    },
+    "./schemas/*": "./schemas/*",
+    "./slots.json": "./slots.json",
+    "./error-codes.json": "./error-codes.json",
+    "./event-catalog.json": "./event-catalog.json",
+    "./public-surface.json": "./public-surface.json",
+    "./vectors/*": "./vectors/*",
+    "./fixtures/*": "./fixtures/*",
+    "./src/*": "./src/*",
+    "./types/*": {
+      "types": "./types/*.d.ts"
+    }
+  },
   "files": [
-    "src"
+    "src",
+    "schemas",
+    "specs",
+    "vectors",
+    "fixtures",
+    "types",
+    "slots.json",
+    "error-codes.json",
+    "event-catalog.json",
+    "public-surface.json"
   ],
   "publishConfig": {
     "access": "public",
@@ -17,6 +44,10 @@
   "scripts": {
     "lint": "biome check --error-on-warnings .",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test \"test/**/*.test.mjs\""
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "brand:check": "node ../../scripts/brand-check.mjs --root ../.."
+  },
+  "dependencies": {
+    "ajv": "8.20.0"
   }
 }
