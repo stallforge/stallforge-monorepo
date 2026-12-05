@@ -19,7 +19,7 @@ function textOf(value: unknown, label: string): string {
 }
 
 /** Test-only kill switch on globalThis so it reaches the loaded plugin module instance. */
-const KILL_KEY = '__stallforge_orders_kill_after__';
+const KILL_KEY = '__orders_kill_after__';
 
 export function setKillAfter(step: string | null): void {
   (globalThis as Record<string, unknown>)[KILL_KEY] = step;
