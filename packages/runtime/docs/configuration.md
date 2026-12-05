@@ -24,4 +24,4 @@ A secret also accepts a `_FILE` twin (for example `<PREFIX>_MASTER_KEY_FILE`) na
 | `<PREFIX>_AUDIT_RETENTION_DAYS`  | `365`                     | Audit retention, 0 keeps everything.                    |
 | `<PREFIX>_DRAIN_MS`              | `25000`                   | Shutdown drain time, 1000 to 120000.                    |
 
-See also [first-run.md](first-run.md) for the first start, setup token and headless administrator.
+See also [first-run.md](first-run.md) for the first start, setup token and headless administrator, and [host-areas.md](host-areas.md) for the SDK methods plugins call through the host.
