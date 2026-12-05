@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { brand } from '#contracts/src/brand/index.mjs';
 import {
   allocate as refAllocate,
   calculate as refCalculate,
@@ -10,7 +11,8 @@ import {
 import vectors from '#contracts/vectors/money-vectors.json' with { type: 'json' };
 
 test('the money subpath matches the contracts reference for three golden vectors', async () => {
-  const money = await import('@stallforge/plugin-sdk/money');
+  // Resolve through the brand module so source files never carry the product-name literal.
+  const money = await import(`${brand.packageScope}/plugin-sdk/money`);
   const { allocate, calculate, exponentFor, parseMinor, roundDiv } = money;
 
   for (const vector of vectors.slice(0, 3)) {
