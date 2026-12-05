@@ -42,7 +42,7 @@
   },
   "overrides": [
     {
-      "includes": ["scripts/**", "**/test/**", "**/*.test.mjs"],
+      "includes": ["scripts/**", "**/tools/**", "**/test/**", "**/*.test.mjs"],
       "linter": {
         "rules": {
           "suspicious": {
