@@ -17,6 +17,7 @@ export const PATH_ALLOWED = [
   'docs/',
   'scripts/',
   'infra/',
+  '.trail/',
 ];
 
 // Metadata files may carry the name because package names need the scope (basename match at any depth).

@@ -1,0 +1,88 @@
+{
+  "manifest_version": 0,
+  "name": "kitchen-sink",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "example",
+  "sdk": "^0.1.0",
+  "entry": "index.mjs",
+  "capabilities": [
+    "data:own",
+    "events:emit",
+    "events:subscribe",
+    "jobs:register",
+    "settings:read",
+    "network:fetch",
+    "crypto:use",
+    "audit:write",
+    "i18n:read"
+  ],
+  "network": { "domains": ["api.example.test"] },
+  "features": ["payments.example"],
+  "slots": [{ "slot": "payment", "mode": "multi" }],
+  "dependencies": [{ "plugin": "orders", "range": "^0.1.0" }],
+  "settings": [
+    { "key": "api_secret", "type": "secret", "label": "API secret", "required": true, "env": "EXAMPLE_API_SECRET" },
+    { "key": "mode", "type": "enum", "values": ["test", "live"], "default": "test" },
+    { "key": "label", "type": "string", "default": "Example" },
+    { "key": "page_size", "type": "number", "default": 25 },
+    { "key": "enabled", "type": "boolean", "default": true }
+  ],
+  "policies": [{ "resource": "payment", "operations": ["read", "update"] }],
+  "tables": [
+    {
+      "name": "payments",
+      "columns": [
+        { "name": "order_id", "type": "text" },
+        { "name": "event_id", "type": "text", "nullable": true },
+        { "name": "status", "type": "text" },
+        { "name": "amount", "type": "money" },
+        { "name": "captured_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "raw", "type": "json", "nullable": true },
+        { "name": "attempts", "type": "integer" },
+        { "name": "settled", "type": "boolean" },
+        { "name": "external_ref", "type": "bigint_string", "nullable": true }
+      ],
+      "unique": [["event_id"]],
+      "indexes": [{ "name": "payments_order", "columns": ["order_id"] }, { "columns": ["status", "captured_at"] }]
+    }
+  ],
+  "routes": [
+    { "method": "GET", "path": "/payments/:id", "handler": "getPayment", "policy": "payment:read" },
+    { "method": "POST", "path": "/payments/test", "handler": "testConnection", "policy": "payment:update" }
+  ],
+  "screens": [
+    {
+      "id": "order-payments",
+      "attach_to": "order.detail",
+      "file": "admin/order-payments.screen.json",
+      "permission": "payment:read"
+    }
+  ],
+  "admin": ["admin/settings.json"],
+  "actions": [
+    {
+      "id": "test-connection",
+      "label": "Test connection",
+      "scope": "settings",
+      "route": "POST /payments/test",
+      "permission": "payment:update"
+    }
+  ],
+  "events": { "subscribes": ["order.placed"], "emits": ["payment.status_changed"] },
+  "states": {
+    "fulfillment": {
+      "add": ["out_for_delivery"],
+      "transitions": [
+        { "from": "shipped", "to": "out_for_delivery" },
+        { "from": "out_for_delivery", "to": "delivered" }
+      ]
+    }
+  },
+  "translations": { "en": "i18n/en.json", "de": "i18n/de.json" },
+  "webhooks": [{ "name": "provider", "handler": "handleWebhook" }],
+  "jobs": [
+    { "id": "sweep", "every_ms": 60000, "handler": "sweep" },
+    { "id": "nightly", "cron": "0 3 * * *", "handler": "nightly" }
+  ]
+}

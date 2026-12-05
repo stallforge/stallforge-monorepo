@@ -1,0 +1,235 @@
+{
+  "format": 1,
+  "note": "Every slot is experimental until two implementations exist. handlers is null where the handler shape is not written yet; a suite for such a slot reports shape pending, never passed.",
+  "slots": [
+    {
+      "name": "database",
+      "interface": "IDatabaseProvider",
+      "mode": "exclusive",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "SQLite for the system store; PostgreSQL plugin for commerce data",
+      "implementations": []
+    },
+    {
+      "name": "payment",
+      "interface": "IPaymentProvider",
+      "mode": "multi",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": [
+        "createSession",
+        "authorize",
+        "completeAction",
+        "capture",
+        "voidPayment",
+        "refund",
+        "getStatus",
+        "handleWebhook"
+      ],
+      "built_in_default": "manual payment provider",
+      "implementations": []
+    },
+    {
+      "name": "fulfillment",
+      "interface": "IFulfillmentProvider",
+      "mode": "multi",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "manual provider with shipping zones",
+      "implementations": []
+    },
+    {
+      "name": "tax",
+      "interface": "ITaxProvider",
+      "mode": "exclusive",
+      "scope": "store",
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "manual rate table",
+      "implementations": []
+    },
+    {
+      "name": "notification",
+      "interface": "INotificationProvider",
+      "mode": "exclusive",
+      "scope": "channel",
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "outbox that records messages without sending",
+      "implementations": []
+    },
+    {
+      "name": "file-storage",
+      "interface": "IFileProvider",
+      "mode": "exclusive",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "local disk",
+      "implementations": []
+    },
+    {
+      "name": "search",
+      "interface": "ISearchProvider",
+      "mode": "exclusive",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "none",
+      "implementations": []
+    },
+    {
+      "name": "login-provider",
+      "interface": "IAuthProvider",
+      "mode": "exclusive",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "built-in email and password login",
+      "implementations": []
+    },
+    {
+      "name": "cache",
+      "interface": "ICacheProvider",
+      "mode": "exclusive",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "in-process cache",
+      "implementations": []
+    },
+    {
+      "name": "queue",
+      "interface": "IQueueProvider",
+      "mode": "exclusive",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "database-backed queue",
+      "implementations": []
+    },
+    {
+      "name": "lock",
+      "interface": "ILockProvider",
+      "mode": "exclusive",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "database-backed locks",
+      "implementations": []
+    },
+    {
+      "name": "audit-sink",
+      "interface": "IAuditSink",
+      "mode": "fan-out",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "audit table in the active database",
+      "implementations": []
+    },
+    {
+      "name": "telemetry-exporter",
+      "interface": "ITelemetryExporter",
+      "mode": "fan-out",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "instrumentation only, no exporter",
+      "implementations": []
+    },
+    {
+      "name": "cdn",
+      "interface": "ICdnProvider",
+      "mode": "exclusive",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "none; cache headers and purge events only",
+      "implementations": []
+    },
+    {
+      "name": "exchange-rate",
+      "interface": "IRateProvider",
+      "mode": "exclusive",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "manual rate table",
+      "implementations": []
+    },
+    {
+      "name": "template-engine",
+      "interface": "ITemplateEngine",
+      "mode": "exclusive",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "logic-less renderer with escaping on",
+      "implementations": []
+    },
+    {
+      "name": "media-transform",
+      "interface": "IMediaTransform",
+      "mode": "exclusive",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "none; originals served as uploaded",
+      "implementations": []
+    },
+    {
+      "name": "allocation-strategy",
+      "interface": "IAllocationStrategy",
+      "mode": "exclusive",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "priority order of stock locations",
+      "implementations": []
+    },
+    {
+      "name": "backup-destination",
+      "interface": "IBackupDestination",
+      "mode": "multi",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "none; the export command produces the archive",
+      "implementations": []
+    },
+    {
+      "name": "event-subscriber",
+      "interface": "event handlers",
+      "mode": "fan-out",
+      "scope": null,
+      "contract_version": "0.1.0",
+      "status": "experimental",
+      "handlers": null,
+      "built_in_default": "none",
+      "implementations": []
+    }
+  ]
+}

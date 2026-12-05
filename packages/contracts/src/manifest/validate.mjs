@@ -1,0 +1,195 @@
+// Manifest validation with readable errors. Pure: no plugin code is read or run.
+import fs from 'node:fs';
+import AjvModule from 'ajv/dist/2020.js';
+
+const Ajv2020 = AjvModule.default ?? AjvModule;
+const readJson = (relative) => JSON.parse(fs.readFileSync(new URL(relative, import.meta.url), 'utf8'));
+
+export const MANIFEST_SCHEMA = readJson('../../schemas/plugin-manifest.schema.json');
+export const SLOTS = readJson('../../slots.json');
+// Columns the host adds to every plugin table. A plugin never declares them and never passes a scope.
+export const HOST_COLUMNS = Object.freeze(['id', 'tenant_id', 'store_id', 'version', 'created_at', 'updated_at']);
+
+const ajv = new Ajv2020({ strict: true, allErrors: true, $data: false });
+const validateSchema = ajv.compile(MANIFEST_SCHEMA);
+const slotByName = new Map(SLOTS.slots.map((slot) => [slot.name, slot]));
+
+function describe(error) {
+  const where = error.instancePath === '' ? '(manifest)' : error.instancePath;
+  const p = error.params ?? {};
+  let text;
+  switch (error.keyword) {
+    case 'required':
+      text = `missing required field "${p.missingProperty}"`;
+      break;
+    case 'additionalProperties':
+      text = `unknown field "${p.additionalProperty}" is not allowed`;
+      break;
+    case 'enum':
+      text = `must be one of ${p.allowedValues.join(', ')}`;
+      break;
+    case 'const':
+      text = `must be ${JSON.stringify(p.allowedValue)}`;
+      break;
+    case 'pattern':
+      text = `does not match the required format ${p.pattern}`;
+      break;
+    case 'type':
+      text = `must be of type ${Array.isArray(p.type) ? p.type.join(' or ') : p.type}`;
+      break;
+    case 'uniqueItems':
+      text = `items must be unique (items ${p.j} and ${p.i} are equal)`;
+      break;
+    case 'contains':
+      text = 'must include "network:fetch" when a network section is declared';
+      break;
+    case 'false schema':
+      text = 'is not allowed for this setting type';
+      break;
+    case 'oneOf':
+      text = 'must declare exactly one of cron or every_ms';
+      break;
+    case 'propertyNames':
+      text = `property name "${p.propertyName}" does not follow the naming rule`;
+      break;
+    default:
+      text = error.message;
+  }
+  return { path: error.instancePath, rule: error.keyword, message: `${where}: ${text}` };
+}
+
+function crossChecks(m) {
+  const out = [];
+  const add = (path, rule, text) => out.push({ path, rule, message: `${path}: ${text}` });
+  const duplicates = (items, keyOf, path, label) => {
+    const seen = new Map();
+    items.forEach((item, index) => {
+      const key = keyOf(item);
+      if (seen.has(key))
+        add(`${path}/${index}`, 'duplicate', `${label} "${key}" is already declared at ${path}/${seen.get(key)}`);
+      else seen.set(key, index);
+    });
+  };
+
+  (m.slots ?? []).forEach((claim, i) => {
+    const entry = slotByName.get(claim.slot);
+    if (!entry) {
+      add(
+        `/slots/${i}/slot`,
+        'registry',
+        `unknown slot "${claim.slot}"; known slots: ${[...slotByName.keys()].join(', ')}`,
+      );
+      return;
+    }
+    if (claim.mode !== entry.mode) {
+      add(
+        `/slots/${i}/mode`,
+        'registry',
+        `slot "${claim.slot}" has mode "${entry.mode}" in the registry but the manifest claims "${claim.mode}"`,
+      );
+    }
+    if (claim.scope_value !== undefined && entry.scope === null) {
+      add(`/slots/${i}/scope_value`, 'registry', `slot "${claim.slot}" has no scope, so scope_value is not allowed`);
+    }
+  });
+  duplicates(m.slots ?? [], (c) => `${c.slot}:${c.scope_value ?? ''}`, '/slots', 'slot claim');
+
+  (m.tables ?? []).forEach((table, t) => {
+    const columns = new Set();
+    const types = new Map();
+    table.columns.forEach((column, c) => {
+      if (HOST_COLUMNS.includes(column.name)) {
+        add(
+          `/tables/${t}/columns/${c}/name`,
+          'reserved',
+          `column name "${column.name}" is reserved because the host adds it`,
+        );
+      }
+      if (columns.has(column.name))
+        add(`/tables/${t}/columns/${c}/name`, 'duplicate', `column "${column.name}" is declared twice`);
+      columns.add(column.name);
+      types.set(column.name, column.type);
+    });
+    const known = (list, path) =>
+      list.forEach((name, n) => {
+        if (!columns.has(name))
+          add(`${path}/${n}`, 'reference', `column "${name}" is not declared in table "${table.name}"`);
+      });
+    (table.unique ?? []).forEach((set, u) => {
+      known(set, `/tables/${t}/unique/${u}`);
+      set.forEach((name, n) => {
+        if (types.get(name) === 'json')
+          add(`/tables/${t}/unique/${u}/${n}`, 'index_type', `json column "${name}" cannot be part of a key`);
+      });
+    });
+    (table.indexes ?? []).forEach((index, x) => {
+      known(index.columns, `/tables/${t}/indexes/${x}/columns`);
+      index.columns.forEach((name, n) => {
+        if (types.get(name) === 'json')
+          add(`/tables/${t}/indexes/${x}/columns/${n}`, 'index_type', `json column "${name}" cannot be indexed`);
+      });
+    });
+  });
+  duplicates(m.tables ?? [], (table) => table.name, '/tables', 'table');
+
+  (m.settings ?? []).forEach((setting, i) => {
+    if (setting.type === 'enum' && setting.default !== undefined && !setting.values.includes(setting.default)) {
+      add(`/settings/${i}/default`, 'enum_default', `default "${setting.default}" is not one of the declared values`);
+    }
+  });
+  duplicates(m.settings ?? [], (s) => s.key, '/settings', 'setting');
+  duplicates(m.routes ?? [], (r) => `${r.method} ${r.path}`, '/routes', 'route');
+  duplicates(m.jobs ?? [], (j) => j.id, '/jobs', 'job');
+  duplicates(m.webhooks ?? [], (w) => w.name, '/webhooks', 'webhook');
+  duplicates(m.screens ?? [], (s) => s.id, '/screens', 'screen');
+  duplicates(m.actions ?? [], (a) => a.id, '/actions', 'action');
+
+  const needsCode = (m.routes?.length ?? 0) + (m.webhooks?.length ?? 0) + (m.jobs?.length ?? 0) > 0;
+  if (needsCode && m.entry === undefined)
+    add('/entry', 'required', 'is required when routes, webhooks or jobs name handlers');
+  return out;
+}
+
+// Fills every optional field with its empty default. Does not change the input.
+export function normalizeManifest(manifest) {
+  return {
+    ...structuredClone(manifest),
+    features: manifest.features ? [...manifest.features] : [],
+    slots: structuredClone(manifest.slots ?? []),
+    dependencies: structuredClone(manifest.dependencies ?? []),
+    settings: structuredClone(manifest.settings ?? []),
+    policies: structuredClone(manifest.policies ?? []),
+    tables: structuredClone(manifest.tables ?? []),
+    routes: structuredClone(manifest.routes ?? []),
+    screens: structuredClone(manifest.screens ?? []),
+    admin: [...(manifest.admin ?? [])],
+    actions: structuredClone(manifest.actions ?? []),
+    events: { subscribes: [...(manifest.events?.subscribes ?? [])], emits: [...(manifest.events?.emits ?? [])] },
+    states: structuredClone(manifest.states ?? {}),
+    translations: structuredClone(manifest.translations ?? {}),
+    webhooks: structuredClone(manifest.webhooks ?? []),
+    jobs: structuredClone(manifest.jobs ?? []),
+    network: { domains: [...(manifest.network?.domains ?? [])] },
+  };
+}
+
+// Returns { ok, errors, details, manifest }. errors are strings that start with the field path.
+export function validateManifest(input) {
+  const schemaOk = validateSchema(input);
+  const details = schemaOk
+    ? crossChecks(input)
+    : (validateSchema.errors ?? []).filter((error) => error.keyword !== 'if').map(describe);
+  const ok = details.length === 0;
+  return { ok, errors: details.map((item) => item.message), details, manifest: ok ? normalizeManifest(input) : null };
+}
+
+export function validateManifestText(text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    const message = `(manifest): not valid JSON (${error.message})`;
+    return { ok: false, errors: [message], details: [{ path: '', rule: 'json', message }], manifest: null };
+  }
+  return validateManifest(parsed);
+}

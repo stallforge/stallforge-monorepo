@@ -1,0 +1,11 @@
+{
+  "manifest_version": 0,
+  "name": "hello",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "example",
+  "sdk": "^0.1.0",
+  "entry": "index.ts",
+  "capabilities": ["events:emit", "events:subscribe"],
+  "events": { "subscribes": ["ping"], "emits": ["pong"] }
+}

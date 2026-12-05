@@ -1,0 +1,119 @@
+export type Capability =
+  | 'data:own'
+  | 'events:emit'
+  | 'events:subscribe'
+  | 'jobs:register'
+  | 'settings:read'
+  | 'network:fetch'
+  | 'crypto:use'
+  | 'audit:write'
+  | 'i18n:read';
+
+export type SlotMode = 'exclusive' | 'multi' | 'fan-out';
+export type ColumnType = 'text' | 'integer' | 'bigint_string' | 'boolean' | 'timestamp_iso' | 'json' | 'money';
+export type SettingType = 'string' | 'number' | 'boolean' | 'enum' | 'secret';
+
+export interface SlotClaim {
+  slot: string;
+  mode: SlotMode;
+  scope_value?: string;
+}
+export interface Dependency {
+  plugin: string;
+  range: string;
+}
+export interface Setting {
+  key: string;
+  type: SettingType;
+  label?: string;
+  required?: boolean;
+  env?: string;
+  values?: string[];
+  default?: string | number | boolean;
+}
+export interface Policy {
+  resource: string;
+  operations: string[];
+}
+export interface Column {
+  name: string;
+  type: ColumnType;
+  nullable?: boolean;
+}
+export interface TableDeclaration {
+  name: string;
+  columns: Column[];
+  unique?: string[][];
+  indexes?: { name?: string; columns: string[] }[];
+}
+export interface Route {
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  path: string;
+  handler: string;
+  policy: string;
+}
+export interface Screen {
+  id: string;
+  attach_to: string;
+  file: string;
+  permission?: string;
+}
+export interface Action {
+  id: string;
+  label: string;
+  scope?: 'settings' | 'screen' | 'global';
+  route: string;
+  permission: string;
+}
+export interface EventDeclaration {
+  subscribes?: string[];
+  emits?: string[];
+}
+export interface StateMachine {
+  add?: string[];
+  transitions?: { from: string; to: string }[];
+}
+export interface Webhook {
+  name: string;
+  handler: string;
+}
+export interface Job {
+  id: string;
+  handler: string;
+  cron?: string;
+  every_ms?: number;
+}
+
+export interface PluginManifest {
+  readonly manifest_version: 0;
+  readonly name: string;
+  readonly version: string;
+  readonly license: string;
+  readonly type: string;
+  readonly sdk: string;
+  readonly entry?: string;
+  readonly capabilities: Capability[];
+  readonly network?: { domains: string[] };
+  readonly features?: string[];
+  readonly slots?: SlotClaim[];
+  readonly dependencies?: Dependency[];
+  readonly settings?: Setting[];
+  readonly policies?: Policy[];
+  readonly tables?: TableDeclaration[];
+  readonly routes?: Route[];
+  readonly screens?: Screen[];
+  readonly admin?: string[];
+  readonly actions?: Action[];
+  readonly events?: EventDeclaration;
+  readonly states?: Record<string, StateMachine>;
+  readonly translations?: Record<string, string>;
+  readonly webhooks?: Webhook[];
+  readonly jobs?: Job[];
+}
+
+export interface ManifestCheck {
+  ok: boolean;
+  errors: string[];
+  details: { path: string; rule: string; message: string }[];
+  manifest: PluginManifest | null;
+}
