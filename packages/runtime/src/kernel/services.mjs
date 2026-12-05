@@ -1,0 +1,161 @@
+// Kernel data-plane services: outbox, relay, queue, locks, cache, idempotency, numbers, limits and scope.
+import { randomUUID } from 'node:crypto';
+import { createMemoryCache } from '../cache/memory-cache.mjs';
+import { createClientIpResolver, createPublicLimiter } from '../http/public-limit.mjs';
+import { createInboundEvents } from '../idempotency/inbound.mjs';
+import { createIdempotency } from '../idempotency/store.mjs';
+import { createNumbersArea } from '../numbers/area.mjs';
+import { createNumbers } from '../numbers/series.mjs';
+import { createOutbox } from '../outbox/outbox.mjs';
+import { createRelay } from '../outbox/relay.mjs';
+import { createSharedCache } from '../providers/cache-shared.mjs';
+import { createJobTicks } from '../providers/job-ticks.mjs';
+import { createLeaseLocks } from '../providers/lock.mjs';
+import { createDatabaseQueue } from '../providers/queue.mjs';
+import { createScopeResolver, listScopes } from '../tenancy/default-scope.mjs';
+import { PLATFORM_SCOPE, TENANT_WIDE_STORE } from '../tenancy/scope.mjs';
+
+const INBOUND_KEEP_MS = 7 * 86_400_000;
+
+/**
+ * @param {{
+ *   store: any,
+ *   backendControl?: any,
+ *   config: any,
+ *   gate: { isHeld: (reason?: string) => boolean },
+ *   scopeResolver?: any,
+ *   clock?: () => Date,
+ *   logger?: any,
+ *   instanceId?: string,
+ *   events?: any,
+ * }} options
+ */
+export function createServices({
+  store,
+  backendControl = null,
+  config,
+  gate,
+  scopeResolver = null,
+  clock = () => new Date(),
+  logger = null,
+  instanceId = randomUUID(),
+  events = null,
+}) {
+  const resolver = scopeResolver ?? createScopeResolver({ store });
+  const log = logger ?? { warn() {}, info() {}, error() {} };
+  /** @type {any} */
+  let liveEvents = events ?? { deliver: async () => ({ delivered: [], failed: [] }) };
+  const outbox = createOutbox({ store, clock });
+  const jobTicks = createJobTicks({ store, runnerId: instanceId, clock, log });
+  const queue = createDatabaseQueue({ store, clock });
+  const locks = createLeaseLocks({ store, clock, scope: () => resolver.current() });
+  const sharedCache = createSharedCache({
+    cache: createMemoryCache({ clock: () => clock().getTime() }),
+    store,
+    instanceId,
+    clock,
+    pollMs: config.cachePollMs ?? 1000,
+    log,
+  });
+  const idempotency = createIdempotency({ store, clock, scope: () => resolver.current() });
+  const inbound = createInboundEvents({ store, clock, scope: () => resolver.current() });
+  const numbers = createNumbers({ store, clock });
+  const publicLimiter = createPublicLimiter({
+    capacity: config.publicRateLimitMax ?? 120,
+    perSecond: config.publicRateLimitPerSecond ?? 20,
+    clock: () => clock().getTime(),
+  });
+  const clientIp = createClientIpResolver({ trustedProxies: config.trustedProxies ?? [] });
+  const relay = createRelay({
+    store,
+    outbox,
+    events: {
+      deliver: (envelope, opts) => liveEvents.deliver(envelope, opts),
+    },
+    runnerId: instanceId,
+    log,
+    clock,
+    batch: 50,
+    scopes: async () => {
+      try {
+        return await listScopes(store);
+      } catch {
+        return [PLATFORM_SCOPE, resolver.current()];
+      }
+    },
+  });
+
+  // Host data on SQLite stores null/null for the platform scope (scope_key "platform").
+  // The resolver's PLATFORM_SCOPE uses the sentinel strings "platform"/"platform" for outbox/RLS.
+  const scopeSupplier = (_plugin) => {
+    const current = resolver.current();
+    if (current.tenant === PLATFORM_SCOPE.tenant && current.store === PLATFORM_SCOPE.store) {
+      return { tenant: null, store: null };
+    }
+    return {
+      tenant: current.tenant,
+      store: current.store === TENANT_WIDE_STORE ? null : current.store,
+    };
+  };
+  const requestScope = () => resolver.current();
+  const allowRun = () => !gate.isHeld();
+
+  const hostOptions = {
+    outbox,
+    tickLock: (input) => jobTicks.claim(input),
+    areas: { numbers: createNumbersArea({ numbers, scope: scopeSupplier }) },
+    allowRun,
+  };
+
+  const housekeeping = {
+    async outboxPrune() {
+      const scopes = await listScopes(store).catch(() => [PLATFORM_SCOPE]);
+      let total = 0;
+      for (const scope of scopes) {
+        const result = await outbox.prune(scope);
+        total += (result?.events ?? 0) + (result?.processed ?? 0);
+      }
+      return total;
+    },
+    async idempotencyPurge() {
+      return idempotency.purge();
+    },
+    async inboundPurge() {
+      return inbound.purge(INBOUND_KEEP_MS);
+    },
+    async jobTickPrune() {
+      return jobTicks.prune();
+    },
+    async cacheInvalidationPrune() {
+      if (store.kind !== 'postgres') return 0;
+      const result = await store.run('DELETE FROM cache_invalidations WHERE created_at < ?', [
+        new Date(clock().getTime() - 600_000).toISOString(),
+      ]);
+      return result.changes;
+    },
+  };
+
+  return {
+    outbox,
+    relay,
+    jobTicks,
+    queue,
+    locks,
+    sharedCache,
+    idempotency,
+    inbound,
+    numbers,
+    publicLimiter,
+    clientIp,
+    hostOptions,
+    requestScope,
+    scopeSupplier,
+    scopeResolver: resolver,
+    housekeeping,
+    instanceId,
+    backendControl,
+    bindEvents(next) {
+      liveEvents = next;
+    },
+  };
+}

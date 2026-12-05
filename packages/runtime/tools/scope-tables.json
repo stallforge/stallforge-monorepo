@@ -5,6 +5,22 @@
       "reason": "instance-level boot identity and provider pointer"
     },
     {
+      "table": "boot_connection",
+      "reason": "instance-level sealed database connection slots for cutover"
+    },
+    {
+      "table": "boot_recovery",
+      "reason": "instance-level recovery token for a failed cutover"
+    },
+    {
+      "table": "cutover_ledger",
+      "reason": "instance-level cutover migration ledger"
+    },
+    {
+      "table": "system_generation",
+      "reason": "instance-level generation marker written on the target during cutover"
+    },
+    {
       "table": "secrets",
       "reason": "instance-level secret vault rows for the host"
     },
