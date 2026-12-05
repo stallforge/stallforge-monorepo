@@ -42,6 +42,14 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: bash scripts/test-sweep.sh preflight
       - run: npm run test:unit
+      - run: npm run check:deps -w @stallforge/runtime
+      - run: npm run check:routes -w @stallforge/runtime
+      - run: npm run check:sqlite-api -w @stallforge/runtime
+      - run: npm run brand:check
+      - run: npm run plan-ids:check
+      - name: Audit production dependencies
+        if: matrix.node == '26.13.0'
+        run: npm audit --omit=dev
       - if: failure()
         run: tail -n 200 .test-logs/*/run.log || true
       - if: always()

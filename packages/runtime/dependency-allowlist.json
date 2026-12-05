@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "internal": ["contracts", "plugin-sdk"],
+  "installScripts": [],
+  "packages": [
+    {
+      "name": "@hono/node-server",
+      "version": "2.1.11",
+      "direct": true,
+      "declared": "2.1.11",
+      "reason": "Bridges Node http to the Fetch handler that Hono needs; same maintainers as Hono, no dependencies."
+    },
+    {
+      "name": "@opentelemetry/api",
+      "version": "1.10.0",
+      "direct": true,
+      "declared": "1.10.0",
+      "reason": "Tracing and metrics instrumentation API; does nothing without an SDK plugin."
+    },
+    {
+      "name": "ajv",
+      "version": "8.20.0",
+      "direct": true,
+      "declared": "8.20.0",
+      "reason": "JSON Schema validation of manifests, settings and API input."
+    },
+    {
+      "name": "hono",
+      "version": "4.13.23",
+      "direct": true,
+      "declared": "4.13.23",
+      "reason": "HTTP router; policy and validation are enforced in our own route wrapper."
+    },
+    {
+      "name": "fast-deep-equal",
+      "version": "3.1.3",
+      "direct": false,
+      "declared": null,
+      "reason": "Required by ajv."
+    },
+    {
+      "name": "fast-uri",
+      "version": "3.1.9",
+      "direct": false,
+      "declared": null,
+      "reason": "Required by ajv."
+    },
+    {
+      "name": "json-schema-traverse",
+      "version": "1.0.0",
+      "direct": false,
+      "declared": null,
+      "reason": "Required by ajv."
+    },
+    {
+      "name": "require-from-string",
+      "version": "2.0.2",
+      "direct": false,
+      "declared": null,
+      "reason": "Required by ajv."
+    }
+  ]
+}

@@ -9,8 +9,16 @@
     "node": ">=24.15.0"
   },
   "files": [
-    "src"
+    "src",
+    "types"
   ],
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./src/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
   "bin": {
     "stallforge": "./src/cli.mjs"
   },
@@ -21,7 +29,9 @@
   "scripts": {
     "lint": "biome check --error-on-warnings .",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test \"test/**/*.test.mjs\""
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "brand:check": "node ../../scripts/brand-check.mjs --root ../..",
+    "plan-ids:check": "node ../../scripts/no-plan-ids.mjs --root ../.."
   },
   "dependencies": {
     "@stallforge/contracts": "0.4.0"

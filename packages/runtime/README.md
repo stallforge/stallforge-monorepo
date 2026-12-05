@@ -1,7 +1,16 @@
-# @stallforge/runtime
+# Runtime
 
-Core runtime. Private package; ships as a container image.
+The kernel and the container image. Not published to npm.
 
-## About the name
+## Checks
 
-Stallforge is a placeholder product name until the owner confirms it is final.
+- `npm test`
+- `npm run lint`
+- `npm run typecheck`
+- `npm run brand:check`
+- `npm run plan-ids:check`
+- `npm run check:deps`
+- `npm run check:routes`
+- `npm run check:sqlite-api`
+
+Shared brand and plan-number checks live at the monorepo root.
