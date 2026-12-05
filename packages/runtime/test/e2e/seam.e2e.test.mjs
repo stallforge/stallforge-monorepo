@@ -15,7 +15,7 @@ test('seam probe: price, reserve, tax, shipping and payment through the real hos
   assert.equal(commerce.h.kernel.stage.current(), 'commerce');
 
   const scope = commerce.scope();
-  await commerce.setSetting('catalog', 'default_status', 'active', {
+  await commerce.setSetting('catalog', 'default_status', 'published', {
     tenantId: scope.tenant,
     storeId: scope.store,
   });
