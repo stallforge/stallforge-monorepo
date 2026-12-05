@@ -105,20 +105,25 @@ async function listAll(ctx: PluginContext, table: string): Promise<Row[]> {
   return rows;
 }
 
+async function ensureStandardClass(ctx: PluginContext): Promise<void> {
+  // Seed on first data use. Activate runs before the Postgres data backend has declared
+  // this plugin's tables, so seeding there refuses the plugin with "a table does not exist".
+  await ctx.sdk.data.insert_if_absent({
+    table: 'tax_classes',
+    key: ['code'],
+    row: { code: DEFAULT_CLASS, label: 'Standard' },
+  });
+}
+
 // biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
 export default {
-  async activate(ctx: PluginContext) {
-    await ctx.sdk.data.insert_if_absent({
-      table: 'tax_classes',
-      key: ['code'],
-      row: { code: DEFAULT_CLASS, label: 'Standard' },
-    });
-  },
+  async activate(_ctx: PluginContext) {},
   async dispose() {},
 } satisfies PluginModule;
 
 export const handlers = {
   async calculate(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureStandardClass(ctx);
     const shipTo = asRecord(input.ship_to);
     if (shipTo === null || typeof shipTo.country !== 'string') {
       throw fail('bad_input', 'ship_to.country is required');
@@ -148,6 +153,7 @@ export const handlers = {
   },
 
   async putRate(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureStandardClass(ctx);
     const body = asRecord(request?.body);
     if (body === null) throw fail('bad_input', 'the body must be an object');
     for (const key of Object.keys(body)) {
@@ -222,6 +228,7 @@ export const handlers = {
   },
 
   async listRates(_request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureStandardClass(ctx);
     const items = (await listAll(ctx, 'tax_rates')).map((row) => ({
       id: row.id,
       country: row.country,
@@ -247,6 +254,7 @@ export const handlers = {
   },
 
   async putClass(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureStandardClass(ctx);
     const body = asRecord(request?.body);
     if (body === null || typeof body.code !== 'string' || !CLASS_CODE.test(body.code)) {
       throw fail('bad_input', 'code must be 1 to 32 characters from a to z, digits and dashes');
@@ -271,6 +279,7 @@ export const handlers = {
   },
 
   async listClasses(_request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureStandardClass(ctx);
     const items = (await listAll(ctx, 'tax_classes'))
       .map((row) => ({ code: String(row.code), label: String(row.label) }))
       .sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
@@ -278,6 +287,7 @@ export const handlers = {
   },
 
   async deleteClass(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureStandardClass(ctx);
     const params = asRecord(request?.params);
     const code = params && typeof params.code === 'string' ? params.code : '';
     if (code === DEFAULT_CLASS) {
