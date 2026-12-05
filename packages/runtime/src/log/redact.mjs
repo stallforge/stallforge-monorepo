@@ -1,7 +1,7 @@
 // Copies a value for logging or auditing with every sensitive key replaced. Bounded in depth, size and length.
 export const REDACTED = '[redacted]';
 export const SENSITIVE_KEY =
-  /secret|token|password|passwd|authorization|cookie|credential|api[-_]?key|master[-_]?key|signing[-_]?key|private[-_]?key|session[-_]?id|^sid$/i;
+  /secret|token|password|passwd|authorization|cookie|credential|api[-_]?key|master[-_]?key|signing[-_]?key|private[-_]?key|session[-_]?id|^sid$|owner_url|runtime_url|ca_pem|^connection$/i;
 const DEFAULTS = { maxDepth: 6, maxKeys: 100, maxString: 2000 };
 
 class Revealed {
