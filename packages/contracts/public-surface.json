@@ -420,6 +420,41 @@
       "signature": "settings.get(key: string): Promise<string | number | boolean | null>",
       "stability": "stable",
       "signature_hash": "ec845d603032413c2359f968cae8b6268d0d7d83bab6df8098581f10180f0dcc"
+    },
+    {
+      "id": "sdk:subpath.conformance",
+      "kind": "subpath",
+      "signature": "CONFORMANCE_GROUPS, runHostConformance(adapter, options), createTestkitAdapter()",
+      "stability": "experimental",
+      "signature_hash": "c266fb2ceb2c4b163440b9810e13cb346a307cba8e331518570c38c2be87ef87"
+    },
+    {
+      "id": "sdk:subpath.host-contract",
+      "kind": "subpath",
+      "signature": "HOST_LIMITS, resolveLimits(partial), INSTANCE_METHODS, assertAdapter(adapter), assertInstance(instance), lowerHeaders(headers), matchRoute(template, path), normalizeRouteRequest(request), normalizeRouteAnswer(answer), errorAnswer(error), createGuard(options)",
+      "stability": "experimental",
+      "signature_hash": "ebf35ad0f0154d9c592e5d9147928dd4aa767c9831c902adda21eac37c9f3af1"
+    },
+    {
+      "id": "sdk:subpath.scan",
+      "kind": "subpath",
+      "signature": "scan(source, options), formatFinding(finding, fileName), SCAN_RULES, SDK_PACKAGE",
+      "stability": "experimental",
+      "signature_hash": "21afae3cef8c20e105db8101e032a4e0a362ad5b19835787cfc3fe4b58b9f40a"
+    },
+    {
+      "id": "sdk:subpath.slot-suites",
+      "kind": "subpath",
+      "signature": "defineSuite(slot), runHostCases(suite), runPluginCases(suite, dir)",
+      "stability": "experimental",
+      "signature_hash": "41048dfc96d7d6404d2c7d38d1e48933382a0c30fd87fa7b23dca0146b0a6618"
+    },
+    {
+      "id": "sdk:subpath.testkit",
+      "kind": "subpath",
+      "signature": "createFixture(options), baseManifest(extra), makePluginDir(options), trackTimers(), withTimerCheck(fn)",
+      "stability": "experimental",
+      "signature_hash": "4174d990a84ae0b16ed2d18afb07ca85fce4eed16fb621e2c125498c0b2bb018"
     }
   ],
   "version": "0.4.0"
