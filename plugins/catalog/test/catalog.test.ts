@@ -21,7 +21,7 @@ test('createProduct writes a product and variants; list and get read them back',
       body: {
         title: 'Trail Mug',
         handle: 'trail-mug',
-        status: 'active',
+        status: 'published',
         price_min_minor: '1200',
         available: true,
         variants: [{ sku: 'MUG-1', requires_shipping: true, weight_grams: 350 }],

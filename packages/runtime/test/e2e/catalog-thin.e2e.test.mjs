@@ -16,7 +16,7 @@ test('thin catalog path: create and read a product on PostgreSQL with scope and 
   assert.ok(scope.tenant, 'default tenant scope is set after cutover');
   assert.ok(scope.store, 'default store scope is set after cutover');
 
-  await commerce.setSetting('catalog', 'default_status', 'active', {
+  await commerce.setSetting('catalog', 'default_status', 'published', {
     tenantId: scope.tenant,
     storeId: scope.store,
   });
@@ -33,7 +33,7 @@ test('thin catalog path: create and read a product on PostgreSQL with scope and 
   assert.equal(created.status, 201, await created.clone().text());
   const product = await created.json();
   assert.equal(product.handle, 'trail-bottle');
-  assert.equal(product.status, 'active');
+  assert.equal(product.status, 'published');
   assert.equal(product.variants.length, 1);
 
   const listed = await commerce.call('GET', '/plugins/catalog/products');

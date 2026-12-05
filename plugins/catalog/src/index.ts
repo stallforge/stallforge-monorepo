@@ -1,41 +1,40 @@
 import type { Plain, PluginContext, PluginModule } from '#sdk';
-
-type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
-
-const fail = (code: string, message: string) => Object.assign(new Error(message), { code });
-
-function asRecord(value: unknown): Record<string, Plain> | null {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
-  return value as Record<string, Plain>;
-}
-
-function textOf(value: unknown, label: string): string {
-  if (typeof value !== 'string' || value.trim() === '') throw fail('bad_input', `${label} must be a non-empty string`);
-  return value.trim();
-}
-
-function boolOf(value: unknown, fallback: boolean): boolean {
-  return typeof value === 'boolean' ? value : fallback;
-}
-
-function intOf(value: unknown, fallback: number): number {
-  if (typeof value === 'number' && Number.isInteger(value) && value >= 0) return value;
-  return fallback;
-}
-
-function moneyOf(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  if (typeof value !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(value)) {
-    throw fail('bad_input', 'price_min_minor must be a digit string of minor units');
-  }
-  return value;
-}
+import {
+  createEntity,
+  deleteEntity,
+  getEntity,
+  listEntities,
+  productLinks,
+  replaceOptionValues,
+  setProductLinks,
+} from './entities.ts';
+import { listProducts, onPriceChanged, onStockChanged } from './listing.ts';
+import {
+  asRecord,
+  boolOf,
+  descriptionOf,
+  fail,
+  handleOf,
+  imagesOf,
+  mapDataError,
+  moneyOf,
+  optionsOf,
+  type Row,
+  requiredBool,
+  statusOf,
+  strictInt,
+  textOf,
+} from './shared.ts';
 
 type VariantInput = {
   sku: string;
+  options: Record<string, string>;
   requires_shipping: boolean;
   tax_class: string;
   weight_grams: number;
+  length_mm: number | null;
+  width_mm: number | null;
+  height_mm: number | null;
 };
 
 function parseVariants(raw: unknown): VariantInput[] {
@@ -45,9 +44,22 @@ function parseVariants(raw: unknown): VariantInput[] {
     if (row === null) throw fail('bad_input', `variants[${index}] must be an object`);
     return {
       sku: textOf(row.sku, `variants[${index}].sku`),
-      requires_shipping: boolOf(row.requires_shipping, true),
+      options: optionsOf(row.options, `variants[${index}].options`),
+      requires_shipping: requiredBool(row.requires_shipping, `variants[${index}].requires_shipping`, true),
       tax_class: typeof row.tax_class === 'string' && row.tax_class !== '' ? row.tax_class : 'standard',
-      weight_grams: intOf(row.weight_grams, 0),
+      weight_grams: strictInt(row.weight_grams, `variants[${index}].weight_grams`, 0),
+      length_mm:
+        row.length_mm === undefined || row.length_mm === null
+          ? null
+          : strictInt(row.length_mm, `variants[${index}].length_mm`),
+      width_mm:
+        row.width_mm === undefined || row.width_mm === null
+          ? null
+          : strictInt(row.width_mm, `variants[${index}].width_mm`),
+      height_mm:
+        row.height_mm === undefined || row.height_mm === null
+          ? null
+          : strictInt(row.height_mm, `variants[${index}].height_mm`),
     };
   });
 }
@@ -58,12 +70,21 @@ async function productWithVariants(ctx: PluginContext, product: Row) {
     where: { product_id: String(product.id) },
     limit: 200,
   });
-  return { ...product, variants: variants.items };
+  const links = await productLinks(ctx, String(product.id));
+  return { ...product, variants: variants.items, ...links };
+}
+
+async function defaultStatus(ctx: PluginContext): Promise<string> {
+  const setting = await ctx.sdk.settings.get('default_status');
+  return typeof setting === 'string' && setting !== '' ? setting : 'draft';
 }
 
 // biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
 export default {
-  async activate(_ctx: PluginContext) {},
+  async activate(ctx: PluginContext) {
+    await ctx.sdk.events.on('price.changed', 'onPriceChanged');
+    await ctx.sdk.events.on('stock.changed', 'onStockChanged');
+  },
   async dispose() {},
 } satisfies PluginModule;
 
@@ -72,30 +93,44 @@ export const handlers = {
     const body = asRecord(request?.body);
     if (body === null) throw fail('bad_input', 'a JSON object body is required');
     const title = textOf(body.title, 'title');
-    const handle = textOf(body.handle, 'handle');
-    const defaultStatus = await ctx.sdk.settings.get('default_status');
-    const status =
-      typeof body.status === 'string' && body.status !== ''
-        ? body.status
-        : typeof defaultStatus === 'string' && defaultStatus !== ''
-          ? defaultStatus
-          : 'draft';
-    const priceMin = moneyOf(body.price_min_minor);
+    const handle = handleOf(body.handle);
+    const status = statusOf(body.status, await defaultStatus(ctx));
+    const description = descriptionOf(body.description);
+    const images = imagesOf(body.images);
+    const productTypeId =
+      body.product_type_id === undefined || body.product_type_id === null
+        ? null
+        : textOf(body.product_type_id, 'product_type_id');
+    if (productTypeId !== null) {
+      try {
+        await ctx.sdk.data.get({ table: 'product_types', id: productTypeId });
+      } catch (error) {
+        mapDataError(error);
+      }
+    }
+    const priceMin = moneyOf(body.price_min_minor, 'price_min_minor');
     const available = boolOf(body.available, true);
     const variants = parseVariants(body.variants);
 
-    // Host-assigned product ids are only known after insert, so the product row is written first and
-    // every variant is written in one batch keyed by that id.
-    const product = (await ctx.sdk.data.insert({
-      table: 'products',
-      row: {
-        title,
-        handle,
-        status,
-        price_min_minor: priceMin,
-        available,
-      },
-    })) as Row;
+    let product: Row;
+    try {
+      product = (await ctx.sdk.data.insert({
+        table: 'products',
+        row: {
+          title,
+          handle,
+          status,
+          description,
+          images,
+          product_type_id: productTypeId,
+          price_min_minor: priceMin,
+          available,
+        },
+      })) as Row;
+    } catch (error) {
+      mapDataError(error);
+    }
+
     try {
       const written = await ctx.sdk.data.batch({
         operations: variants.map((variant) => ({
@@ -104,42 +139,87 @@ export const handlers = {
           row: {
             product_id: String(product.id),
             sku: variant.sku,
+            options: variant.options,
             requires_shipping: variant.requires_shipping,
             tax_class: variant.tax_class,
             weight_grams: variant.weight_grams,
+            length_mm: variant.length_mm,
+            width_mm: variant.width_mm,
+            height_mm: variant.height_mm,
           },
         })),
       });
       return {
         status: 201,
-        body: { ...product, variants: written.results as Plain[] },
+        body: { ...product, variants: written.results as Plain[], category_ids: [], collection_ids: [], tag_ids: [] },
       };
     } catch (error) {
       await ctx.sdk.data.delete({ table: 'products', id: String(product.id) }).catch(() => undefined);
-      throw error;
+      mapDataError(error);
     }
   },
 
-  async listProducts(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
-    const query = asRecord(request?.query) ?? {};
-    const limitRaw = typeof query.limit === 'string' ? Number(query.limit) : 50;
-    const limit = Number.isInteger(limitRaw) && limitRaw >= 1 && limitRaw <= 200 ? limitRaw : 50;
-    const cursor = typeof query.cursor === 'string' && query.cursor !== '' ? query.cursor : undefined;
-    const page = await ctx.sdk.data.list({
-      table: 'products',
-      limit,
-      ...(cursor ? { cursor } : {}),
-      order_by: { column: 'title', direction: 'asc' },
-    });
-    return { status: 200, body: { items: page.items as Plain[], next_cursor: page.next_cursor } };
+  async updateProduct(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const params = asRecord(request?.params) ?? {};
+    const id = textOf(params.id, 'id');
+    const body = asRecord(request?.body);
+    if (body === null) throw fail('bad_input', 'a JSON object body is required');
+
+    let current: Row;
+    try {
+      current = (await ctx.sdk.data.get({ table: 'products', id })) as Row;
+    } catch (error) {
+      mapDataError(error);
+    }
+
+    const patch: Record<string, Plain> = {};
+    if (body.title !== undefined) patch.title = textOf(body.title, 'title');
+    if (body.handle !== undefined) patch.handle = handleOf(body.handle);
+    if (body.status !== undefined) patch.status = statusOf(body.status, String(current.status));
+    if (body.description !== undefined) patch.description = descriptionOf(body.description);
+    if (body.images !== undefined) patch.images = imagesOf(body.images);
+    if (body.product_type_id !== undefined) {
+      if (body.product_type_id === null) {
+        patch.product_type_id = null;
+      } else {
+        const typeId = textOf(body.product_type_id, 'product_type_id');
+        try {
+          await ctx.sdk.data.get({ table: 'product_types', id: typeId });
+        } catch (error) {
+          mapDataError(error);
+        }
+        patch.product_type_id = typeId;
+      }
+    }
+    if (body.available !== undefined) patch.available = requiredBool(body.available, 'available', true);
+    if (body.price_min_minor !== undefined) patch.price_min_minor = moneyOf(body.price_min_minor, 'price_min_minor');
+
+    try {
+      const updated = (await ctx.sdk.data.update({
+        table: 'products',
+        id,
+        patch,
+        expected_version: current.version,
+      })) as Row;
+      const full = await productWithVariants(ctx, updated);
+      return { status: 200, body: { ...full, variants: full.variants as Plain[] } };
+    } catch (error) {
+      mapDataError(error);
+    }
   },
+
+  listProducts,
 
   async getProduct(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     const params = asRecord(request?.params) ?? {};
     const id = textOf(params.id, 'id');
-    const product = (await ctx.sdk.data.get({ table: 'products', id })) as Row;
-    const full = await productWithVariants(ctx, product);
-    return { status: 200, body: { ...full, variants: full.variants as Plain[] } };
+    try {
+      const product = (await ctx.sdk.data.get({ table: 'products', id })) as Row;
+      const full = await productWithVariants(ctx, product);
+      return { status: 200, body: { ...full, variants: full.variants as Plain[] } };
+    } catch (error) {
+      mapDataError(error);
+    }
   },
 
   async getVariants(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
@@ -166,4 +246,32 @@ export const handlers = {
     }
     return { items };
   },
+
+  setProductLinks,
+  replaceOptionValues,
+
+  createCategory: (request: Record<string, Plain>, ctx: PluginContext) => createEntity('categories', request, ctx),
+  listCategories: (request: Record<string, Plain>, ctx: PluginContext) => listEntities('categories', request, ctx),
+  getCategory: (request: Record<string, Plain>, ctx: PluginContext) => getEntity('categories', request, ctx),
+  deleteCategory: (request: Record<string, Plain>, ctx: PluginContext) => deleteEntity('categories', request, ctx),
+
+  createCollection: (request: Record<string, Plain>, ctx: PluginContext) => createEntity('collections', request, ctx),
+  listCollections: (request: Record<string, Plain>, ctx: PluginContext) => listEntities('collections', request, ctx),
+  getCollection: (request: Record<string, Plain>, ctx: PluginContext) => getEntity('collections', request, ctx),
+  deleteCollection: (request: Record<string, Plain>, ctx: PluginContext) => deleteEntity('collections', request, ctx),
+
+  createTag: (request: Record<string, Plain>, ctx: PluginContext) => createEntity('tags', request, ctx),
+  listTags: (request: Record<string, Plain>, ctx: PluginContext) => listEntities('tags', request, ctx),
+  getTag: (request: Record<string, Plain>, ctx: PluginContext) => getEntity('tags', request, ctx),
+  deleteTag: (request: Record<string, Plain>, ctx: PluginContext) => deleteEntity('tags', request, ctx),
+
+  createProductType: (request: Record<string, Plain>, ctx: PluginContext) =>
+    createEntity('product-types', request, ctx),
+  listProductTypes: (request: Record<string, Plain>, ctx: PluginContext) => listEntities('product-types', request, ctx),
+  getProductType: (request: Record<string, Plain>, ctx: PluginContext) => getEntity('product-types', request, ctx),
+  deleteProductType: (request: Record<string, Plain>, ctx: PluginContext) =>
+    deleteEntity('product-types', request, ctx),
+
+  onPriceChanged,
+  onStockChanged,
 };
