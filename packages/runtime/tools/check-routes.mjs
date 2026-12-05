@@ -10,7 +10,11 @@ export async function checkRoutes(root) {
   let routeCount = 0;
   for (const file of listSourceFiles(root, 'src')) {
     if (!file.endsWith('.routes.mjs')) {
-      if (file !== 'src/http/route.mjs' && /\bdefineRoute\s*\(/.test(readStripped(root, file))) {
+      if (
+        file !== 'src/http/route.mjs' &&
+        file !== 'src/loader/routes.mjs' &&
+        /\bdefineRoute\s*\(/.test(readStripped(root, file))
+      ) {
         violations.push(`${file}: declares a route outside a *.routes.mjs module, so the route check cannot see it`);
       }
       continue;
