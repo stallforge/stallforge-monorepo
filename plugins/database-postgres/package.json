@@ -8,9 +8,40 @@
   "engines": {
     "node": ">=24.15.0"
   },
+  "files": [
+    "src",
+    "plugin.json",
+    "tools/build.mjs",
+    "tools/print-hash.mjs",
+    "tools/notices.mjs",
+    "THIRD_PARTY_NOTICES.md",
+    "CHANGELOG.md",
+    "README.md"
+  ],
+  "imports": {
+    "#contracts/*": "@stallforge/contracts/*",
+    "#sdk": "@stallforge/plugin-sdk",
+    "#sdk/*": "@stallforge/plugin-sdk/*",
+    "#cli/*": "@stallforge/cli/*"
+  },
   "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node tools/build.mjs && node --test --test-concurrency=1 \"test/**/*.test.ts\"",
+    "test:conformance-pg": "node tools/build.mjs && node --test --test-concurrency=1 test/data-conformance.test.ts test/adjust.test.ts test/scope.test.ts test/migrate.test.ts",
     "lint": "biome check --error-on-warnings .",
+    "format": "biome check --write .",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test \"test/**/*.test.mjs\""
+    "brand:check": "node ../../scripts/brand-check.mjs --root ../..",
+    "plan-ids:check": "node ../../scripts/no-plan-ids.mjs --root ../.."
+  },
+  "devDependencies": {
+    "@stallforge/cli": "0.2.0",
+    "@stallforge/contracts": "0.4.0",
+    "@stallforge/plugin-sdk": "0.4.0",
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "pg": "8.23.1",
+    "rolldown": "1.3.4",
+    "typescript": "7.0.2"
   }
 }
