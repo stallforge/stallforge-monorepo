@@ -75,7 +75,12 @@ export function createHostAreas({
     tickLock,
   });
   const webhooks = createWebhooks({ call: loader.call, manifestOf, isActive: loader.isActive });
-  const settingsArea = createSettingsArea({ settings, store, manifestOf });
+  const settingsArea = createSettingsArea({
+    settings,
+    store,
+    manifestOf,
+    scope: (plugin) => currentScope(plugin),
+  });
   const cryptoArea = createCryptoArea({ secrets });
   const auditArea = createAuditArea({ audit, scope: (plugin) => currentScope(plugin) });
   const networkArea = createNetworkArea({ manifestOf, secrets, ...network });
@@ -175,13 +180,13 @@ export function createHostAreas({
     sinks.delete(plugin);
   }
 
-  async function setSetting(plugin, key, value, actor = { type: 'system' }) {
+  async function setSetting(plugin, key, value, actor = { type: 'system' }, scope) {
     const declared = settingOf(manifestOf(plugin), key);
     if (declared === undefined || declared.type === 'secret')
       throw new HostError('unknown_setting', `${String(key)} is not a declared plain setting`);
     const ok = declared.type === 'enum' ? declared.values.includes(value) : typeof value === declared.type;
     if (!ok) throw bad(`value does not match the setting type ${declared.type}`, 'bad_setting_value');
-    await store.transaction((tx) => settings.set(tx, { owner: plugin, key, value, actor }));
+    await store.transaction((tx) => settings.set(tx, { owner: plugin, key, value, actor, scope }));
   }
   async function setSecret(plugin, key, value, actor = { type: 'system' }) {
     if (settingOf(manifestOf(plugin), key)?.type !== 'secret' || typeof value !== 'string' || value === '')

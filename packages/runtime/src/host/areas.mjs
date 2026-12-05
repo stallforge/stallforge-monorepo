@@ -54,7 +54,16 @@ export function createDataArea({ backend, manifestOf, scope }) {
   };
 }
 
-export function createSettingsArea({ settings, store, manifestOf }) {
+/** Host scope uses { tenant, store }; settings rows use { tenantId, storeId }. */
+export function toSettingsScope(hostScope) {
+  const tenant = hostScope?.tenant ?? null;
+  const store = hostScope?.store ?? null;
+  if (tenant === null || tenant === PLATFORM_SCOPE.tenant) return {};
+  if (store === null || store === '-') return { tenantId: tenant };
+  return { tenantId: tenant, storeId: store };
+}
+
+export function createSettingsArea({ settings, store, manifestOf, scope }) {
   return {
     async call(plugin, _method, args) {
       const declared = settingOf(manifestOf(plugin), args[0]);
@@ -62,8 +71,22 @@ export function createSettingsArea({ settings, store, manifestOf }) {
         throw new HostError('unknown_setting', `${String(args[0])} is not a declared setting`);
       if (declared.type === 'secret')
         throw new HostError('secret_not_readable', `${declared.key} is a secret setting and cannot be read`);
-      const stored = await settings.get(store, { owner: plugin, key: declared.key });
-      return stored !== undefined ? stored : (declared.default ?? null);
+      const settingsScope = toSettingsScope(typeof scope === 'function' ? scope(plugin) : null);
+      if (settingsScope.storeId) {
+        const atStore = await settings.get(store, { owner: plugin, key: declared.key, scope: settingsScope });
+        if (atStore !== undefined) return atStore;
+      }
+      if (settingsScope.tenantId) {
+        const atTenant = await settings.get(store, {
+          owner: plugin,
+          key: declared.key,
+          scope: { tenantId: settingsScope.tenantId },
+        });
+        if (atTenant !== undefined) return atTenant;
+      }
+      const atPlatform = await settings.get(store, { owner: plugin, key: declared.key });
+      if (atPlatform !== undefined) return atPlatform;
+      return declared.default ?? null;
     },
   };
 }
