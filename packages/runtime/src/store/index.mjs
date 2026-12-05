@@ -5,7 +5,24 @@ import { openSystemStore } from './sqlite-store.mjs';
 
 export { flipBootRecord, initBootRecord, readBootRecord } from './boot-record.mjs';
 export { STORE_ERROR_API_CODES, StoreError } from './errors.mjs';
-export { CORE_MIGRATIONS_DIR, CORE_NAMESPACE, checksumOf, loadCoreMigrations, runMigrations } from './migrate.mjs';
+export {
+  LOCK_STRATEGIES,
+  lockKeyFor,
+  resolveTimeouts,
+  strategyFor,
+  TIMEOUT_CAPS,
+  TIMEOUT_DEFAULTS,
+} from './lock-strategies.mjs';
+export {
+  CORE_MIGRATIONS_DIR,
+  CORE_NAMESPACE,
+  checksumOf,
+  loadCoreMigrations,
+  loadPostgresMigrations,
+  POSTGRES_MIGRATIONS_DIR,
+  POSTGRES_NAMESPACE,
+  runMigrations,
+} from './migrate.mjs';
 export { newId, normalizeEmail, nowIso } from './normalize.mjs';
 export { findDialectProblems } from './portable.mjs';
 export { openSystemStore } from './sqlite-store.mjs';

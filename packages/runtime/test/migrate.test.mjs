@@ -1,4 +1,3 @@
-// UNTESTED DRAFT
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -55,6 +54,23 @@ test('order is core first, then plugin namespaces by name, whatever order the so
     applied.map((item) => `${item.namespace}/${item.id}`),
     ['core/0001', 'core/0002', 'plugin:a/0001', 'plugin:b/0001'],
   );
+  await store.close();
+});
+
+test('a postgres source is skipped on SQLite and listed once in skipped', async () => {
+  const store = await fresh();
+  const { applied, skipped } = await runMigrations(store, {
+    sources: [
+      source('plugin:z', step('0001', table('z1'))),
+      source('postgres', step('0001', 'CREATE TABLE pg_only (\n  id TEXT PRIMARY KEY,\n  payload JSONB\n);\n')),
+      source('core', step('0001', table('c1'))),
+    ],
+  });
+  assert.deepEqual(
+    applied.map((item) => `${item.namespace}/${item.id}`),
+    ['core/0001', 'plugin:z/0001'],
+  );
+  assert.deepEqual(skipped, [{ namespace: 'postgres', reason: 'postgres_only' }]);
   await store.close();
 });
 
