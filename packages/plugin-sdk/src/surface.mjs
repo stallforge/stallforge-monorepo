@@ -85,7 +85,10 @@ export const SDK_SURFACE = Object.freeze([
   ),
   subpath('conformance', 'CONFORMANCE_GROUPS, runHostConformance(adapter, options), createTestkitAdapter()'),
   subpath('scan', 'scan(source, options), formatFinding(finding, fileName), SCAN_RULES, SDK_PACKAGE'),
-  subpath('slot-suites', 'defineSuite(slot), runHostCases(suite), runPluginCases(suite, dir)'),
+  subpath(
+    'slot-suites',
+    'defineSuite(slot), runHostCases(suite), runPluginCases(suite, dir, options), runSlotSuite(slot, dir, options)',
+  ),
   subpath(
     'testkit',
     'createFixture(options), baseManifest(extra), makePluginDir(options), trackTimers(), withTimerCheck(fn)',

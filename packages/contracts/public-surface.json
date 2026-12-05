@@ -725,9 +725,9 @@
     {
       "id": "sdk:subpath.slot-suites",
       "kind": "subpath",
-      "signature": "defineSuite(slot), runHostCases(suite), runPluginCases(suite, dir)",
+      "signature": "defineSuite(slot), runHostCases(suite), runPluginCases(suite, dir, options), runSlotSuite(slot, dir, options)",
       "stability": "experimental",
-      "signature_hash": "41048dfc96d7d6404d2c7d38d1e48933382a0c30fd87fa7b23dca0146b0a6618"
+      "signature_hash": "4e7038e560590973ff2d12226259eeee297fa2d2f786a7676dcf19705b44bd83"
     },
     {
       "id": "sdk:subpath.testkit",

@@ -19,6 +19,7 @@ test('both Node versions run on the unit job and every runtime check script is n
     assert.ok(ci.includes(`npm run ${name}`), name);
   }
   assert.ok(ci.includes('npm run test:unit'));
+  assert.ok(ci.includes('npm run slot-suites:check'));
   assert.ok(ci.includes('npm audit --omit=dev') || nightly.includes('npm audit'));
 });
 

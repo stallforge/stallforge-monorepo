@@ -46,6 +46,7 @@ jobs:
       - run: npm run check:routes -w @stallforge/runtime
       - run: npm run check:boundaries -w @stallforge/runtime
       - run: npm run check:sqlite-api -w @stallforge/runtime
+      - run: npm run slot-suites:check -w @stallforge/plugin-sdk
       - run: npm run brand:check
       - run: npm run plan-ids:check
       - name: Audit production dependencies

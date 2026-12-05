@@ -25,7 +25,10 @@
       "types": "./types/scan.d.ts",
       "default": "./src/scan.mjs"
     },
-    "./slot-suites": "./src/slot-suite.mjs",
+    "./slot-suites": {
+      "types": "./types/slot-suites.d.ts",
+      "default": "./src/slot-suite.mjs"
+    },
     "./testkit": "./src/testkit.mjs",
     "./package.json": "./package.json"
   },
@@ -44,7 +47,7 @@
   "scripts": {
     "lint": "biome check --error-on-warnings .",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test \"test/**/*.test.mjs\"",
+    "test": "node --test \"test/**/*.test.mjs\" && node tools/gen-slot-suites.mjs --check",
     "brand:check": "node ../../scripts/brand-check.mjs --root ../..",
     "surface:check": "node tools/surface-sync.mjs --check",
     "surface:write": "node tools/surface-sync.mjs --write",
