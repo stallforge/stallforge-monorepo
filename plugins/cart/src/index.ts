@@ -421,7 +421,7 @@ export const handlers = {
       shipping = String(match.amount);
     }
 
-    const shipTo = region === null ? { country } : { country, region };
+    const shipTo: Plain = region === null ? { country } : { country, region };
     const tax = (await ctx.sdk.slots.call({
       slot: 'tax',
       handler: 'calculate',
