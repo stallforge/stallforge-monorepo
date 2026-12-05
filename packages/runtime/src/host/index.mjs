@@ -12,6 +12,7 @@ import {
   createSettingsArea,
   settingOf,
 } from './areas.mjs';
+import { createPluginsArea, createSlotsArea } from './dispatch.mjs';
 import { bad, HostError, toHostError } from './errors.mjs';
 import { createEvents } from './events.mjs';
 import { createJobs } from './jobs.mjs';
@@ -79,6 +80,15 @@ export function createHostAreas({
   const auditArea = createAuditArea({ audit, scope: (plugin) => currentScope(plugin) });
   const networkArea = createNetworkArea({ manifestOf, secrets, ...network });
   const i18n = createI18nArea();
+  const slots = createSlotsArea({
+    loader,
+    scope: (plugin) => currentScope(plugin),
+    log,
+  });
+  const plugins = createPluginsArea({
+    loader,
+    scope: (plugin) => currentScope(plugin),
+  });
   const sinks = new Map();
 
   async function invoke(plugin, qualified, args) {
@@ -130,6 +140,10 @@ export function createHostAreas({
           return await auditArea.call(plugin, method, args);
         case 'i18n':
           return i18n.call(plugin, method, args);
+        case 'slots':
+          return await slots.call(plugin, method, args);
+        case 'plugins':
+          return await plugins.call(plugin, method, args);
         default:
           throw new HostError('unavailable', `area ${area} is not available`);
       }
