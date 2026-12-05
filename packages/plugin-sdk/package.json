@@ -29,6 +29,10 @@
       "default": "./src/slot-suite.mjs"
     },
     "./testkit": "./src/testkit.mjs",
+    "./money": {
+      "types": "./types/money.d.ts",
+      "default": "./src/money.mjs"
+    },
     "./package.json": "./package.json"
   },
   "imports": {
