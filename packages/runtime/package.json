@@ -26,7 +26,10 @@
     "check:sqlite-api": "node tools/check-sqlite-api.mjs",
     "check:boundaries": "node tools/check-boundaries.mjs",
     "check:scope": "node tools/check-scope.mjs",
-    "check:all": "npm run lint && npm run typecheck && npm run brand:check && npm run plan-ids:check && npm run check:deps && npm run check:routes && npm run check:boundaries && npm run check:scope && npm run check:sqlite-api && npm test",
+    "check:writers": "node tools/check-writers.mjs",
+    "test:crash": "node --test test/cutover/crash.test.mjs",
+    "test:crash:long": "CUTOVER_LONG=1 node --test test/cutover/crash.test.mjs",
+    "check:all": "npm run lint && npm run typecheck && npm run brand:check && npm run plan-ids:check && npm run check:deps && npm run check:routes && npm run check:boundaries && npm run check:scope && npm run check:writers && npm run check:sqlite-api && npm test",
     "image:build": "node tools/image-context.mjs --out ../../.image-context --build runtime:local",
     "smoke:container": "node tools/container-smoke.mjs",
     "test:conformance-sqlite": "node --test test/conformance.test.mjs"
