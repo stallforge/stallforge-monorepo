@@ -55,10 +55,9 @@ All values cross the SDK as plain data. Amounts are strings of integer minor uni
 ## Plugin cases
 
 - `create-session`: A new session has an id and a known status.
-- `create-session-with-client`: A session can return a public client map for the storefront.
+- `create-session-with-client`: A session may return an optional public client map or null for the storefront.
 - `authorize-with-provider-payload`: Authorize may take a provider payload map instead of a token.
-- `authorize-pending`: An asynchronous method can answer with pending.
+- `authorize-accepts-a-token`: Authorize with a token returns a known status without requiring a network call.
 - `status-after-create`: The stored record repeats what the session was created with.
 - `void-a-new-session`: A session that was never paid can be canceled.
-- `void-not-supported`: A provider that cannot void answers with the listed code.
 - `unknown-session-fails-with-not-found`: Every handler that takes a session id refuses an unknown one with a listed code.
