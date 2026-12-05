@@ -15,6 +15,8 @@ const TICK = '`';
 const TABLE = [
   ['export default { async activate() {} };', []],
   [`import { assertPlain } from '${SDK_PACKAGE}';`, []],
+  [`import { parseMinor } from '${SDK_PACKAGE}/money';`, []],
+  ["import { parseMinor } from '#sdk/money';", []],
   ["import { inspect } from 'node:util';", []],
   ["import type { A } from 'node:fs';", []],
   ["import fs from 'node:fs';", ['forbidden-import']],

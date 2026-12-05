@@ -235,11 +235,13 @@ export function scan(source, { capabilities, allowRelative = false, profile } = 
     const close = closing(k + 1);
     return close > 0 && is(close + 1, 'punct', '{');
   };
+  // The SDK root, its money helpers, and the package "imports" aliases core plugins use for those.
+  const allowedSdk = new Set([SDK_PACKAGE, `${SDK_PACKAGE}/money`, '#sdk', '#sdk/money']);
   const specifier = (value, at) => {
     imports.push(value);
     const node = value.startsWith('node:');
     const base = node ? value.slice(5) : value;
-    if (value === SDK_PACKAGE) return;
+    if (allowedSdk.has(value)) return;
     if (rules?.allowNode.includes(base)) {
       // allowed by the profile
     } else if (FORBIDDEN.has(base)) {
