@@ -4,7 +4,7 @@ dist/
 coverage/
 .env
 .env.*
-data/
+/data/
 master.key
 .local/
 *.local.md

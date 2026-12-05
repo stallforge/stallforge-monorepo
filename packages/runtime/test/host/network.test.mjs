@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import test from 'node:test';
+import { createSecrets } from '../../src/host/areas.mjs';
+import { createNetworkArea, isPrivateAddress } from '../../src/host/network.mjs';
+import { hostParts, putSecret, SECRET } from './helpers.mjs';
+
+const manifests = {
+  alpha: { name: 'alpha', network: { domains: ['127.0.0.1'] }, settings: [{ key: 'api_secret', type: 'secret' }] },
+  far: { name: 'far', network: { domains: ['10.1.2.3', 'rebound.example.test', 'ok.example.test'] }, settings: [] },
+};
+const code = (fn) =>
+  Promise.resolve()
+    .then(fn)
+    .then(
+      () => null,
+      (error) => error.code,
+    );
+
+function serve(t, handler) {
+  return new Promise((resolve) => {
+    const hits = { count: 0 };
+    const server = http.createServer((req, res) => {
+      hits.count += 1;
+      handler(req, res);
+    });
+    server.listen(0, '127.0.0.1', () => {
+      t.after(
+        () =>
+          new Promise((done) => {
+            server.closeAllConnections();
+            server.close(done);
+          }),
+      );
+      resolve({ base: `http://127.0.0.1:${server.address().port}`, hits });
+    });
+  });
+}
+async function area(t, options = {}) {
+  const { parts, manifestOf } = await hostParts(t, manifests);
+  await putSecret(parts, 'alpha', 'api_secret');
+  const secrets = createSecrets({ vault: parts.vault, store: parts.store, manifestOf });
+  return createNetworkArea({ manifestOf, secrets, allowLoopback: true, ...options });
+}
+
+test('a declared loopback call returns status, lower-case headers, text and json', async (t) => {
+  const net = await area(t);
+  const { base } = await serve(t, (_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'X-Thing': 'a' });
+    res.end('{"ok":true,"n":3}');
+  });
+  const out = await net.call('alpha', 'fetch', [`${base}/x`, { response: 'json' }]);
+  assert.deepEqual(
+    [out.status, out.headers['x-thing'], out.body_text, out.json],
+    [200, 'a', '{"ok":true,"n":3}', { ok: true, n: 3 }],
+  );
+});
+
+test('secret placeholders are filled in by the host and a secret in the answer is redacted', async (t) => {
+  const net = await area(t);
+  const { base } = await serve(t, (req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      res.writeHead(200, { 'X-Echo': req.headers.authorization });
+      res.end(`auth=${req.headers.authorization};body=${Buffer.concat(chunks)}`);
+    });
+  });
+  const out = await net.call('alpha', 'fetch', [
+    `${base}/`,
+    {
+      method: 'POST',
+      headers: { Authorization: 'Bearer {{secret.api_secret}}' },
+      body: '{"k":"{{secret.api_secret}}"}',
+    },
+  ]);
+  assert.ok(!out.body_text.includes(SECRET) && !out.headers['x-echo'].includes(SECRET));
+  assert.equal(out.body_text, 'auth=Bearer [redacted];body={"k":"[redacted]"}');
+  assert.equal(
+    await code(() => net.call('alpha', 'fetch', [`${base}/`, { headers: { A: '{{secret.nope}}' } }])),
+    'unknown_setting',
+  );
+});
+
+test('undeclared domains, bad urls, methods, headers, bodies and timeouts are refused before any call', async (t) => {
+  const net = await area(t);
+  const { base, hits } = await serve(t, (_req, res) => res.end('x'));
+  const local = base.replace('127.0.0.1', 'localhost');
+  const cases = [
+    [local, {}, 'network_domain_denied'],
+    ['not a url', {}, 'bad_input'],
+    [5, {}, 'bad_input'],
+    ['ftp://127.0.0.1/', {}, 'bad_input'],
+    [`${base}/`, { method: 'TRACE' }, 'bad_input'],
+    [`${base}/`, { headers: { A: 1 } }, 'bad_input'],
+    [`${base}/`, { body: 5 }, 'bad_input'],
+    [`${base}/`, { timeout_ms: 0 }, 'bad_input'],
+    [`${base}/`, { response: 'xml' }, 'bad_input'],
+    [`${base}/`, { method: 'POST', body: '{"amount":5}' }, 'bad_input'],
+  ];
+  for (const [url, init, wanted] of cases)
+    assert.equal(await code(() => net.call('alpha', 'fetch', [url, init])), wanted, `${url} ${JSON.stringify(init)}`);
+  assert.equal(hits.count, 0);
+});
+
+test('without the loopback allowance only https to public addresses works', async (t) => {
+  const net = await area(t, {
+    allowLoopback: false,
+    resolve: async (host) =>
+      host === 'rebound.example.test'
+        ? [{ address: '10.0.0.8', family: 4 }]
+        : [{ address: '93.184.216.34', family: 4 }],
+    fetchImpl: async () => new Response('fine'),
+  });
+  assert.equal(await code(() => net.call('alpha', 'fetch', ['http://127.0.0.1/', {}])), 'bad_input');
+  assert.equal(await code(() => net.call('far', 'fetch', ['https://10.1.2.3/', {}])), 'network_address_denied');
+  assert.equal(
+    await code(() => net.call('far', 'fetch', ['https://rebound.example.test/', {}])),
+    'network_address_denied',
+  );
+  assert.equal((await net.call('far', 'fetch', ['https://ok.example.test/', {}])).body_text, 'fine');
+});
+
+test('redirects are not followed, big answers and silent servers are cut off, money numbers in a json answer are refused', async (t) => {
+  const net = await area(t);
+  const { base } = await serve(t, (req, res) => {
+    if (req.url === '/redirect') {
+      res.writeHead(302, { Location: 'http://127.0.0.1:1/' });
+      res.end();
+    } else if (req.url === '/big') {
+      res.writeHead(200);
+      res.write(Buffer.alloc(600_000, 97));
+      res.end(Buffer.alloc(600_000, 97));
+    } else if (req.url === '/money') {
+      res.writeHead(200);
+      res.end('{"amount":12}');
+    } else if (req.url === '/silent') {
+      /* never answers */
+    }
+  });
+  assert.equal((await net.call('alpha', 'fetch', [`${base}/redirect`, {}])).status, 302);
+  assert.equal(await code(() => net.call('alpha', 'fetch', [`${base}/big`, {}])), 'payload_too_large');
+  assert.equal(await code(() => net.call('alpha', 'fetch', [`${base}/silent`, { timeout_ms: 80 }])), 'network_timeout');
+  assert.equal(
+    await code(() => net.call('alpha', 'fetch', [`${base}/money`, { response: 'json' }])),
+    'bad_response_json',
+  );
+  assert.equal((await net.call('alpha', 'fetch', [`${base}/money`, { response: 'text' }])).body_text, '{"amount":12}');
+});
+
+test('private address ranges', () => {
+  for (const address of [
+    '127.0.0.1',
+    '10.2.3.4',
+    '172.16.0.1',
+    '172.31.255.1',
+    '192.168.1.1',
+    '169.254.1.1',
+    '0.0.0.0',
+    '100.64.0.1',
+    '224.0.0.1',
+    '::1',
+    '::',
+    'fd00::1',
+    'fe80::1',
+    '::ffff:10.0.0.1',
+  ])
+    assert.equal(isPrivateAddress(address), true, address);
+  for (const address of [
+    '93.184.216.34',
+    '172.32.0.1',
+    '8.8.8.8',
+    '2606:4700::1111',
+    '::ffff:93.184.216.34',
+    'example.test',
+  ])
+    assert.equal(isPrivateAddress(address), false, address);
+});
