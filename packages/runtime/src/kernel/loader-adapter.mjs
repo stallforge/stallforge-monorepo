@@ -5,10 +5,16 @@ import { createHostAreas } from '../host/index.mjs';
 import { createWebhookRoutes } from '../host/webhook.routes.mjs';
 import { createLoader } from '../loader/index.mjs';
 import { createSettings } from '../settings/settings.mjs';
+import { createKernelExtension } from './extension.mjs';
 
 export function createKernelLoader(context, options = {}) {
   const { config, logger, store, audit, rbac, vault, registerRoutes, clock, stage, dormancy } = context;
-  const { network = {}, backend = createSqliteDataBackend({ store, clock }), scope, extension = null } = options;
+  const {
+    network = {},
+    backend = createSqliteDataBackend({ store, clock }),
+    scope,
+    extension = createKernelExtension,
+  } = options;
   const limits = {
     timeoutMs: config.pluginTimeoutMs,
     blockMs: config.pluginBlockLimitMs,
