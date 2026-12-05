@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { formatFinding, SCAN_RULES, SDK_PACKAGE, scan } from '../src/scan.mjs';
+import { DRIVER_NODE_BUILTINS, formatFinding, SCAN_PROFILES, SCAN_RULES, SDK_PACKAGE, scan } from '../src/scan.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rules = (source, options) =>
@@ -105,4 +105,62 @@ test('the fixture plugins in this repository pass their own scan with their decl
     assert.deepEqual(result.errors, [], dir);
     assert.deepEqual(result.warnings, [], dir);
   }
+});
+
+const DRIVER = { profile: 'database-driver' };
+const DRIVER_SOURCES = [
+  ["import net from 'node:net';", 'forbidden-import'],
+  ["import tls from 'node:tls';", 'forbidden-import'],
+  ["import { lookup } from 'node:dns/promises';", 'forbidden-import'],
+  ["import dns from 'node:dns';", 'forbidden-import'],
+  ["import crypto from 'node:crypto';", 'bare-specifier'],
+  ["import { Readable } from 'node:stream';", 'bare-specifier'],
+  ["import os from 'node:os';", 'bare-specifier'],
+  ["import zlib from 'node:zlib';", 'bare-specifier'],
+  ["import { createRequire } from 'node:module';", 'forbidden-import'],
+  ['const url = process.env.DATABASE_URL;', 'process-env'],
+];
+
+test('without a profile the driver imports and process.env are refused, as before', () => {
+  for (const [source, rule] of DRIVER_SOURCES) assert.deepEqual(rules(source), [rule], source);
+});
+
+test('the database-driver profile accepts the driver built-ins and process.env', () => {
+  for (const [source] of DRIVER_SOURCES) assert.deepEqual(rules(source, DRIVER), [], source);
+  assert.equal(scan("import net from 'node:net';\nconst a = process.env.X;", DRIVER).ok, true);
+});
+
+test('the database-driver profile still refuses everything else that is dangerous', () => {
+  const still = [
+    ["import cp from 'node:child_process';", ['forbidden-import']],
+    ["import { Worker } from 'node:worker_threads';", ['forbidden-import']],
+    ["import vm from 'node:vm';", ['forbidden-import']],
+    ["import http from 'node:http';", ['forbidden-import']],
+    ["import https from 'node:https';", ['forbidden-import']],
+    ["import http2 from 'node:http2';", ['forbidden-import']],
+    ["import dgram from 'node:dgram';", ['forbidden-import']],
+    ["import cluster from 'node:cluster';", ['forbidden-import']],
+    ["import fs from 'node:fs';", ['forbidden-import']],
+    ["new Function('return 1');", ['new-function']],
+    ["eval('1');", ['eval']],
+    ["fetch('https://x.test');", ['direct-fetch']],
+    ["import x from './local.mjs';", ['relative-import']],
+    ["import x from 'lodash';", ['bare-specifier']],
+    ["process.binding('fs');", ['process-binding']],
+    ["require('node:vm');", ['forbidden-import']],
+  ];
+  for (const [source, expected] of still) assert.deepEqual(rules(source, DRIVER), expected, source);
+});
+
+test('an unknown profile name is a TypeError and the exports name the profile and its built-ins', () => {
+  assert.throws(() => scan('export default {};', { profile: 'wide-open' }), TypeError);
+  assert.throws(() => scan('export default {};', { profile: '' }), TypeError);
+  assert.deepEqual(Object.keys(SCAN_PROFILES), ['database-driver']);
+  assert.deepEqual(
+    [...DRIVER_NODE_BUILTINS],
+    ['net', 'tls', 'dns', 'dns/promises', 'crypto', 'stream', 'os', 'zlib', 'module'],
+  );
+  assert.equal(Object.isFrozen(SCAN_PROFILES), true);
+  assert.equal(Object.isFrozen(DRIVER_NODE_BUILTINS), true);
+  assert.equal(scan('export default {};', { profile: undefined }).ok, true);
 });

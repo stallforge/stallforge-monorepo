@@ -139,9 +139,9 @@ export async function runHostCases(suite) {
 }
 
 // Loads the plugin folder into a fresh host, runs body, and always unloads. Throws when the plugin does not load.
-async function withPlugin(dir, afterLoad, body) {
+async function withPlugin(dir, { afterLoad, scanProfile }, body) {
   const fixture = createFixture();
-  const loaded = await loadPlugin({ dir, ...fixture });
+  const loaded = await loadPlugin({ dir, ...fixture, scanProfile });
   if (loaded.state !== 'active') throw new Error(`the plugin did not load: ${loaded.errors.join('; ')}`);
   try {
     if (afterLoad) await afterLoad(loaded, fixture);
@@ -152,7 +152,7 @@ async function withPlugin(dir, afterLoad, body) {
 }
 
 // One shape case: its steps run in order against one loaded plugin.
-async function runShapeCase(kase, compiled, { fixture, loaded }) {
+async function runShapeCase(kase, compiled, { fixture, loaded }, inputDefaults) {
   const id = `case:${kase.id}`;
   const outputs = {};
   for (const [index, step] of kase.steps.entries()) {
@@ -170,7 +170,10 @@ async function runShapeCase(kase, compiled, { fixture, loaded }) {
     let output;
     let rejected = null;
     try {
-      output = await fixture.host.callHandler(loaded.plugin.name, step.handler, input);
+      // The defaults are merged after the shape check, so a case input is still checked as written, and a key the
+      // case sets is never replaced.
+      const sent = inputDefaults ? { ...inputDefaults, ...input } : input;
+      output = await fixture.host.callHandler(loaded.plugin.name, step.handler, sent);
     } catch (error) {
       rejected = error;
     }
@@ -201,8 +204,21 @@ async function runShapeCase(kase, compiled, { fixture, loaded }) {
   return pass(id);
 }
 
+// inputDefaults is a test-harness option: an object merged under each case input (for example a connection
+// descriptor the plugin needs on every call). Anything else is a mistake in the test.
+function checkInputDefaults(inputDefaults) {
+  if (inputDefaults === undefined) return;
+  const plain =
+    inputDefaults !== null &&
+    typeof inputDefaults === 'object' &&
+    Object.getPrototypeOf(inputDefaults) === Object.prototype;
+  if (!plain) throw new TypeError('inputDefaults must be a plain object');
+}
+
 // The handler shape and the cases, against a plugin folder. Every case starts from a fresh load.
-export async function runPluginCases(suite, dir, { afterLoad } = {}) {
+export async function runPluginCases(suite, dir, { afterLoad, inputDefaults, scanProfile } = {}) {
+  checkInputDefaults(inputDefaults);
+  const load = { afterLoad, scanProfile };
   if (suite.handlers === null || !suite.shape) {
     return [
       {
@@ -214,7 +230,7 @@ export async function runPluginCases(suite, dir, { afterLoad } = {}) {
   }
   const results = [];
   try {
-    await withPlugin(dir, afterLoad, async ({ loaded }) => {
+    await withPlugin(dir, load, async ({ loaded }) => {
       const claim = loaded.plugin.manifest.slots.find((item) => item.slot === suite.slot);
       results.push(
         claim && claim.mode === suite.mode
@@ -235,14 +251,14 @@ export async function runPluginCases(suite, dir, { afterLoad } = {}) {
   const compiled = compileShape(suite.shape);
   for (const kase of suite.cases) {
     try {
-      results.push(await withPlugin(dir, afterLoad, (context) => runShapeCase(kase, compiled, context)));
+      results.push(await withPlugin(dir, load, (context) => runShapeCase(kase, compiled, context, inputDefaults)));
     } catch (error) {
       results.push(fail(`case:${kase.id}`, error.message));
     }
   }
   for (const item of suite.extraCases) {
     try {
-      await withPlugin(dir, afterLoad, (context) => item.run(context));
+      await withPlugin(dir, load, (context) => item.run(context));
       results.push(pass(item.id));
     } catch (error) {
       results.push(fail(item.id, error.message));

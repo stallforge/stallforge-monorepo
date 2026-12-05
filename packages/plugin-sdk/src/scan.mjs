@@ -40,6 +40,22 @@ const FORBIDDEN = new Set([
   'module',
   'process',
 ]);
+// Built-ins a database driver bundle may import on top of the default list. A profile is opt-in by name and is
+// never the default; the host applies it only to a bundle it has pinned by hash.
+export const DRIVER_NODE_BUILTINS = Object.freeze([
+  'net',
+  'tls',
+  'dns',
+  'dns/promises',
+  'crypto',
+  'stream',
+  'os',
+  'zlib',
+  'module',
+]);
+export const SCAN_PROFILES = Object.freeze({
+  'database-driver': Object.freeze({ allowNode: DRIVER_NODE_BUILTINS, allowProcessEnv: true }),
+});
 const ALLOWED_NODE = new Set(['buffer', 'util', 'events', 'path', 'url', 'assert', 'string_decoder']);
 const REGEX_AFTER = new Set([
   'return',
@@ -189,7 +205,9 @@ function locate(source, at) {
 export const formatFinding = (finding, fileName = 'entry') =>
   `${fileName}:${finding.line}:${finding.column} ${finding.rule}: ${finding.message}`;
 
-export function scan(source, { capabilities, allowRelative = false } = {}) {
+export function scan(source, { capabilities, allowRelative = false, profile } = {}) {
+  const rules = profile === undefined ? null : Object.hasOwn(SCAN_PROFILES, profile) ? SCAN_PROFILES[profile] : null;
+  if (profile !== undefined && !rules) throw new TypeError(`unknown scan profile ${String(profile)}`);
   const { tokens, problems } = tokenize(source);
   const errors = [];
   const warnings = [];
@@ -222,7 +240,9 @@ export function scan(source, { capabilities, allowRelative = false } = {}) {
     const node = value.startsWith('node:');
     const base = node ? value.slice(5) : value;
     if (value === SDK_PACKAGE) return;
-    if (FORBIDDEN.has(base)) {
+    if (rules?.allowNode.includes(base)) {
+      // allowed by the profile
+    } else if (FORBIDDEN.has(base)) {
       add(
         errors,
         'forbidden-import',
@@ -318,7 +338,9 @@ export function scan(source, { capabilities, allowRelative = false } = {}) {
         const viaDot = is(k + 1, 'punct', '.') && next?.type === 'id';
         const viaBracket = is(k + 1, 'punct', '[') && next?.type === 'str';
         const name = viaDot || viaBracket ? next.value : null;
-        if (name === 'env')
+        if (name === 'env' && rules?.allowProcessEnv) {
+          // allowed by the profile
+        } else if (name === 'env')
           add(errors, 'process-env', at, 'process.env is not allowed; settings come through sdk.settings.get');
         else if (name === 'binding') add(errors, 'process-binding', at, 'process.binding is not allowed');
         break;

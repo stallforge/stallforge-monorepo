@@ -8,8 +8,9 @@ import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import slots from '#contracts/slots.json' with { type: 'json' };
 import { loadPlugin } from '../src/loader.mjs';
-import { defineSuite, runHostCases, runPluginCases } from '../src/slot-suite.mjs';
-import { createFixture } from '../src/testkit.mjs';
+import { defineSuite, runHostCases, runPluginCases, runSlotSuite } from '../src/slot-suite.mjs';
+import { baseManifest, createFixture, makePluginDir } from '../src/testkit.mjs';
+import { referenceDir } from '../tools/lib/reference.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const suitesDir = path.join(root, 'slot-suites');
@@ -178,4 +179,111 @@ test('fake payment: the provider tokens map onto the contract, and capture then 
     refunded: '1000',
   });
   assert.equal((await call('getStatus', { session_id: manual.session_id })).status, 'refunded');
+});
+
+// A tiny database plugin whose ping tells which connection it was given: no connection 0, pooled false 1, pooled true 2.
+const PING_PROBE = `export default { async activate() {}, async dispose() {} };
+export const handlers = {
+  async ping(input) {
+    const connection = input.connection;
+    return { ok: true, latency_ms: connection === undefined ? 0 : connection.pooled ? 2 : 1 };
+  },
+};
+`;
+const connection = (pooled) => ({
+  runtime_url: 'postgresql://app_runtime@db.invalid/shop',
+  pooled,
+  tls_mode: 'verify-full',
+});
+
+function pingSuite(stepInput) {
+  const base = defineSuite('database');
+  const ping = base.shape.handlers.find((handler) => handler.name === 'ping');
+  return {
+    ...base,
+    handlers: ['ping'],
+    shape: { ...base.shape, handlers: [ping] },
+    cases: [
+      {
+        id: 'echo',
+        summary: 'ping tells which connection it got',
+        steps: [{ handler: 'ping', input: stepInput, expect: { output: {} } }],
+      },
+    ],
+    extraCases: [],
+  };
+}
+
+async function probeLatency(options, stepInput = {}) {
+  const dir = makePluginDir({
+    manifest: baseManifest({
+      name: 'ping-probe',
+      type: 'database',
+      entry: 'index.mjs',
+      slots: [{ slot: 'database', mode: 'exclusive' }],
+    }),
+    files: { 'index.mjs': PING_PROBE },
+  });
+  const seen = [];
+  const suite = pingSuite(stepInput);
+  suite.shape.handlers[0] = { ...suite.shape.handlers[0], output: { ok: 'bool', latency_ms: 'int:0' } };
+  const results = await runPluginCases(suite, dir, {
+    ...options,
+    afterLoad: async (_loaded, fixture) => {
+      const original = fixture.host.callHandler.bind(fixture.host);
+      fixture.host.callHandler = async (...args) => {
+        const out = await original(...args);
+        seen.push(out.latency_ms);
+        return out;
+      };
+    },
+  });
+  return { results, seen };
+}
+
+test('inputDefaults are merged under each case input after the shape check', async () => {
+  const { results, seen } = await probeLatency({ inputDefaults: { connection: connection(false) } });
+  assert.deepEqual(
+    results.filter((item) => item.status !== 'pass'),
+    [],
+  );
+  assert.deepEqual(seen, [1]);
+});
+
+test('a key the case sets is never overridden by inputDefaults', async () => {
+  const { seen } = await probeLatency(
+    { inputDefaults: { connection: connection(false) } },
+    { connection: connection(true) },
+  );
+  assert.deepEqual(seen, [2]);
+});
+
+test('without inputDefaults the plugin gets exactly the case input', async () => {
+  assert.deepEqual((await probeLatency({})).seen, [0]);
+  assert.deepEqual((await probeLatency(undefined)).seen, [0]);
+  assert.deepEqual((await probeLatency({ inputDefaults: undefined })).seen, [0]);
+  assert.deepEqual((await probeLatency({ inputDefaults: {} })).seen, [0]);
+});
+
+test('inputDefaults that are not an object throw a TypeError, in both entry points', async () => {
+  for (const bad of [null, 'connection', 5, ['x'], true]) {
+    await assert.rejects(() => probeLatency({ inputDefaults: bad }), TypeError, String(bad));
+    await assert.rejects(
+      () => runSlotSuite('database', referenceDir(root, 'database'), { inputDefaults: bad }),
+      TypeError,
+      String(bad),
+    );
+  }
+});
+
+test('runSlotSuite hands inputDefaults to the plugin cases', async () => {
+  const report = await runSlotSuite('database', referenceDir(root, 'database'), {
+    inputDefaults: {
+      connection: { runtime_url: 'postgresql://app_runtime@db.invalid/shop', pooled: false, tls_mode: 'verify-full' },
+    },
+  });
+  assert.deepEqual(
+    report.results.filter((item) => item.status !== 'pass'),
+    [],
+  );
 });
