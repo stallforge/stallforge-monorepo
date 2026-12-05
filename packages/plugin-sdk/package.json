@@ -1,7 +1,6 @@
 {
   "name": "@stallforge/plugin-sdk",
   "version": "0.4.0",
-  "private": true,
   "description": "SDK v0 for plugins, with a fake host and an always-serialize loopback transport",
   "license": "Apache-2.0",
   "type": "module",
@@ -42,7 +41,7 @@
   ],
   "publishConfig": {
     "access": "public",
-    "provenance": true
+    "provenance": false
   },
   "scripts": {
     "lint": "biome check --error-on-warnings .",
@@ -56,5 +55,10 @@
   },
   "dependencies": {
     "@stallforge/contracts": "0.4.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stallforge/stallforge-monorepo.git",
+    "directory": "packages/plugin-sdk"
   }
 }

@@ -23,5 +23,6 @@ jobs:
         with:
           node-version-file: .node-version
           registry-url: https://registry.npmjs.org
+      - run: npm install -g npm@11.6.2
       - run: npm ci --ignore-scripts
       - run: npx --no-install changeset publish

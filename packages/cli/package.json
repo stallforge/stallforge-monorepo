@@ -1,7 +1,6 @@
 {
   "name": "@stallforge/cli",
   "version": "0.2.0",
-  "private": true,
   "description": "Author tooling: create, dev, test, validate, publish and doctor for plugins.",
   "license": "Apache-2.0",
   "type": "module",
@@ -34,7 +33,7 @@
   },
   "publishConfig": {
     "access": "public",
-    "provenance": true
+    "provenance": false
   },
   "scripts": {
     "lint": "biome check --error-on-warnings .",
@@ -48,5 +47,10 @@
     "@stallforge/plugin-sdk": "0.4.0",
     "@stallforge/plugin-template": "0.1.0",
     "rolldown": "1.3.4"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stallforge/stallforge-monorepo.git",
+    "directory": "packages/cli"
   }
 }

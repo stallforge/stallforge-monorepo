@@ -741,7 +741,7 @@
       "kind": "subpath",
       "signature": "CONFORMANCE_GROUPS, runHostConformance(adapter, { skip, only, onlyCases }), createTestkitAdapter()",
       "stability": "experimental",
-      "signature_hash": "c266fb2ceb2c4b163440b9810e13cb346a307cba8e331518570c38c2be87ef87"
+      "signature_hash": "b2c6dd4fcd535be2c28df4a1dbbc358e245d0fbac3527002356a59cfdeedc126"
     },
     {
       "id": "sdk:subpath.host-contract",

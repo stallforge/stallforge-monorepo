@@ -17,9 +17,9 @@
     "main_protected": false,
     "signing_key_registered": true,
     "cross_repo_token_set": false,
-    "trusted_publishing_configured": false,
+    "trusted_publishing_configured": true,
     "package_list_approved": true,
-    "release_enabled_set": false,
+    "release_enabled_set": true,
     "first_monorepo_publish_done": false,
     "second_vendor_result": "Supabase PASS 2026-12-05 — vendor-probe suite 15/15 and cutover dry-run on empty scratch DB sft_probe (TLS encrypted-unverified; least-privilege runtime role; pooler not declared). Neon blocked: pg_stat_ssl reports false despite encrypted stream.",
     "rls_default_decided": true
