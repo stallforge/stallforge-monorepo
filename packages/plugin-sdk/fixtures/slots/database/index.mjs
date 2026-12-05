@@ -159,6 +159,7 @@ export const handlers = {
             { type: column.type, nullable: column.nullable === true },
           ]),
         ),
+        unique: (table.unique ?? []).map((set) => [...set]),
       });
       applied += 1;
     }
@@ -166,6 +167,37 @@ export const handlers = {
   },
   async execute({ connection, scope, plugin, operation, input }) {
     checkConnection(connection);
+    if (operation === 'batch') {
+      for (const [index, pre] of (input.preconditions ?? []).entries()) {
+        if (pre.kind !== 'row_absent') throw fail('bad_input', `precondition kind ${pre.kind} is not supported`);
+        const meta = tables.get(`${plugin}.${pre.table}`);
+        if (!meta) throw fail('bad_input', `table ${pre.table} was not migrated`);
+        const set = meta.unique.find(
+          (candidate) =>
+            candidate.length === Object.keys(pre.key).length && candidate.every((column) => column in pre.key),
+        );
+        if (!set) throw fail('bad_input', 'key is not a declared unique key');
+        const rows = rowsOf(scope, plugin, pre.table);
+        for (const row of rows.values()) {
+          if (set.every((column) => row[column] === pre.key[column]))
+            throw Object.assign(fail('precondition_failed', `precondition ${index} did not hold`), {
+              details: { index },
+            });
+        }
+      }
+      const results = [];
+      for (const op of input.operations ?? []) {
+        if (op.op !== 'insert') throw fail('bad_input', `batch op ${op.op} is not supported by this reference plugin`);
+        const meta = tables.get(`${plugin}.${op.table}`);
+        if (!meta) throw fail('bad_input', `table ${op.table} was not migrated`);
+        const rows = rowsOf(scope, plugin, op.table);
+        counter += 1;
+        const row = { ...op.row, id: `r${counter}`, version: 1 };
+        rows.set(row.id, row);
+        results.push(row);
+      }
+      return { result: { results } };
+    }
     const meta = tables.get(`${plugin}.${input.table}`);
     if (!meta) throw fail('bad_input', `table ${input.table} was not migrated`);
     const rows = rowsOf(scope, plugin, input.table);

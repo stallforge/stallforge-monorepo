@@ -58,3 +58,4 @@ All values cross the SDK as plain data. Amounts are strings of integer minor uni
 - `test-connection-passes-for-a-working-database`: A working database answers the connection test as ok.
 - `close-releases-what-it-holds`: Closing answers with a count and leaves nothing open.
 - `ping`: The provider answers.
+- `duplicate-event-dedupe-with-row-absent`: A batch with a row_absent precondition on a declared unique key inserts once; a second identical batch fails precondition_failed.

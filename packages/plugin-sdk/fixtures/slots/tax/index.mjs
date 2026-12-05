@@ -12,6 +12,8 @@ export const handlers = {
         tax: '0',
         rate_bps: 0,
         name: 'No tax rule',
+        jurisdiction: null,
+        rounding: 'half_up',
       })),
       shipping_tax: '0',
       total_tax: '0',

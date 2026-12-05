@@ -151,7 +151,7 @@
           "input": { "order_id": "o-client", "amount": "1000", "currency": "USD", "capture_method": "automatic" },
           "expect": {
             "output": {
-              "client": { "order_id": "prov_o_client", "key_id": "pk_test" }
+              "client": { "order_id": "prov_o-client", "key_id": "pk_test" }
             }
           }
         }

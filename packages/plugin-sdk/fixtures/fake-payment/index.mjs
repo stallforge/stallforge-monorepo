@@ -8,11 +8,23 @@
 //   token tok_3ds      -> status requires_action and redirect_url set to the relative path
 //                         /fake-payment/return/<session_id>; completeAction settles it like tok_ok and is refused
 //                         in any other status
-//   a new session      -> created (provider requires_confirmation)
+//   token pending      -> status pending (asynchronous acceptance; neither authorized nor captured)
+//   provider_payload   -> same settlement as tok_ok when the map is present
+//   order_id no-void   -> voidPayment answers not_supported
+//   a new session      -> created (provider requires_confirmation) plus a public client map
 //   refund over the captured amount, or on a session that is not captured -> the error code refund_rejected
 //                         (provider 422 refund_exceeds_captured)
 //   a webhook event    -> carries the contract status directly; a captured event also sets captured
-const STATUSES = ['created', 'requires_action', 'authorized', 'captured', 'declined', 'canceled', 'refunded'];
+const STATUSES = [
+  'created',
+  'requires_action',
+  'pending',
+  'authorized',
+  'captured',
+  'declined',
+  'canceled',
+  'refunded',
+];
 const MINOR = /^(0|[1-9][0-9]{0,18})$/;
 const fail = (code, message) => Object.assign(new Error(message), { code });
 const minor = (value, label) => {
@@ -59,12 +71,16 @@ export default {
 export const handlers = {
   async createSession(input, ctx) {
     minor(input.amount, 'amount');
+    if (input.test_mode === true) {
+      // Sandbox credentials are always available for this fixture.
+    }
     const suffix = (await ctx.sdk.crypto.random_bytes({ length: 9 })).replace(/[^A-Za-z0-9]/g, 'x');
+    const orderId = String(input.order_id);
     const row = await ctx.sdk.data.insert({
       table: 'sessions',
       row: {
         session_id: `ps_${suffix}`,
-        order_id: String(input.order_id),
+        order_id: orderId,
         status: 'created',
         amount: input.amount,
         currency: String(input.currency),
@@ -73,10 +89,22 @@ export const handlers = {
       },
     });
     await ctx.sdk.events.emit('payment.status_changed', { session_id: row.session_id, status: 'created' });
-    return { session_id: row.session_id, status: 'created' };
+    return {
+      session_id: row.session_id,
+      status: 'created',
+      client: { order_id: `prov_${orderId}`, key_id: 'pk_test' },
+    };
   },
   async authorize(input, ctx) {
     const row = await load(ctx, input.session_id);
+    const hasToken = typeof input.token === 'string' && input.token.length > 0;
+    const hasPayload = input.provider_payload !== undefined && input.provider_payload !== null;
+    if (!hasToken && !hasPayload) throw fail('bad_input', 'authorize needs token or provider_payload');
+    if (hasPayload) return settle(ctx, row);
+    if (input.token === 'pending') {
+      await setStatus(ctx, row, { status: 'pending' });
+      return { status: 'pending', code: null, redirect_url: null };
+    }
     if (input.token === 'tok_3ds') {
       await setStatus(ctx, row, { status: 'requires_action' });
       return { status: 'requires_action', code: null, redirect_url: `/fake-payment/return/${row.session_id}` };
@@ -103,7 +131,9 @@ export const handlers = {
     return { status: next.status, captured: next.captured };
   },
   async voidPayment(input, ctx) {
-    const next = await setStatus(ctx, await load(ctx, input.session_id), { status: 'canceled' });
+    const row = await load(ctx, input.session_id);
+    if (row.order_id === 'no-void') throw fail('not_supported', 'this provider cannot void a payment');
+    const next = await setStatus(ctx, row, { status: 'canceled' });
     return { status: next.status };
   },
   async refund(input, ctx) {
