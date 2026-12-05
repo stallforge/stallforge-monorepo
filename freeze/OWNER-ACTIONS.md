@@ -23,7 +23,7 @@ These steps are the owner's. An assistant may prepare them but must not do them,
 15. **Release dry run.** After a green merge gate, run `npm publish --dry-run` per package in order contracts, plugin-sdk, cli. Do not publish. Confirm the publish job in `.github/workflows/release.yml` stays gated on `vars.RELEASE_ENABLED` and has no `NPM_TOKEN`.
 16. **Trusted publishers.** Re-point each package trusted publisher to `stallforge/stallforge-monorepo` and the release workflow (interactive 2FA). Set `trusted_publishing_configured`.
 17. **Enable release.** Set the repository variable `RELEASE_ENABLED` to true only after trusted publishers are re-pointed. Set `release_enabled_set`.
-18. **First monorepo publish.** Publish only through the release workflow after the full merge gate (Changesets; order contracts 0.4.0, plugin-sdk 0.4.0, cli 0.2.0). Verify with `npm view`. Set `first_monorepo_publish_done`. Never reuse a published version. Archive the old repositories after the first publish.
+18. **First monorepo publish.** Promote `active-dev` to `main` with a merge-commit PR and a green CI on `main`, then dispatch the release workflow **on `main` only** (the workflow refuses other branches). Changesets order: contracts 0.4.0, plugin-sdk 0.4.0, cli 0.2.0. Verify with `npm view`. Set `first_monorepo_publish_done`. Never reuse a published version. Archive the old repositories after the first publish.
 
 ## To review
 

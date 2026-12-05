@@ -59,6 +59,7 @@
     "lint": "biome check --error-on-warnings .",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"test/**/*.test.mjs\"",
+    "test:contract": "node --test test/conformance-reference.test.mjs test/slots.test.mjs test/error-codes.test.mjs test/manifest.test.mjs test/manifest-composition.test.mjs test/money.test.mjs test/idempotency.test.mjs test/numbers.test.mjs test/reference-store.test.mjs",
     "brand:check": "node ../../scripts/brand-check.mjs --root ../..",
     "surface:write": "node tools/surface-files.mjs --write --root .",
     "surface:check": "node tools/surface-files.mjs --check --root .",

@@ -9,8 +9,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const pkg = JSON.parse(read('package.json'));
 
-test('the package is a private ES module for Node 24.15 or later, with exact pins', () => {
-  assert.equal(pkg.private, true);
+test('the package is a publishable ES module for Node 24.15 or later, with exact pins', () => {
+  assert.notEqual(pkg.private, true);
+  assert.equal(pkg.publishConfig?.access, 'public');
+  assert.equal(pkg.repository?.url, `git+https://github.com/${brand.slug}/${brand.slug}-monorepo.git`);
   assert.deepEqual([pkg.type, pkg.version, pkg.engines.node], ['module', '0.2.0', '>=24.15.0']);
   for (const [name, spec] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) {
     // Workspace and sibling file: links are allowed; every other pin must be exact.

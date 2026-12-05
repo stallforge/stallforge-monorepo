@@ -53,8 +53,28 @@
           "crypto:use",
           "audit:write",
           "i18n:read",
-          "numbers:use"
+          "numbers:use",
+          "slots:call",
+          "plugins:call"
         ]
+      }
+    },
+    "services": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "handler"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$"
+          },
+          "handler": {
+            "$ref": "#/$defs/handler"
+          }
+        }
       }
     },
     "network": {
@@ -330,6 +350,10 @@
           },
           "policy": {
             "$ref": "#/$defs/policy"
+          },
+          "idempotency": {
+            "type": "string",
+            "enum": ["required", "optional"]
           }
         }
       }

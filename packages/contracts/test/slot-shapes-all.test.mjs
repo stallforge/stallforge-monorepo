@@ -37,7 +37,7 @@ test('payment keeps its eight handlers, its version, its three events and the ha
   );
   assert.deepEqual(payment.events, ['payment.status_changed', 'payment.refunded', 'payment.dispute_opened']);
   assert.deepEqual(payment.hand_cases, ['handleWebhook']);
-  const versions = { payment: '0.1.0', database: '0.3.0' };
+  const versions = { payment: '0.2.0', database: '0.3.0', tax: '0.3.0', 'file-storage': '0.3.0' };
   for (const slot of registry.slots) assert.equal(slot.contract_version, versions[slot.name] ?? '0.2.0', slot.name);
   for (const shape of listShapes()) if (shape.slot !== 'payment') assert.equal(shape.hand_cases, undefined, shape.slot);
 });

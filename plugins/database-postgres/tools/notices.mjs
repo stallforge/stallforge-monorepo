@@ -68,7 +68,7 @@ Each package keeps its own license; the rows below are checked against the lock 
 `;
 
 export const render = (rows) =>
-  HEAD + rows.map((row) => `| ${row.name} | ${row.version} | ${row.license} |`).join('\n') + '\n';
+  `${HEAD}${rows.map((row) => `| ${row.name} | ${row.version} | ${row.license} |`).join('\n')}\n`;
 
 export function problems() {
   const rows = closure();

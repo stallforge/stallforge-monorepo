@@ -17,7 +17,17 @@ export const TEXT_EXTENSIONS = new Set([
   '.sh',
   '.py',
 ]);
-export const SKIP_DIRS = new Set(['node_modules', '.git', '.local', '_', '.test-logs', 'dist', 'coverage', 'cache']);
+export const SKIP_DIRS = new Set([
+  'node_modules',
+  '.git',
+  '.gsd',
+  '.local',
+  '_',
+  '.test-logs',
+  'dist',
+  'coverage',
+  'cache',
+]);
 export const MAX_BYTES = 1_000_000;
 
 /**

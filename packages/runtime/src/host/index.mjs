@@ -12,6 +12,7 @@ import {
   createSettingsArea,
   settingOf,
 } from './areas.mjs';
+import { createPluginsArea, createSlotsArea } from './dispatch.mjs';
 import { bad, HostError, toHostError } from './errors.mjs';
 import { createEvents } from './events.mjs';
 import { createJobs } from './jobs.mjs';
@@ -74,11 +75,25 @@ export function createHostAreas({
     tickLock,
   });
   const webhooks = createWebhooks({ call: loader.call, manifestOf, isActive: loader.isActive });
-  const settingsArea = createSettingsArea({ settings, store, manifestOf });
+  const settingsArea = createSettingsArea({
+    settings,
+    store,
+    manifestOf,
+    scope: (plugin) => currentScope(plugin),
+  });
   const cryptoArea = createCryptoArea({ secrets });
   const auditArea = createAuditArea({ audit, scope: (plugin) => currentScope(plugin) });
   const networkArea = createNetworkArea({ manifestOf, secrets, ...network });
   const i18n = createI18nArea();
+  const slots = createSlotsArea({
+    loader,
+    scope: (plugin) => currentScope(plugin),
+    log,
+  });
+  const plugins = createPluginsArea({
+    loader,
+    scope: (plugin) => currentScope(plugin),
+  });
   const sinks = new Map();
 
   async function invoke(plugin, qualified, args) {
@@ -130,6 +145,10 @@ export function createHostAreas({
           return await auditArea.call(plugin, method, args);
         case 'i18n':
           return i18n.call(plugin, method, args);
+        case 'slots':
+          return await slots.call(plugin, method, args);
+        case 'plugins':
+          return await plugins.call(plugin, method, args);
         default:
           throw new HostError('unavailable', `area ${area} is not available`);
       }
@@ -161,13 +180,13 @@ export function createHostAreas({
     sinks.delete(plugin);
   }
 
-  async function setSetting(plugin, key, value, actor = { type: 'system' }) {
+  async function setSetting(plugin, key, value, actor = { type: 'system' }, scope) {
     const declared = settingOf(manifestOf(plugin), key);
     if (declared === undefined || declared.type === 'secret')
       throw new HostError('unknown_setting', `${String(key)} is not a declared plain setting`);
     const ok = declared.type === 'enum' ? declared.values.includes(value) : typeof value === declared.type;
     if (!ok) throw bad(`value does not match the setting type ${declared.type}`, 'bad_setting_value');
-    await store.transaction((tx) => settings.set(tx, { owner: plugin, key, value, actor }));
+    await store.transaction((tx) => settings.set(tx, { owner: plugin, key, value, actor, scope }));
   }
   async function setSecret(plugin, key, value, actor = { type: 'system' }) {
     if (settingOf(manifestOf(plugin), key)?.type !== 'secret' || typeof value !== 'string' || value === '')

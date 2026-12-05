@@ -2,6 +2,7 @@
 // same invoke interface. It is also the reference for the rules the specs state.
 import crypto from 'node:crypto';
 import errorCodes from '#contracts/error-codes.json' with { type: 'json' };
+import slotsRegistry from '#contracts/slots.json' with { type: 'json' };
 import { createReferenceStore, DataError } from '#contracts/src/data-api/reference-store.mjs';
 import { createReferenceNumbers } from '#contracts/src/numbers/reference-series.mjs';
 import { METHODS } from './facade.mjs';
@@ -22,14 +23,17 @@ export class HostError extends Error {
 
 export const DISPOSE_TIMEOUT_MS = HOST_LIMITS.disposeMs;
 export const RESTART_RECOMMENDED_AFTER = 10;
+export const MAX_CALL_DEPTH = 8;
 const MAX_BODY_BYTES = 1024 * 1024;
 const CODE_SET = new Set(errorCodes.codes.map((entry) => entry.code));
 const EVENT_RE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){0,4}$/;
 const ACTION_RE = /^[a-z][a-z0-9_.]{0,60}$/;
 const PLACEHOLDER_RE = /\{\{secret\.([a-z][a-z0-9_]*)\}\}/g;
+const SLOT_BY_NAME = new Map(slotsRegistry.slots.map((slot) => [slot.name, slot]));
 const copy = (value) => structuredClone(value);
 const bad = (message, reason) => new HostError('bad_input', message, { reason });
 const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest();
+const claimKey = (slot, scopeValue) => `${slot}|${scopeValue ?? '*'}`;
 
 export const webhookPath = (plugin, name) => `/webhooks/${plugin}/${name}`;
 
@@ -127,6 +131,7 @@ export function createHost({
   const seriesReady = new Set(); // scopes that already hold the series from numberSeries
   const plugins = new Map(); // name -> { manifest, handlers, ctx }
   const claims = new Map(); // slot key -> plugin name (exclusive slots only)
+  const multiClaims = new Map(); // slot key -> Set of plugin names (multi and fan-out)
   const subs = []; // { plugin, event, handler }
   const jobs = new Map(); // `${plugin}|${id}` -> { plugin, id, handler, schedule, cancelled }
   const settings = new Map(); // plugin -> { key: value }
@@ -136,6 +141,21 @@ export function createHost({
   const emitted = [];
   const logs = [];
   let loads = 0;
+  let callDepth = 0;
+
+  async function nestedCall(fn) {
+    if (callDepth >= MAX_CALL_DEPTH) {
+      throw new HostError('unavailable', `nested call depth limit of ${MAX_CALL_DEPTH} exceeded`, {
+        limit: MAX_CALL_DEPTH,
+      });
+    }
+    callDepth += 1;
+    try {
+      return await fn();
+    } finally {
+      callDepth -= 1;
+    }
+  }
 
   function entry(plugin) {
     const found = plugins.get(plugin);
@@ -374,17 +394,28 @@ export function createHost({
     isAttached: (name) => plugins.has(name),
     // Exclusive slots: a second claimant fails. Multi and fan-out slots accept every claimant.
     claimSlots(manifest) {
-      const wanted = (manifest.slots ?? []).filter((claim) => claim.mode === 'exclusive');
+      const wanted = manifest.slots ?? [];
       for (const claim of wanted) {
-        const holder = claims.get(`${claim.slot}|${claim.scope_value ?? '*'}`);
-        if (holder && holder !== manifest.name) {
-          throw new HostError('slot_conflict', `slot ${claim.slot} is already active with plugin ${holder}`, {
-            slot: claim.slot,
-            active_plugin: holder,
-          });
+        const key = claimKey(claim.slot, claim.scope_value);
+        if (claim.mode === 'exclusive') {
+          const holder = claims.get(key);
+          if (holder && holder !== manifest.name) {
+            throw new HostError('slot_conflict', `slot ${claim.slot} is already active with plugin ${holder}`, {
+              slot: claim.slot,
+              active_plugin: holder,
+            });
+          }
         }
       }
-      for (const claim of wanted) claims.set(`${claim.slot}|${claim.scope_value ?? '*'}`, manifest.name);
+      for (const claim of wanted) {
+        const key = claimKey(claim.slot, claim.scope_value);
+        if (claim.mode === 'exclusive') claims.set(key, manifest.name);
+        else {
+          const set = multiClaims.get(key) ?? new Set();
+          set.add(manifest.name);
+          multiClaims.set(key, set);
+        }
+      }
     },
     attachPlugin({ manifest, handlers, ctx }) {
       plugins.set(manifest.name, { manifest, handlers: handlers ?? {}, ctx });
@@ -406,6 +437,10 @@ export function createHost({
       for (let i = subs.length - 1; i >= 0; i -= 1) if (subs[i].plugin === name) subs.splice(i, 1);
       for (const key of [...jobs.keys()]) if (jobs.get(key).plugin === name) jobs.delete(key);
       for (const [key, holder] of [...claims]) if (holder === name) claims.delete(key);
+      for (const [key, set] of [...multiClaims]) {
+        set.delete(name);
+        if (set.size === 0) multiClaims.delete(key);
+      }
       guard.reset(name);
     },
     recordDenial({ plugin, capability, method }) {
@@ -558,6 +593,65 @@ export function createHost({
             details: input.details ?? null,
           });
           return { recorded: true };
+        }
+        case 'plugins': {
+          if (args.length !== 1 || !args[0] || typeof args[0] !== 'object')
+            throw bad('plugins.call takes one input object', 'bad_shape');
+          const { plugin: callee, service, input = null } = args[0];
+          if (typeof callee !== 'string' || typeof service !== 'string')
+            throw bad('plugin and service must be strings', 'bad_shape');
+          const deps = target.manifest.dependencies ?? [];
+          if (!deps.some((item) => item.plugin === callee)) {
+            throw new HostError('capability_denied', `plugin ${callee} is not listed in dependencies`, {
+              plugin: callee,
+              service,
+            });
+          }
+          const calleeEntry = entry(callee);
+          const declared = (calleeEntry.manifest.services ?? []).find((item) => item.name === service);
+          if (!declared) {
+            throw new HostError('not_found', `service ${service} is not declared by ${callee}`, {
+              plugin: callee,
+              service,
+            });
+          }
+          checkShape(input);
+          return nestedCall(() => runHandler(callee, declared.handler, input));
+        }
+        case 'slots': {
+          if (args.length !== 1 || !args[0] || typeof args[0] !== 'object')
+            throw bad('slots.call takes one input object', 'bad_shape');
+          const { slot, handler, input = null, provider } = args[0];
+          if (typeof slot !== 'string' || typeof handler !== 'string')
+            throw bad('slot and handler must be strings', 'bad_shape');
+          const registry = SLOT_BY_NAME.get(slot);
+          if (!registry) throw new HostError('not_found', `slot ${slot} is not in the registry`, { slot });
+          const key = claimKey(slot, undefined);
+          let providerName = provider;
+          if (registry.mode === 'multi' || registry.mode === 'fan-out') {
+            if (typeof providerName !== 'string' || providerName === '') {
+              throw bad(`slot ${slot} is ${registry.mode} and needs a provider`, 'provider_required');
+            }
+            const holders = multiClaims.get(key) ?? new Set();
+            if (!holders.has(providerName)) {
+              throw new HostError('not_found', `plugin ${providerName} does not claim slot ${slot}`, {
+                slot,
+                provider: providerName,
+              });
+            }
+          } else {
+            const holder = claims.get(key);
+            if (providerName !== undefined && providerName !== holder) {
+              throw new HostError('not_found', `plugin ${String(providerName)} does not claim slot ${slot}`, {
+                slot,
+                provider: providerName,
+              });
+            }
+            providerName = holder;
+            if (!providerName) throw new HostError('not_found', `no plugin claims slot ${slot}`, { slot });
+          }
+          checkShape(input);
+          return nestedCall(() => runHandler(providerName, handler, input));
         }
         default: {
           const [key, options = {}] = args;

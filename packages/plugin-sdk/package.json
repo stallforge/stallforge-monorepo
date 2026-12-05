@@ -29,6 +29,10 @@
       "default": "./src/slot-suite.mjs"
     },
     "./testkit": "./src/testkit.mjs",
+    "./money": {
+      "types": "./types/money.d.ts",
+      "default": "./src/money.mjs"
+    },
     "./package.json": "./package.json"
   },
   "imports": {
@@ -47,6 +51,7 @@
     "lint": "biome check --error-on-warnings .",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"test/**/*.test.mjs\" && node tools/gen-slot-suites.mjs --check",
+    "test:contract": "node --test test/slot-suites.test.mjs test/shape-suites.test.mjs test/conformance.test.mjs test/composition-fake.test.mjs && node tools/gen-slot-suites.mjs --check",
     "brand:check": "node ../../scripts/brand-check.mjs --root ../..",
     "surface:check": "node tools/surface-sync.mjs --check",
     "surface:write": "node tools/surface-sync.mjs --write",

@@ -255,7 +255,8 @@ jobs:
         working-directory: packages/runtime
         env:
           PG_PLUGIN_BUNDLE: ${{ github.workspace }}/plugins/database-postgres/dist/database-postgres-0.1.0/index.mjs
-        run: node tools/run-pg-shard.mjs --shard "${{ matrix.shard }}"
+          PG_SHARD: ${{ matrix.shard }}
+        run: node tools/run-pg-shard.mjs --shard "$PG_SHARD"
       - name: Write job summary
         if: always()
         working-directory: packages/runtime
