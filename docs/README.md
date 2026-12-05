@@ -2,6 +2,10 @@
 
 Product documentation lives here.
 
+## Concepts
+
+- [How plugins work together](./concepts.md): slot calls, declared services, table isolation and money helpers.
+
 ## Packages
 
 - `@stallforge/database-postgres` (private, under `plugins/database-postgres`): the official
