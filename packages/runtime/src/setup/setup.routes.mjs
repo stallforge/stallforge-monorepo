@@ -1,8 +1,28 @@
 // Setup routes. They exist only in the setup stage; the handlers also check the data themselves, so a stale stage cannot reopen them.
+import { randomBytes } from 'node:crypto';
 import { HttpError } from '../http/errors.mjs';
 import { defineRoute } from '../http/route.mjs';
+import { renderSetupPage } from './page.mjs';
 
 const text = (max, min = 1) => ({ type: 'string', minLength: min, maxLength: max });
+
+function wantsHtml(headers) {
+  const accept = String(headers?.accept ?? headers?.Accept ?? '');
+  return accept.includes('text/html');
+}
+
+function htmlPage(stage) {
+  const nonce = randomBytes(16).toString('base64url');
+  const { html, csp } = renderSetupPage({ nonce, stage });
+  return {
+    status: 200,
+    text: html,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'content-security-policy': csp,
+    },
+  };
+}
 
 export const routes = [
   defineRoute({
@@ -12,6 +32,7 @@ export const routes = [
     policy: { public: true, reason: 'setup: tells the operator how to finish the first-run setup' },
     handler: async (ctx) => {
       if (!(await ctx.services.setup.isOpen())) throw new HttpError('not_found', 'No such route.');
+      if (wantsHtml(ctx.headers)) return htmlPage('setup');
       return {
         body: {
           stage: 'setup',
@@ -21,6 +42,16 @@ export const routes = [
         },
       };
     },
+  }),
+  defineRoute({
+    method: 'GET',
+    path: '/admin/setup',
+    stages: ['system'],
+    policy: {
+      public: true,
+      reason: 'setup: signed-in operators open the database setup document; every action checks its own permission',
+    },
+    handler: async () => htmlPage('system'),
   }),
   defineRoute({
     method: 'POST',
