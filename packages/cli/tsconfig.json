@@ -4,7 +4,22 @@
     "allowJs": true,
     "checkJs": true,
     "noEmit": true,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "noImplicitAny": false,
+    "maxNodeModuleJsDepth": 0,
+    "paths": {
+      "#sdk": ["./types/shims/sdk.d.ts"],
+      "#sdk/scan": ["./types/shims/sdk-scan.d.ts"],
+      "#sdk/*": ["./types/shims/sdk-scan.d.ts"],
+      "#contracts/src/manifest/validate.mjs": ["./types/shims/validate.d.ts"],
+      "#contracts/src/manifest/sdk-range.mjs": ["./types/shims/sdk-range.d.ts"],
+      "#contracts/src/slot-shapes/index.mjs": ["./types/shims/slot-shapes.d.ts"],
+      "#contracts/brand": ["./types/shims/brand.d.ts"],
+      "#contracts/*": ["./types/shims/contracts.d.ts"],
+      "*": ["./*"],
+      "#sdk/conformance": ["./types/shims/conformance.d.ts"],
+      "#sdk/slot-suites": ["./types/shims/slot-suites.d.ts"]
+    }
   },
   "include": ["src/**/*.mjs", "types/**/*.d.ts"]
 }
