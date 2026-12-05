@@ -16,7 +16,7 @@ The service listens on `127.0.0.1:8080` only. Set `RUNTIME_PORT` to change the p
 
 ## Roles and commands
 
-The same image serves every role by command: `serve` (default: the API and its background jobs), `doctor`, `migrate` (core migrations), `plugin approve <name> --capabilities <list>`, `env-example`. `worker` is reserved and refuses. Example: `docker compose exec app node src/container.mjs doctor`.
+The same image serves every role by command: `serve` (default: the API and its background jobs), `worker` (relay, jobs, consumers and housekeeping when the jobs setting is `worker`), `doctor`, `migrate` (core migrations), `plugin approve <name> --capabilities <list>`, `env-example`. Start the worker with `docker compose --profile worker up`. Example: `docker compose exec app node src/container.mjs doctor`. See `docs/worker.md`.
 
 ## What the container does
 

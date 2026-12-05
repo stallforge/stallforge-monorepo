@@ -25,7 +25,7 @@ test('the Dockerfile pins the Node 26 slim image by patch and digest, installs f
   assert.ok(!/:latest|COPY .*\.env/.test(text));
 });
 
-test('the compose file is plain: one service, read-only root, loopback port, graceful stop, no privilege, no orchestrator or vendor part', () => {
+test('the compose file is plain: app plus optional worker, read-only root, loopback port, graceful stop, no privilege, no orchestrator or vendor part', () => {
   const text = read('compose.yaml');
   for (const needle of [
     'read_only: true',
@@ -36,7 +36,13 @@ test('the compose file is plain: one service, read-only root, loopback port, gra
     'pull_policy: never',
   ])
     assert.ok(text.includes(needle), needle);
-  assert.equal((text.match(/^ {2}[a-z]+:$/gm) ?? []).filter((item) => !['  app:', '  data:'].includes(item)).length, 0);
+  assert.equal(
+    (text.match(/^ {2}[a-z]+:$/gm) ?? []).filter((item) => !['  app:', '  worker:', '  data:'].includes(item)).length,
+    0,
+  );
+  assert.match(text, /^ {2}worker:$/m);
+  assert.match(text, /profiles:\n {6}- worker/);
+
   for (const bad of ['privileged', 'network_mode', 'docker.sock', 'deploy:', 'swarm', 'kubernetes'])
     assert.ok(!text.includes(bad), bad);
   assert.ok(!/environment:/.test(text), 'settings come from a mounted env file, never inline');
