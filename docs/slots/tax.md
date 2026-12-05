@@ -7,7 +7,7 @@ order: 30
 
 # Tax slot
 
-One tax provider per store. It computes tax for lines in integer minor units and records placed orders. Field tables and plugin cases live in the generated [tax slot contract](../../packages/contracts/specs/slot-tax.md).
+One tax provider per store. It computes tax for lines in integer minor units and records placed orders. Field tables and plugin cases live in the generated [tax slot contract](../../packages/contracts/specs/slot-tax.md). The built-in provider is the [manual tax plugin](../plugins/tax-manual.md).
 
 ## calculate
 
