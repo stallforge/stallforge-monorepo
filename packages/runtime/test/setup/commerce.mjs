@@ -97,7 +97,7 @@ function bootOptions({ dataDir, imageDir, masterKey }) {
 /**
  * Boots a commerce-stage kernel on a fresh PostgreSQL database with core plugin bundles installed.
  * @param {import('node:test').TestContext} t
- * @param {{ dataDir?: string, database?: object, imageDir?: string, masterKey?: string, admin?: { email: string, password: string, token?: string } }} [options]
+ * @param {{ dataDir?: string, database?: object, imageDir?: string, masterKey?: string, admin?: { email: string, password: string, token?: string }, extraPlugins?: string[] }} [options]
  */
 export async function bootCommerce(t, options = {}) {
   if (skipPg) throw new Error(typeof skipPg === 'string' ? skipPg : 'PostgreSQL is not available');
@@ -115,6 +115,7 @@ export async function bootCommerce(t, options = {}) {
   const dataDir = reuse ? options.dataDir : tempDir(t);
   const imageDir = options.imageDir ?? tempDir(t);
   const masterKey = options.masterKey ?? `ktest:${randomBytes(32).toString('base64')}`;
+  const extraPluginDirs = Array.isArray(options.extraPlugins) ? options.extraPlugins : [];
 
   /** @type {{ stop: () => Promise<void>, kernel: any, call: Function, dir: string } | null} */
   let live = null;
@@ -138,6 +139,14 @@ export async function bootCommerce(t, options = {}) {
     installDatabasePlugin(imageDir);
     const core = await ensureCoreBundles(run);
     installCorePlugins(imageDir, core);
+    /** @type {Array<{ name: string, bundleDir: string }>} */
+    const extras = [];
+    for (const dir of extraPluginDirs) {
+      const name = path.basename(dir);
+      const bundleDir = await buildCorePlugin(dir, { run });
+      extras.push({ name, bundleDir });
+    }
+    if (extras.length > 0) installCorePlugins(imageDir, extras);
     // First boot lists only the database plugin (disabled). Core plugins stay in the image
     // folder and join the list after cutover so setup is not carrying them yet.
     writePluginList(dataDir, imageDir, { includeCore: false, databaseEnabled: false });
