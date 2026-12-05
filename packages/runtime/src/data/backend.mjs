@@ -1,4 +1,4 @@
-// The seam between the host's data area and a database. A backend runs the seven brokered operations of the plugin data
+// The seam between the host's data area and a database. A backend runs the eight brokered operations of the plugin data
 // API for one scope and one plugin. The host injects the scope; a plugin can never pass one. A backend for another
 // database implements the same four members and runs the same conformance cases.
 export const BACKEND_MEMBERS = Object.freeze(['declare', 'execute', 'rowCount', 'close']);

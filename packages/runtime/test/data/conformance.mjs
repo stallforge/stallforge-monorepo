@@ -26,8 +26,11 @@ const insert = (h, row, scope = h.A, plugin = 'shop') =>
 const run = (h, op, input, scope = h.A, plugin = 'shop') => h.backend.execute(scope, plugin, op, input);
 const same = (a, b) => assert.equal(Date.parse(a), Date.parse(b));
 
-add('the backend offers exactly seven operations and no raw query', async (h) => {
-  assert.deepEqual([...OPERATIONS], ['get', 'list', 'insert', 'insert_if_absent', 'update', 'delete', 'batch']);
+add('the backend offers exactly the declared operations and no raw query', async (h) => {
+  assert.deepEqual(
+    [...OPERATIONS],
+    ['get', 'list', 'insert', 'insert_if_absent', 'update', 'delete', 'batch', 'adjust'],
+  );
   await fails(run(h, 'query', { sql: 'select 1' }), 'unknown_method');
   await fails(run(h, 'raw', {}), 'unknown_method');
 });

@@ -4,7 +4,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 ACTIONLINT_PIN="1.7.7" # verify
 ZIZMOR_PIN="1.5.2"     # verify
-ACT_PIN="0.2.80"       # verify
+ACT_PIN="0.2.99"       # verify
 JOBS="lint typecheck unit contract route-policy import-boundary conformance-sqlite conformance-pg18"
 LOG_DIR=".test-logs/ci-local"
 mkdir -p "$LOG_DIR"

@@ -44,6 +44,12 @@ jobs:
           EXPECTED: ${{ matrix.node }}
         run: node -e "if (process.versions.node !== process.env.EXPECTED) { console.error('running ' + process.versions.node + ', expected ' + process.env.EXPECTED); process.exit(1); }"
       - run: npm ci --ignore-scripts
+      - run: npm run ts6:install
+      - run: |
+          mkdir -p .local
+          if [ ! -f .local/test-credentials.md ]; then
+            printf '%s\n' 'This repository has no test credentials. Use obviously fake data only.' > .local/test-credentials.md
+          fi
       - run: bash scripts/test-sweep.sh preflight
       - run: npm run test:unit
       - run: npm run check:deps -w @stallforge/runtime

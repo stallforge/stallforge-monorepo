@@ -33,28 +33,40 @@ export async function openSystemStore({ dataDir, filePath, busyTimeoutMs = 5000,
   if (target === null) throw new StoreError('store_misuse', 'open the store with a dataDir or a filePath');
   const memory = target === ':memory:';
   if (!memory) fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
+  const waitMs = Math.max(0, Math.trunc(Number(busyTimeoutMs)));
+  const deadline = Date.now() + waitMs;
   let db;
-  try {
-    db = new DatabaseSync(target);
-    if (!memory) fs.chmodSync(target, 0o600);
-    db.exec(`PRAGMA busy_timeout = ${Math.max(0, Math.trunc(Number(busyTimeoutMs)))}`);
-    const mode = db.prepare('PRAGMA journal_mode = WAL').get();
-    if (!memory && String(mode?.journal_mode).toLowerCase() !== 'wal') {
-      throw new StoreError(
-        'store_failed',
-        `the file system did not accept write-ahead logging (got ${mode?.journal_mode})`,
-      );
-    }
-    db.exec('PRAGMA synchronous = FULL');
-    db.exec('PRAGMA foreign_keys = ON');
-  } catch (error) {
+  let lastBusy;
+  // Opening and switching to WAL can race another process; retry while the busy budget remains.
+  for (;;) {
     try {
-      db?.close();
-    } catch {
-      // nothing was opened
+      db = new DatabaseSync(target);
+      if (!memory) fs.chmodSync(target, 0o600);
+      db.exec(`PRAGMA busy_timeout = ${waitMs}`);
+      const mode = db.prepare('PRAGMA journal_mode = WAL').get();
+      if (!memory && String(mode?.journal_mode).toLowerCase() !== 'wal') {
+        throw new StoreError(
+          'store_failed',
+          `the file system did not accept write-ahead logging (got ${mode?.journal_mode})`,
+        );
+      }
+      db.exec('PRAGMA synchronous = FULL');
+      db.exec('PRAGMA foreign_keys = ON');
+      break;
+    } catch (error) {
+      try {
+        db?.close();
+      } catch {
+        // nothing was opened
+      }
+      db = undefined;
+      const mapped = mapSqliteError(error);
+      if (mapped.code !== 'store_busy' || Date.now() >= deadline) throw mapped;
+      lastBusy = mapped;
+      await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    throw mapSqliteError(error);
   }
+  if (db === undefined) throw lastBusy ?? new StoreError('store_busy', 'the system store is locked by another writer');
 
   const cache = new Map();
   let closed = false;
