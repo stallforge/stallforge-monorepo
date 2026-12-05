@@ -787,6 +787,103 @@
           }
         }
       ]
+    },
+    {
+      "id": "duplicate-event-dedupe-with-row-absent",
+      "summary": "A batch with a row_absent precondition on a declared unique key inserts once; a second identical batch fails precondition_failed.",
+      "steps": [
+        {
+          "handler": "migrate",
+          "input": {
+            "plugin": "p-db",
+            "tables": [
+              {
+                "name": "seen_events",
+                "columns": [
+                  {
+                    "name": "event_id",
+                    "type": "text"
+                  }
+                ],
+                "unique": [["event_id"]]
+              }
+            ]
+          },
+          "expect": {
+            "output": {
+              "applied": 1
+            }
+          }
+        },
+        {
+          "handler": "execute",
+          "input": {
+            "scope": {
+              "tenant_id": "t1",
+              "store_id": "s1"
+            },
+            "plugin": "p-db",
+            "operation": "batch",
+            "input": {
+              "preconditions": [
+                {
+                  "kind": "row_absent",
+                  "table": "seen_events",
+                  "key": {
+                    "event_id": "evt-1"
+                  }
+                }
+              ],
+              "operations": [
+                {
+                  "op": "insert",
+                  "table": "seen_events",
+                  "row": {
+                    "event_id": "evt-1"
+                  }
+                }
+              ]
+            }
+          },
+          "expect": {
+            "output": {}
+          }
+        },
+        {
+          "handler": "execute",
+          "input": {
+            "scope": {
+              "tenant_id": "t1",
+              "store_id": "s1"
+            },
+            "plugin": "p-db",
+            "operation": "batch",
+            "input": {
+              "preconditions": [
+                {
+                  "kind": "row_absent",
+                  "table": "seen_events",
+                  "key": {
+                    "event_id": "evt-1"
+                  }
+                }
+              ],
+              "operations": [
+                {
+                  "op": "insert",
+                  "table": "seen_events",
+                  "row": {
+                    "event_id": "evt-1"
+                  }
+                }
+              ]
+            }
+          },
+          "expect": {
+            "error": "precondition_failed"
+          }
+        }
+      ]
     }
   ]
 }
