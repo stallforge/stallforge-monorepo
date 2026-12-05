@@ -1,0 +1,102 @@
+{
+  "format": 1,
+  "slot": "queue",
+  "contract_version": "0.2.0",
+  "summary": "A named message queue with reservation, acknowledgement and de-duplication.",
+  "handlers": [
+    {
+      "name": "enqueue",
+      "summary": "Add a message to a queue.",
+      "input": { "queue": "id", "payload": "json", "delay_seconds?": "int:0:86400", "dedupe_key?": "id" },
+      "output": { "message_id": "id", "duplicate": "bool" },
+      "errors": ["bad_input", "payload_too_large"]
+    },
+    {
+      "name": "reserve",
+      "summary": "Take ready messages and hide them for a while.",
+      "input": { "queue": "id", "max?": "int:1:100", "visibility_seconds?": "int:1:3600" },
+      "output": { "messages": [{ "message_id": "id", "payload": "json", "attempt": "int:1" }] },
+      "errors": ["bad_input"]
+    },
+    {
+      "name": "acknowledge",
+      "summary": "Finish a reserved message for good.",
+      "input": { "queue": "id", "message_id": "id" },
+      "output": { "acknowledged": "bool" },
+      "errors": ["bad_input"]
+    },
+    {
+      "name": "depth",
+      "summary": "Count ready and reserved messages.",
+      "input": { "queue": "id" },
+      "output": { "ready": "int:0", "reserved": "int:0" },
+      "errors": ["bad_input"]
+    }
+  ],
+  "events": [],
+  "rules": [
+    "reserve returns ready messages in the order they were enqueued and hides them for visibility_seconds; a message that is not acknowledged becomes ready again with attempt increased by one.",
+    "acknowledge removes a reserved message for good and returns acknowledged false for an unknown message or one that is not reserved.",
+    "An enqueue with a dedupe_key that is already known returns the first message id with duplicate true and adds nothing."
+  ],
+  "cases": [
+    {
+      "id": "first-in-first-out",
+      "summary": "Messages come out in order and acknowledgement removes them.",
+      "steps": [
+        {
+          "handler": "enqueue",
+          "input": { "queue": "q-a", "payload": { "n": 1 } },
+          "expect": { "output": { "duplicate": false } }
+        },
+        {
+          "handler": "enqueue",
+          "input": { "queue": "q-a", "payload": { "n": 2 } },
+          "expect": { "output": { "duplicate": false } }
+        },
+        { "handler": "depth", "input": { "queue": "q-a" }, "expect": { "output": { "ready": 2, "reserved": 0 } } },
+        {
+          "as": "got",
+          "handler": "reserve",
+          "input": { "queue": "q-a", "max": 1 },
+          "expect": { "output": { "messages": [{ "payload": { "n": 1 }, "attempt": 1 }] } }
+        },
+        {
+          "handler": "acknowledge",
+          "input": { "queue": "q-a", "message_id": { "$step": "got.messages.0.message_id" } },
+          "expect": { "output": { "acknowledged": true } }
+        },
+        { "handler": "depth", "input": { "queue": "q-a" }, "expect": { "output": { "ready": 1, "reserved": 0 } } }
+      ]
+    },
+    {
+      "id": "duplicates-are-ignored",
+      "summary": "A repeated dedupe key adds nothing.",
+      "steps": [
+        {
+          "as": "one",
+          "handler": "enqueue",
+          "input": { "queue": "q-b", "payload": { "n": 1 }, "dedupe_key": "d1" },
+          "expect": { "output": { "duplicate": false } }
+        },
+        {
+          "handler": "enqueue",
+          "input": { "queue": "q-b", "payload": { "n": 1 }, "dedupe_key": "d1" },
+          "expect": { "output": { "duplicate": true, "message_id": { "$step": "one.message_id" } } }
+        },
+        { "handler": "depth", "input": { "queue": "q-b" }, "expect": { "output": { "ready": 1, "reserved": 0 } } }
+      ]
+    },
+    {
+      "id": "unknown-message-is-not-acknowledged",
+      "summary": "Acknowledging an unknown message is false, not an error.",
+      "steps": [
+        {
+          "handler": "acknowledge",
+          "input": { "queue": "q-c", "message_id": "nope" },
+          "expect": { "output": { "acknowledged": false } }
+        }
+      ]
+    }
+  ]
+}

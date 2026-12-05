@@ -1,0 +1,105 @@
+{
+  "format": 1,
+  "slot": "telemetry-exporter",
+  "contract_version": "0.2.0",
+  "summary": "A fan-out exporter of spans and metrics to an observability backend.",
+  "handlers": [
+    {
+      "name": "exportSpans",
+      "summary": "Receive finished spans.",
+      "input": {
+        "spans": [
+          {
+            "trace_id": "id",
+            "span_id": "id",
+            "parent_span_id": "id|null",
+            "name": "string",
+            "start": "time",
+            "end": "time",
+            "status": "enum:ok,error,unset",
+            "attributes?": "obj"
+          }
+        ]
+      },
+      "output": { "accepted": "int:0", "dropped": "int:0" },
+      "errors": ["bad_input", "unavailable"]
+    },
+    {
+      "name": "exportMetrics",
+      "summary": "Receive metric points.",
+      "input": {
+        "metrics": [
+          {
+            "name": "string",
+            "kind": "enum:counter,gauge,histogram",
+            "value": "number",
+            "labels?": "map",
+            "at": "time"
+          }
+        ]
+      },
+      "output": { "accepted": "int:0", "dropped": "int:0" },
+      "errors": ["bad_input", "unavailable"]
+    },
+    {
+      "name": "flush",
+      "summary": "Send buffered data to the backend.",
+      "input": {},
+      "output": { "flushed": "bool" },
+      "errors": ["unavailable"]
+    }
+  ],
+  "events": [],
+  "rules": [
+    "accepted plus dropped equals the number of items in the call; a plugin drops items only when its own buffer is full, and one small batch is always accepted.",
+    "An exporter never changes the data it receives and never fails a request of the store: a failure is reported as unavailable and the host drops the batch.",
+    "flush sends buffered data and returns when it has been handed to the backend."
+  ],
+  "cases": [
+    {
+      "id": "export-spans",
+      "summary": "One span is accepted.",
+      "steps": [
+        {
+          "handler": "exportSpans",
+          "input": {
+            "spans": [
+              {
+                "trace_id": "t1",
+                "span_id": "s1",
+                "parent_span_id": null,
+                "name": "GET /orders",
+                "start": "2026-01-01T00:00:00Z",
+                "end": "2026-01-01T00:00:01Z",
+                "status": "ok"
+              }
+            ]
+          },
+          "expect": { "output": { "accepted": 1, "dropped": 0 } }
+        }
+      ]
+    },
+    {
+      "id": "export-metrics-and-flush",
+      "summary": "One metric point is accepted and flush answers.",
+      "steps": [
+        {
+          "handler": "exportMetrics",
+          "input": {
+            "metrics": [
+              {
+                "name": "http_requests_total",
+                "kind": "counter",
+                "value": 1,
+                "labels": { "route": "/orders" },
+                "at": "2026-01-01T00:00:00Z"
+              }
+            ]
+          },
+          "expect": { "output": { "accepted": 1, "dropped": 0 } }
+        },
+        { "handler": "flush", "input": {}, "expect": { "output": { "flushed": true } } }
+      ]
+    }
+  ]
+}

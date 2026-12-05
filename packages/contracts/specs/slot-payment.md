@@ -1,23 +1,35 @@
 # Payment slot contract (version 0.1.0, experimental)
 
-The payment slot has mode `multi`: several payment plugins can be active at once and the host picks one per order by plugin name. The built-in default is a manual provider that is not a plugin. A payment plugin has type `payment` and claims the slot `payment` with mode `multi`.
+A payment provider. Several can be active at once and the host picks one per order by plugin name.
 
-All values cross the SDK as plain data. Amounts are strings of integer minor units. Field names use snake_case. Handlers are exported by name from the plugin module and are called as `handler(input, ctx)`.
+The slot has mode `multi`. Built-in default: manual payment provider.
+This file is generated from `slot-shapes/payment.json` by `tools/slot-shapes-sync.mjs`. Do not edit it by hand.
+
+All values cross the SDK as plain data. Amounts are strings of integer minor units. Field names use snake_case. Handlers are exported by name from the plugin module and are called as `handler(input, ctx)`. Plugin cases assume the plugin is configured for its test or sandbox mode.
 
 ## Handlers
 
-| Handler          | Input                                                                        | Result                                                            |
-| ---------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `createSession`  | `order_id`, `amount`, `currency`, `capture_method` (`automatic` or `manual`) | `session_id`, `status`                                            |
-| `authorize`      | `session_id`, `token`                                                        | `status`, `code`, `redirect_url` (null unless action is required) |
-| `completeAction` | `session_id`                                                                 | `status`                                                          |
-| `capture`        | `session_id`, optional `amount`                                              | `status`, `captured` (string of minor units)                      |
-| `voidPayment`    | `session_id`                                                                 | `status`                                                          |
-| `refund`         | `session_id`, `amount`, `refund_key`                                         | `status`, `refunded` (string of minor units)                      |
-| `getStatus`      | `session_id`                                                                 | the stored payment record                                         |
-| `handleWebhook`  | `headers`, `body_text`, `body_base64`                                        | `status` (HTTP status), `body_text`                               |
+| Handler | What it does | Input | Output | Errors |
+| --- | --- | --- | --- | --- |
+| `createSession` | Open a payment session for an order. | `order_id: id`, `amount: minor`, `currency: currency`, `capture_method: enum:automatic,manual` | `session_id: id`, `status: enum:created,requires_action,authorized,captured,declined,canceled,refunded` | `bad_input`, `not_configured` |
+| `authorize` | Pay a session with a provider token. | `session_id: id`, `token: string` | `status: enum:created,requires_action,authorized,captured,declined,canceled,refunded`, `code: string\|null`, `redirect_url: string\|null` | `not_found`, `bad_input`, `not_configured` |
+| `completeAction` | Finish a payment that needed an extra step such as 3-D Secure. | `session_id: id` | `status: enum:created,requires_action,authorized,captured,declined,canceled,refunded` | `not_found`, `bad_input` |
+| `capture` | Capture an authorized payment, all of it or part. | `session_id: id`, `amount?: minor` | `status: enum:created,requires_action,authorized,captured,declined,canceled,refunded`, `captured: minor` | `not_found`, `bad_input` |
+| `voidPayment` | Cancel a payment that is not captured. | `session_id: id` | `status: enum:created,requires_action,authorized,captured,declined,canceled,refunded` | `not_found` |
+| `refund` | Refund part or all of a captured payment, once per refund key. | `session_id: id`, `amount: minor`, `refund_key: id` | `status: enum:created,requires_action,authorized,captured,declined,canceled,refunded`, `refunded: minor` | `not_found`, `refund_rejected`, `bad_input` |
+| `getStatus` | Read the stored payment record. | `session_id: id` | `session_id: id`, `order_id: id`, `status: enum:created,requires_action,authorized,captured,declined,canceled,refunded`, `amount: minor`, `currency: currency`, `captured: minor` | `not_found` |
+| `handleWebhook` | Receive an inbound provider event and answer it. | `headers: map`, `body_text: text`, `body_base64: b64` | `status: int:100:599`, `body_text: text` | `bad_input`, `not_configured` |
 
-`status` is one of `created`, `requires_action`, `authorized`, `captured`, `declined`, `canceled`, `refunded`.
+## Examples
+
+- `createSession`: input `{"order_id":"o1","amount":"1000","currency":"USD","capture_method":"automatic"}`, output `{}`
+- `authorize`: input `{"session_id":"ps_1","token":"tok"}`, output `{"status":"captured","code":null,"redirect_url":null}`
+- `completeAction`: input `{"session_id":"ps_1"}`, output `{"status":"captured"}`
+- `capture`: input `{"session_id":"ps_1"}`, output `{"status":"captured","captured":"1000"}`
+- `voidPayment`: input `{"session_id":"ps_1"}`, output `{"status":"canceled"}`
+- `refund`: input `{"session_id":"ps_1","amount":"500","refund_key":"k1"}`, output `{"status":"refunded","refunded":"500"}`
+- `getStatus`: input `{"session_id":"ps_1"}`, output `{"session_id":"ps_1","order_id":"o1","status":"created","amount":"1000","currency":"USD","captured":"0"}`
+- `handleWebhook`: input `{"headers":{"x-signature":"abc"},"body_text":"{}","body_base64":"e30="}`, output `{"status":200,"body_text":"{}"}`
 
 ## Rules
 
@@ -26,3 +38,17 @@ All values cross the SDK as plain data. Amounts are strings of integer minor uni
 - The inbound webhook is declared in the manifest as `webhooks: [{ name, handler }]`. The host routes `POST /webhooks/<plugin>/<name>`, lowercases header names, passes the raw body unchanged as `body_text` and `body_base64`, and answers with the returned `status` and `body_text`.
 - A webhook handler verifies the signature with the SDK `crypto.hmac` call, naming the secret setting, so the plugin never reads the secret. It removes duplicates with one `data.batch` call that holds a `row_absent` precondition on the provider event id, so the duplicate check and the state change are one atomic step.
 - The plugin emits `payment.status_changed` with `session_id` and `status` whenever its stored status changes. The event is declared in `events.emits` and described in `event-catalog.json`.
+- A declined card is a result with status declined, not an error. Amounts are strings of integer minor units.
+
+## Events
+
+- `payment.status_changed`
+- `payment.refunded`
+- `payment.dispute_opened`
+
+## Plugin cases
+
+- `create-session`: A new session has an id and a known status.
+- `status-after-create`: The stored record repeats what the session was created with.
+- `void-a-new-session`: A session that was never paid can be canceled.
+- `unknown-session-fails-with-not-found`: Every handler that takes a session id refuses an unknown one with a listed code.

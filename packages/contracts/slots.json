@@ -9,7 +9,7 @@
       "scope": null,
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["ping", "migrate", "execute"],
       "built_in_default": "SQLite for the system store; PostgreSQL plugin for commerce data",
       "implementations": []
     },
@@ -73,7 +73,7 @@
       "scope": null,
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["put", "get", "delete", "list"],
       "built_in_default": "local disk",
       "implementations": []
     },
@@ -84,7 +84,7 @@
       "scope": null,
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["index", "remove", "search"],
       "built_in_default": "none",
       "implementations": []
     },
@@ -117,7 +117,7 @@
       "scope": null,
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["enqueue", "reserve", "acknowledge", "depth"],
       "built_in_default": "database-backed queue",
       "implementations": []
     },
@@ -128,7 +128,7 @@
       "scope": null,
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["acquire", "release", "extend"],
       "built_in_default": "database-backed locks",
       "implementations": []
     },
@@ -139,7 +139,7 @@
       "scope": null,
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["write", "stats"],
       "built_in_default": "audit table in the active database",
       "implementations": []
     },
@@ -150,7 +150,7 @@
       "scope": null,
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["exportSpans", "exportMetrics", "flush"],
       "built_in_default": "instrumentation only, no exporter",
       "implementations": []
     },
@@ -227,7 +227,7 @@
       "scope": null,
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["handleEvent"],
       "built_in_default": "none",
       "implementations": []
     }

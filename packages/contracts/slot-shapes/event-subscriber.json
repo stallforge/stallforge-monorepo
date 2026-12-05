@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "slot": "event-subscriber",
+  "contract_version": "0.2.0",
+  "summary": "A fan-out subscriber that receives event envelopes. The handler contract is fixed here; delivery of every dispatched event to claimants is wired by the host later.",
+  "handlers": [
+    {
+      "name": "handleEvent",
+      "summary": "Receive one event envelope.",
+      "input": { "name": "string", "payload": "json", "source": "string", "emitted_at": "time" },
+      "output": { "handled": "bool" },
+      "errors": ["bad_input"]
+    }
+  ],
+  "events": [],
+  "rules": [
+    "The host calls handleEvent with an envelope for each event a subscriber asked for. A subscriber that does not care about an event returns handled false and does not throw.",
+    "Events can arrive more than once and out of order; handling the same envelope twice must leave the same result.",
+    "A subscriber returns quickly; slow work goes to a queue or a job."
+  ],
+  "cases": [
+    {
+      "id": "accepts-an-envelope",
+      "summary": "An envelope is answered with a handled flag, twice in a row.",
+      "steps": [
+        {
+          "handler": "handleEvent",
+          "input": {
+            "name": "order.placed",
+            "payload": { "order_id": "o1" },
+            "source": "orders",
+            "emitted_at": "2026-01-01T00:00:00Z"
+          },
+          "expect": { "output": {} }
+        },
+        {
+          "handler": "handleEvent",
+          "input": {
+            "name": "order.placed",
+            "payload": { "order_id": "o1" },
+            "source": "orders",
+            "emitted_at": "2026-01-01T00:00:00Z"
+          },
+          "expect": { "output": {} }
+        }
+      ]
+    },
+    {
+      "id": "an-unknown-event-is-ignored",
+      "summary": "An event the subscriber does not know is answered, not thrown.",
+      "steps": [
+        {
+          "handler": "handleEvent",
+          "input": {
+            "name": "unknown.event",
+            "payload": null,
+            "source": "elsewhere",
+            "emitted_at": "2026-01-01T00:00:00Z"
+          },
+          "expect": { "output": {} }
+        }
+      ]
+    }
+  ]
+}

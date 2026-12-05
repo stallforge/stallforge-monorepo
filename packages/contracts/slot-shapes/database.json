@@ -1,0 +1,106 @@
+{
+  "format": 1,
+  "slot": "database",
+  "contract_version": "0.2.0",
+  "summary": "A database provider that runs the seven brokered data operations for plugins. Provisional: the PostgreSQL provider work may revise it.",
+  "handlers": [
+    {
+      "name": "ping",
+      "summary": "Check that the database answers.",
+      "input": {},
+      "output": { "ok": "bool", "latency_ms": "int:0" },
+      "errors": ["unavailable"]
+    },
+    {
+      "name": "migrate",
+      "summary": "Create the declared tables of one plugin.",
+      "input": { "plugin": "id", "tables": ["obj"] },
+      "output": { "applied": "int:0" },
+      "errors": ["bad_input", "unavailable"]
+    },
+    {
+      "name": "execute",
+      "summary": "Run one data operation inside the scope the host chose.",
+      "input": {
+        "scope": { "tenant_id": "string|null", "store_id": "string|null" },
+        "plugin": "id",
+        "operation": "enum:get,list,insert,insert_if_absent,update,delete,batch",
+        "input": "obj"
+      },
+      "output": { "result": "json" },
+      "errors": ["bad_input", "not_found", "conflict", "version_conflict", "precondition_failed", "unavailable"]
+    }
+  ],
+  "events": [],
+  "rules": [
+    "This shape is provisional: the PostgreSQL provider work may change it in a later version.",
+    "execute carries one of the seven brokered data operations of the data API with the scope the host chose; a plugin never passes its own scope, and the provider adds tenant_id and store_id to every row it stores.",
+    "migrate creates the declared tables of a plugin and returns how many were new; it never drops or rewrites a table."
+  ],
+  "cases": [
+    {
+      "id": "insert-and-get",
+      "summary": "A table is created, a row inserted and read back in the same scope.",
+      "steps": [
+        {
+          "handler": "migrate",
+          "input": {
+            "plugin": "p-db",
+            "tables": [{ "name": "things", "columns": [{ "name": "label", "type": "text" }] }]
+          },
+          "expect": { "output": { "applied": 1 } }
+        },
+        {
+          "as": "inserted",
+          "handler": "execute",
+          "input": {
+            "scope": { "tenant_id": "t1", "store_id": "s1" },
+            "plugin": "p-db",
+            "operation": "insert",
+            "input": { "table": "things", "row": { "label": "a" } }
+          },
+          "expect": { "output": { "result": { "label": "a" } } }
+        },
+        {
+          "handler": "execute",
+          "input": {
+            "scope": { "tenant_id": "t1", "store_id": "s1" },
+            "plugin": "p-db",
+            "operation": "get",
+            "input": { "table": "things", "id": { "$step": "inserted.result.id" } }
+          },
+          "expect": { "output": { "result": { "label": "a" } } }
+        }
+      ]
+    },
+    {
+      "id": "an-unknown-row-is-not-found",
+      "summary": "Reading a row that does not exist fails with not_found.",
+      "steps": [
+        {
+          "handler": "migrate",
+          "input": {
+            "plugin": "p-db",
+            "tables": [{ "name": "things", "columns": [{ "name": "label", "type": "text" }] }]
+          },
+          "expect": { "output": {} }
+        },
+        {
+          "handler": "execute",
+          "input": {
+            "scope": { "tenant_id": "t1", "store_id": "s1" },
+            "plugin": "p-db",
+            "operation": "get",
+            "input": { "table": "things", "id": "missing" }
+          },
+          "expect": { "error": "not_found" }
+        }
+      ]
+    },
+    {
+      "id": "ping",
+      "summary": "The provider answers.",
+      "steps": [{ "handler": "ping", "input": {}, "expect": { "output": { "ok": true } } }]
+    }
+  ]
+}

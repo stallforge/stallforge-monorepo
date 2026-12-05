@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "slot": "search",
+  "contract_version": "0.2.0",
+  "summary": "A search index over documents of plain text, with whole-word matching and paging.",
+  "handlers": [
+    {
+      "name": "index",
+      "summary": "Add or replace documents in an index.",
+      "input": { "index": "id", "documents": [{ "id": "id", "text": "text", "attributes?": "obj" }] },
+      "output": { "indexed": "int:0" },
+      "errors": ["bad_input", "payload_too_large"]
+    },
+    {
+      "name": "remove",
+      "summary": "Remove documents by id.",
+      "input": { "index": "id", "ids": ["id"] },
+      "output": { "removed": "int:0" },
+      "errors": ["bad_input"]
+    },
+    {
+      "name": "search",
+      "summary": "Find documents that match a query.",
+      "input": { "index": "id", "query": "string", "limit?": "int:1:100", "offset?": "int:0" },
+      "output": { "hits": [{ "id": "id", "score": "number" }], "total": "int:0" },
+      "errors": ["bad_input", "not_found"]
+    }
+  ],
+  "events": [],
+  "rules": [
+    "index adds or replaces documents by id and gives the same result when repeated with the same documents.",
+    "search matches whole words case-insensitively, returns hits ordered by score descending and then by id ascending, and total counts all matches before limit and offset are applied.",
+    "A query with no match returns no hits and total 0; searching an index that was never created fails with not_found."
+  ],
+  "cases": [
+    {
+      "id": "index-search-remove",
+      "summary": "Documents are found by word, paged, and gone after removal.",
+      "steps": [
+        {
+          "handler": "index",
+          "input": {
+            "index": "idx",
+            "documents": [
+              { "id": "d1", "text": "red shirt" },
+              { "id": "d2", "text": "blue shirt" },
+              { "id": "d3", "text": "green hat" }
+            ]
+          },
+          "expect": { "output": { "indexed": 3 } }
+        },
+        {
+          "handler": "search",
+          "input": { "index": "idx", "query": "shirt" },
+          "expect": { "output": { "hits": [{ "id": "d1" }, { "id": "d2" }], "total": 2 } }
+        },
+        {
+          "handler": "search",
+          "input": { "index": "idx", "query": "shirt", "limit": 1, "offset": 1 },
+          "expect": { "output": { "hits": [{ "id": "d2" }], "total": 2 } }
+        },
+        {
+          "handler": "search",
+          "input": { "index": "idx", "query": "HAT" },
+          "expect": { "output": { "hits": [{ "id": "d3" }], "total": 1 } }
+        },
+        { "handler": "remove", "input": { "index": "idx", "ids": ["d3"] }, "expect": { "output": { "removed": 1 } } },
+        {
+          "handler": "search",
+          "input": { "index": "idx", "query": "hat" },
+          "expect": { "output": { "hits": [], "total": 0 } }
+        }
+      ]
+    },
+    {
+      "id": "unknown-index",
+      "summary": "An index that was never created is not found.",
+      "steps": [
+        { "handler": "search", "input": { "index": "never-indexed", "query": "x" }, "expect": { "error": "not_found" } }
+      ]
+    }
+  ]
+}

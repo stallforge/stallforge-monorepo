@@ -1,0 +1,203 @@
+{
+  "format": 1,
+  "slot": "payment",
+  "contract_version": "0.1.0",
+  "summary": "A payment provider. Several can be active at once and the host picks one per order by plugin name.",
+  "handlers": [
+    {
+      "name": "createSession",
+      "summary": "Open a payment session for an order.",
+      "input": {
+        "order_id": "id",
+        "amount": "minor",
+        "currency": "currency",
+        "capture_method": "enum:automatic,manual"
+      },
+      "output": {
+        "session_id": "id",
+        "status": "enum:created,requires_action,authorized,captured,declined,canceled,refunded"
+      },
+      "errors": ["bad_input", "not_configured"]
+    },
+    {
+      "name": "authorize",
+      "summary": "Pay a session with a provider token.",
+      "input": { "session_id": "id", "token": "string" },
+      "output": {
+        "status": "enum:created,requires_action,authorized,captured,declined,canceled,refunded",
+        "code": "string|null",
+        "redirect_url": "string|null"
+      },
+      "errors": ["not_found", "bad_input", "not_configured"],
+      "example": {
+        "input": { "session_id": "ps_1", "token": "tok" },
+        "output": { "status": "captured", "code": null, "redirect_url": null }
+      }
+    },
+    {
+      "name": "completeAction",
+      "summary": "Finish a payment that needed an extra step such as 3-D Secure.",
+      "input": { "session_id": "id" },
+      "output": { "status": "enum:created,requires_action,authorized,captured,declined,canceled,refunded" },
+      "errors": ["not_found", "bad_input"],
+      "example": { "input": { "session_id": "ps_1" }, "output": { "status": "captured" } }
+    },
+    {
+      "name": "capture",
+      "summary": "Capture an authorized payment, all of it or part.",
+      "input": { "session_id": "id", "amount?": "minor" },
+      "output": {
+        "status": "enum:created,requires_action,authorized,captured,declined,canceled,refunded",
+        "captured": "minor"
+      },
+      "errors": ["not_found", "bad_input"],
+      "example": { "input": { "session_id": "ps_1" }, "output": { "status": "captured", "captured": "1000" } }
+    },
+    {
+      "name": "voidPayment",
+      "summary": "Cancel a payment that is not captured.",
+      "input": { "session_id": "id" },
+      "output": { "status": "enum:created,requires_action,authorized,captured,declined,canceled,refunded" },
+      "errors": ["not_found"],
+      "example": { "input": { "session_id": "ps_1" }, "output": { "status": "canceled" } }
+    },
+    {
+      "name": "refund",
+      "summary": "Refund part or all of a captured payment, once per refund key.",
+      "input": { "session_id": "id", "amount": "minor", "refund_key": "id" },
+      "output": {
+        "status": "enum:created,requires_action,authorized,captured,declined,canceled,refunded",
+        "refunded": "minor"
+      },
+      "errors": ["not_found", "refund_rejected", "bad_input"],
+      "example": {
+        "input": { "session_id": "ps_1", "amount": "500", "refund_key": "k1" },
+        "output": { "status": "refunded", "refunded": "500" }
+      }
+    },
+    {
+      "name": "getStatus",
+      "summary": "Read the stored payment record.",
+      "input": { "session_id": "id" },
+      "output": {
+        "session_id": "id",
+        "order_id": "id",
+        "status": "enum:created,requires_action,authorized,captured,declined,canceled,refunded",
+        "amount": "minor",
+        "currency": "currency",
+        "captured": "minor"
+      },
+      "errors": ["not_found"],
+      "example": {
+        "input": { "session_id": "ps_1" },
+        "output": {
+          "session_id": "ps_1",
+          "order_id": "o1",
+          "status": "created",
+          "amount": "1000",
+          "currency": "USD",
+          "captured": "0"
+        }
+      }
+    },
+    {
+      "name": "handleWebhook",
+      "summary": "Receive an inbound provider event and answer it.",
+      "input": { "headers": "map", "body_text": "text", "body_base64": "b64" },
+      "output": { "status": "int:100:599", "body_text": "text" },
+      "errors": ["bad_input", "not_configured"],
+      "example": {
+        "input": { "headers": { "x-signature": "abc" }, "body_text": "{}", "body_base64": "e30=" },
+        "output": { "status": 200, "body_text": "{}" }
+      }
+    }
+  ],
+  "events": ["payment.status_changed", "payment.refunded", "payment.dispute_opened"],
+  "rules": [
+    "A refund beyond the captured amount fails with the error code `refund_rejected`. A plugin that lacks required settings fails with `not_configured`. All codes come from the closed list in `error-codes.json`.",
+    "`refund_key` is the idempotency key for the refund. The same key twice returns the first result.",
+    "The inbound webhook is declared in the manifest as `webhooks: [{ name, handler }]`. The host routes `POST /webhooks/<plugin>/<name>`, lowercases header names, passes the raw body unchanged as `body_text` and `body_base64`, and answers with the returned `status` and `body_text`.",
+    "A webhook handler verifies the signature with the SDK `crypto.hmac` call, naming the secret setting, so the plugin never reads the secret. It removes duplicates with one `data.batch` call that holds a `row_absent` precondition on the provider event id, so the duplicate check and the state change are one atomic step.",
+    "The plugin emits `payment.status_changed` with `session_id` and `status` whenever its stored status changes. The event is declared in `events.emits` and described in `event-catalog.json`.",
+    "A declined card is a result with status declined, not an error. Amounts are strings of integer minor units."
+  ],
+  "hand_cases": ["handleWebhook"],
+  "cases": [
+    {
+      "id": "create-session",
+      "summary": "A new session has an id and a known status.",
+      "steps": [
+        {
+          "handler": "createSession",
+          "input": { "order_id": "o1", "amount": "1000", "currency": "USD", "capture_method": "automatic" },
+          "expect": { "output": {} }
+        }
+      ]
+    },
+    {
+      "id": "status-after-create",
+      "summary": "The stored record repeats what the session was created with.",
+      "steps": [
+        {
+          "as": "made",
+          "handler": "createSession",
+          "input": { "order_id": "o3", "amount": "500", "currency": "USD", "capture_method": "manual" },
+          "expect": { "output": {} }
+        },
+        {
+          "handler": "getStatus",
+          "input": { "session_id": { "$step": "made.session_id" } },
+          "expect": {
+            "output": {
+              "session_id": { "$step": "made.session_id" },
+              "order_id": "o3",
+              "amount": "500",
+              "currency": "USD"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "void-a-new-session",
+      "summary": "A session that was never paid can be canceled.",
+      "steps": [
+        {
+          "as": "made",
+          "handler": "createSession",
+          "input": { "order_id": "o4", "amount": "700", "currency": "USD", "capture_method": "automatic" },
+          "expect": { "output": {} }
+        },
+        {
+          "handler": "voidPayment",
+          "input": { "session_id": { "$step": "made.session_id" } },
+          "expect": { "output": { "status": "canceled" } }
+        }
+      ]
+    },
+    {
+      "id": "unknown-session-fails-with-not-found",
+      "summary": "Every handler that takes a session id refuses an unknown one with a listed code.",
+      "steps": [
+        {
+          "handler": "authorize",
+          "input": { "session_id": "does-not-exist", "token": "tok" },
+          "expect": { "error": "not_found" }
+        },
+        {
+          "handler": "completeAction",
+          "input": { "session_id": "does-not-exist" },
+          "expect": { "error": "not_found" }
+        },
+        { "handler": "capture", "input": { "session_id": "does-not-exist" }, "expect": { "error": "not_found" } },
+        { "handler": "voidPayment", "input": { "session_id": "does-not-exist" }, "expect": { "error": "not_found" } },
+        {
+          "handler": "refund",
+          "input": { "session_id": "does-not-exist", "amount": "1", "refund_key": "k1" },
+          "expect": { "error": "not_found" }
+        },
+        { "handler": "getStatus", "input": { "session_id": "does-not-exist" }, "expect": { "error": "not_found" } }
+      ]
+    }
+  ]
+}

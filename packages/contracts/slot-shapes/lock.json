@@ -1,0 +1,91 @@
+{
+  "format": 1,
+  "slot": "lock",
+  "contract_version": "0.2.0",
+  "summary": "Named locks with an owner, a token and an expiry, for work that must not run twice at once.",
+  "handlers": [
+    {
+      "name": "acquire",
+      "summary": "Take a lock if nobody holds it.",
+      "input": { "name": "id", "owner": "id", "ttl_seconds": "int:1:3600" },
+      "output": { "acquired": "bool", "token": "string|null" },
+      "errors": ["bad_input"]
+    },
+    {
+      "name": "release",
+      "summary": "Give a lock back with its token.",
+      "input": { "name": "id", "token": "string" },
+      "output": { "released": "bool" },
+      "errors": ["bad_input"]
+    },
+    {
+      "name": "extend",
+      "summary": "Keep a lock longer with its token.",
+      "input": { "name": "id", "token": "string", "ttl_seconds": "int:1:3600" },
+      "output": { "extended": "bool" },
+      "errors": ["bad_input"]
+    }
+  ],
+  "events": [],
+  "rules": [
+    "acquire returns acquired true with a token when nobody holds the lock, and acquired false with a null token while another holder has it.",
+    "release and extend work only with the token acquire returned; a wrong or stale token returns false and changes nothing.",
+    "A lock that is not extended is released by the provider after ttl_seconds."
+  ],
+  "cases": [
+    {
+      "id": "one-holder-at-a-time",
+      "summary": "A held lock cannot be taken until it is released.",
+      "steps": [
+        {
+          "as": "first",
+          "handler": "acquire",
+          "input": { "name": "l1", "owner": "a", "ttl_seconds": 30 },
+          "expect": { "output": { "acquired": true } }
+        },
+        {
+          "handler": "acquire",
+          "input": { "name": "l1", "owner": "b", "ttl_seconds": 30 },
+          "expect": { "output": { "acquired": false, "token": null } }
+        },
+        {
+          "handler": "release",
+          "input": { "name": "l1", "token": { "$step": "first.token" } },
+          "expect": { "output": { "released": true } }
+        },
+        {
+          "handler": "acquire",
+          "input": { "name": "l1", "owner": "b", "ttl_seconds": 30 },
+          "expect": { "output": { "acquired": true } }
+        }
+      ]
+    },
+    {
+      "id": "a-wrong-token-changes-nothing",
+      "summary": "Release and extend need the real token.",
+      "steps": [
+        {
+          "as": "held",
+          "handler": "acquire",
+          "input": { "name": "l2", "owner": "a", "ttl_seconds": 30 },
+          "expect": { "output": { "acquired": true } }
+        },
+        {
+          "handler": "release",
+          "input": { "name": "l2", "token": "wrong" },
+          "expect": { "output": { "released": false } }
+        },
+        {
+          "handler": "extend",
+          "input": { "name": "l2", "token": "wrong", "ttl_seconds": 30 },
+          "expect": { "output": { "extended": false } }
+        },
+        {
+          "handler": "extend",
+          "input": { "name": "l2", "token": { "$step": "held.token" }, "ttl_seconds": 30 },
+          "expect": { "output": { "extended": true } }
+        }
+      ]
+    }
+  ]
+}

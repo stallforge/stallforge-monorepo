@@ -1,0 +1,99 @@
+{
+  "format": 1,
+  "slot": "audit-sink",
+  "contract_version": "0.2.0",
+  "summary": "A fan-out receiver of audit entries; every installed sink gets every entry.",
+  "handlers": [
+    {
+      "name": "write",
+      "summary": "Receive a batch of audit entries.",
+      "input": {
+        "entries": [
+          {
+            "id": "id",
+            "at": "time",
+            "actor": "string",
+            "action": "string",
+            "target": "string|null",
+            "outcome": "enum:success,denied,failure",
+            "scope?": "obj|null",
+            "details?": "obj"
+          }
+        ]
+      },
+      "output": { "accepted": "int:0" },
+      "errors": ["bad_input", "unavailable"]
+    },
+    {
+      "name": "stats",
+      "summary": "Count the distinct entries accepted so far.",
+      "input": {},
+      "output": { "received": "int:0" },
+      "errors": []
+    }
+  ],
+  "events": [],
+  "rules": [
+    "write receives entries in the order they happened; an entry whose id was accepted before is ignored and not counted in accepted.",
+    "A sink that cannot keep up fails with unavailable and the host retries; it never drops entries silently.",
+    "stats counts distinct entry ids accepted since the plugin loaded."
+  ],
+  "cases": [
+    {
+      "id": "duplicates-are-ignored",
+      "summary": "An entry id that was already accepted is not counted again.",
+      "steps": [
+        {
+          "handler": "write",
+          "input": {
+            "entries": [
+              {
+                "id": "e1",
+                "at": "2026-01-01T00:00:00Z",
+                "actor": "user:1",
+                "action": "setting.changed",
+                "target": null,
+                "outcome": "success"
+              },
+              {
+                "id": "e2",
+                "at": "2026-01-01T00:00:01Z",
+                "actor": "user:1",
+                "action": "role.created",
+                "target": "role:1",
+                "outcome": "success"
+              }
+            ]
+          },
+          "expect": { "output": { "accepted": 2 } }
+        },
+        { "handler": "stats", "input": {}, "expect": { "output": { "received": 2 } } },
+        {
+          "handler": "write",
+          "input": {
+            "entries": [
+              {
+                "id": "e2",
+                "at": "2026-01-01T00:00:01Z",
+                "actor": "user:1",
+                "action": "role.created",
+                "target": "role:1",
+                "outcome": "success"
+              },
+              {
+                "id": "e3",
+                "at": "2026-01-01T00:00:02Z",
+                "actor": "user:2",
+                "action": "sign_in",
+                "target": null,
+                "outcome": "denied"
+              }
+            ]
+          },
+          "expect": { "output": { "accepted": 1 } }
+        },
+        { "handler": "stats", "input": {}, "expect": { "output": { "received": 3 } } }
+      ]
+    }
+  ]
+}

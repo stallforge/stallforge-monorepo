@@ -1,0 +1,86 @@
+{
+  "format": 1,
+  "slot": "file-storage",
+  "contract_version": "0.2.0",
+  "summary": "File storage by path with base64 content, an entity tag and listing by prefix.",
+  "handlers": [
+    {
+      "name": "put",
+      "summary": "Store a file, replacing any earlier file at the path.",
+      "input": { "path": "key", "content_base64": "b64", "content_type?": "string" },
+      "output": { "path": "key", "size": "int:0", "etag": "string" },
+      "errors": ["bad_input", "payload_too_large"]
+    },
+    {
+      "name": "get",
+      "summary": "Read a file.",
+      "input": { "path": "key" },
+      "output": { "content_base64": "b64", "content_type": "string|null", "size": "int:0", "etag": "string" },
+      "errors": ["not_found"]
+    },
+    {
+      "name": "delete",
+      "summary": "Remove a file.",
+      "input": { "path": "key" },
+      "output": { "deleted": "bool" },
+      "errors": ["bad_input"]
+    },
+    {
+      "name": "list",
+      "summary": "List files under a prefix, one page at a time.",
+      "input": { "prefix?": "key", "limit?": "int:1:1000", "cursor?": "string|null" },
+      "output": { "items": [{ "path": "key", "size": "int:0", "etag": "string" }], "next_cursor": "string|null" },
+      "errors": ["bad_input", "bad_cursor"]
+    }
+  ],
+  "events": [],
+  "rules": [
+    "Content crosses as base64 and one call carries at most the SDK message size; larger files need the streaming interface of a later version.",
+    "put replaces an existing file, and the etag changes when the content changes.",
+    "list returns paths in ascending order, filtered by prefix, and next_cursor is null on the last page.",
+    "Paths are relative, use forward slashes and never leave the storage root; a path that contains .. fails with bad_input."
+  ],
+  "cases": [
+    {
+      "id": "put-get-list-delete",
+      "summary": "A stored file can be read, listed and deleted.",
+      "steps": [
+        {
+          "as": "stored",
+          "handler": "put",
+          "input": { "path": "case/a.txt", "content_base64": "aGVsbG8=", "content_type": "text/plain" },
+          "expect": { "output": { "path": "case/a.txt", "size": 5 } }
+        },
+        {
+          "handler": "get",
+          "input": { "path": "case/a.txt" },
+          "expect": { "output": { "content_base64": "aGVsbG8=", "size": 5 } }
+        },
+        {
+          "handler": "get",
+          "input": { "path": "case/a.txt" },
+          "expect": { "output": { "etag": { "$step": "stored.etag" } } }
+        },
+        {
+          "handler": "list",
+          "input": { "prefix": "case/" },
+          "expect": { "output": { "items": [{ "path": "case/a.txt", "size": 5 }], "next_cursor": null } }
+        },
+        { "handler": "delete", "input": { "path": "case/a.txt" }, "expect": { "output": { "deleted": true } } },
+        { "handler": "get", "input": { "path": "case/a.txt" }, "expect": { "error": "not_found" } },
+        { "handler": "delete", "input": { "path": "case/a.txt" }, "expect": { "output": { "deleted": false } } }
+      ]
+    },
+    {
+      "id": "a-path-that-leaves-the-root-is-refused",
+      "summary": "A path with .. is refused.",
+      "steps": [
+        {
+          "handler": "put",
+          "input": { "path": "../outside.txt", "content_base64": "aGVsbG8=" },
+          "expect": { "error": "bad_input" }
+        }
+      ]
+    }
+  ]
+}
