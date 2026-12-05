@@ -36,6 +36,11 @@ export interface TestkitHost {
     request: unknown,
   ): Promise<{ status: number; body: unknown; headers?: Record<string, string> }>;
   callHandler(plugin: string, handler: string, input: unknown): Promise<unknown>;
+  deliverWebhook(
+    plugin: string,
+    name: string,
+    request: { headers?: Record<string, string>; body?: string },
+  ): Promise<{ status: number; body_text: string }>;
   setSetting(plugin: string, key: string, value: string | number | boolean): void;
   emitted(): Array<{ source: string; name: string; payload: unknown }>;
 }
