@@ -14,6 +14,7 @@ import type {
   UpdateInput,
 } from '#contracts/types/data-api';
 import type { PluginManifest } from '#contracts/types/manifest';
+import type { AllocateInput, AllocateResult, VoidInput, VoidResult } from '#contracts/types/numbers';
 
 export type { PlainError, PluginManifest };
 
@@ -28,6 +29,11 @@ export interface DataArea {
   delete(input: DeleteInput): Promise<{ deleted: true }>;
   batch(input: BatchInput): Promise<BatchResult>;
   adjust(input: AdjustInput): Promise<Row>;
+}
+
+export interface NumbersArea {
+  allocate(input: AllocateInput): Promise<AllocateResult>;
+  void(input: VoidInput): Promise<VoidResult>;
 }
 
 export interface EventsArea {
@@ -80,6 +86,7 @@ export interface I18nArea {
 
 export interface Sdk {
   readonly data: DataArea;
+  readonly numbers: NumbersArea;
   readonly events: EventsArea;
   readonly jobs: JobsArea;
   readonly settings: SettingsArea;

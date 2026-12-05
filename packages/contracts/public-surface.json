@@ -40,7 +40,7 @@
       "id": "file:schemas/plugin-manifest.schema.json",
       "kind": "contract-file",
       "path": "schemas/plugin-manifest.schema.json",
-      "signature_hash": "18c45e71c132f5c6de516a8500ef31863774d8246727758c3b7b390991f9aab8",
+      "signature_hash": "cc71861c01794b7f2986149a55f10112e0bb72d6195857942ab31fdf57f36ace",
       "stability": "stable"
     },
     {
@@ -89,7 +89,7 @@
       "id": "file:slot-shapes/database.json",
       "kind": "contract-file",
       "path": "slot-shapes/database.json",
-      "signature_hash": "e41e4a3b3eb48a99c89e8dfe4e7f59dbb5bc2cd2a3f2f8c261fd6c61ab345ee8",
+      "signature_hash": "9de9b40aca807daffeaeb6836826d14feb1704d15e1a23d52f4fb7e6119de9da",
       "stability": "experimental"
     },
     {
@@ -194,7 +194,7 @@
       "id": "file:slots.json",
       "kind": "contract-file",
       "path": "slots.json",
-      "signature_hash": "ab634dd5a48c378396ac07017b85ae1486dff576e8b1893fdf35a90706959fe9",
+      "signature_hash": "ccd8fb4fa925f7a73c059034dcec86b994d24bc9e00da7afc936b82268b8ef62",
       "stability": "experimental"
     },
     {
@@ -223,6 +223,13 @@
       "kind": "contract-file",
       "path": "specs/money.md",
       "signature_hash": "ff31648b4ff3a56a517fbdbc714283669e7c8bfa95717aec007c0fb6199a03a4",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:specs/numbers.md",
+      "kind": "contract-file",
+      "path": "specs/numbers.md",
+      "signature_hash": "2a5ef43c7f9dcc80f00fef88a84adcd047ee9feb5a50822a30c954aeabc2e941",
       "stability": "experimental"
     },
     {
@@ -264,7 +271,7 @@
       "id": "file:specs/slot-database.md",
       "kind": "contract-file",
       "path": "specs/slot-database.md",
-      "signature_hash": "260f0381399ef1ae3e7af3d6af7fee1ef4c24a2dc43fa39af2dacf9d7b17f792",
+      "signature_hash": "c7a9bd5650ba8b8a599f3f929f503275a65f87f8c64d2a221f1bf510a4ee1833",
       "stability": "experimental"
     },
     {
@@ -397,7 +404,14 @@
       "id": "file:types/manifest.d.ts",
       "kind": "contract-file",
       "path": "types/manifest.d.ts",
-      "signature_hash": "df1ce3357671a70b769147ae93b47adf0991e5ef6c41293444275f5a3c8bdc34",
+      "signature_hash": "0ecd94e3baf091cd5060ff4006492ae5cef84a5686604e429aacd7d8524d163b",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:types/numbers.d.ts",
+      "kind": "contract-file",
+      "path": "types/numbers.d.ts",
+      "signature_hash": "5744b8adff217c50873eebefe810c78fcbd3cb1421fe0f7d01ec4ea5554a0571",
       "stability": "experimental"
     },
     {
@@ -651,6 +665,20 @@
       "signature": "network.fetch(url: string, init?: FetchInit): Promise<FetchResult>",
       "stability": "stable",
       "signature_hash": "dfc1a5665eebb1756ef3878b1833b022f4c6a5f67bf68531f74d4ae0322848db"
+    },
+    {
+      "id": "sdk:numbers.allocate",
+      "kind": "method",
+      "signature": "numbers.allocate(input: AllocateInput): Promise<AllocateResult>",
+      "stability": "stable",
+      "signature_hash": "3ff694f647d42b8ee7f5848b825537f2927604fc1b2059379541a99f9eed5a46"
+    },
+    {
+      "id": "sdk:numbers.void",
+      "kind": "method",
+      "signature": "numbers.void(input: VoidInput): Promise<VoidResult>",
+      "stability": "stable",
+      "signature_hash": "ab831b20f3e076f70416c75b162454c67e9346dbc865af31df3bb4e916155c57"
     },
     {
       "id": "sdk:plugin.activate",

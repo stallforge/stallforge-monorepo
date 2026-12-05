@@ -127,3 +127,14 @@ test('a plugin table never declares the host columns, and the validator refuses 
     );
   }
 });
+
+test('numbers:use is a valid capability and an unknown capability is still refused', () => {
+  const base = fixture('hello');
+  const withNumbers = { ...base, capabilities: [...base.capabilities, 'numbers:use'] };
+  const ok = validateManifest(withNumbers);
+  assert.equal(ok.ok, true, ok.errors.join('; '));
+  assert.ok(ok.manifest.capabilities.includes('numbers:use'));
+  const refused = validateManifest({ ...base, capabilities: [...base.capabilities, 'numbers:everything'] });
+  assert.equal(refused.ok, false);
+  assert.ok(refused.errors.some((error) => error.includes('/capabilities')));
+});

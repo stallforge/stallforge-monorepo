@@ -52,7 +52,8 @@
           "network:fetch",
           "crypto:use",
           "audit:write",
-          "i18n:read"
+          "i18n:read",
+          "numbers:use"
         ]
       }
     },

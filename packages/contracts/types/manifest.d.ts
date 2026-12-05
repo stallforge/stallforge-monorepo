@@ -7,7 +7,8 @@ export type Capability =
   | 'network:fetch'
   | 'crypto:use'
   | 'audit:write'
-  | 'i18n:read';
+  | 'i18n:read'
+  | 'numbers:use';
 
 export type SlotMode = 'exclusive' | 'multi' | 'fan-out';
 export type ColumnType = 'text' | 'integer' | 'bigint_string' | 'boolean' | 'timestamp_iso' | 'json' | 'money';

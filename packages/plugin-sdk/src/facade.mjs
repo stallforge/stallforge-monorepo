@@ -9,6 +9,8 @@ export const METHODS = Object.freeze({
   'data.delete': 'data:own',
   'data.batch': 'data:own',
   'data.adjust': 'data:own',
+  'numbers.allocate': 'numbers:use',
+  'numbers.void': 'numbers:use',
   'events.emit': 'events:emit',
   'events.on': 'events:subscribe',
   'jobs.register': 'jobs:register',

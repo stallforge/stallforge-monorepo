@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import errorCodes from '#contracts/error-codes.json' with { type: 'json' };
 import { createReferenceStore, DataError } from '#contracts/src/data-api/reference-store.mjs';
+import { createReferenceNumbers } from '#contracts/src/numbers/reference-series.mjs';
 import { METHODS } from './facade.mjs';
 import { createGuard } from './guard.mjs';
 import { errorAnswer, matchRoute, normalizeRouteAnswer, normalizeRouteRequest } from './host-contract.mjs';
@@ -118,9 +119,12 @@ export function createHost({
   allowLoopback = false,
   now = () => new Date(),
   limits = {},
+  numberSeries = [],
 } = {}) {
   let currentScope = { ...scope };
   const store = createReferenceStore({ now });
+  const numbers = createReferenceNumbers({ now });
+  const seriesReady = new Set(); // scopes that already hold the series from numberSeries
   const plugins = new Map(); // name -> { manifest, handlers, ctx }
   const claims = new Map(); // slot key -> plugin name (exclusive slots only)
   const subs = []; // { plugin, event, handler }
@@ -137,6 +141,20 @@ export function createHost({
     const found = plugins.get(plugin);
     if (!found) throw new HostError('unknown_plugin', `plugin ${plugin} is not attached`);
     return found;
+  }
+
+  // The series of numberSeries exist in every scope that is used: a store-level series once per store, a
+  // tenant-level series once per tenant.
+  function ensureSeries(scopeNow) {
+    for (const def of numberSeries) {
+      const mark =
+        def.scope_level === 'tenant'
+          ? `${scopeNow.tenant}|*|${def.name}`
+          : `${scopeNow.tenant}|${scopeNow.store}|${def.name}`;
+      if (seriesReady.has(mark)) continue;
+      numbers.define(scopeNow, def);
+      seriesReady.add(mark);
+    }
   }
 
   const settingOf = (plugin, key) => (entry(plugin).manifest.settings ?? []).find((item) => item.key === key);
@@ -468,6 +486,16 @@ export function createHost({
             if (error instanceof DataError) throw new HostError(error.code, error.message, error.details);
             throw error;
           }
+        case 'numbers': {
+          if (args.length !== 1) throw bad('numbers calls take one input object', 'bad_shape');
+          try {
+            ensureSeries(currentScope);
+            return numbers[method](currentScope, args[0]);
+          } catch (error) {
+            if (error instanceof DataError) throw new HostError(error.code, error.message, error.details);
+            throw error;
+          }
+        }
         case 'settings': {
           const declared = settingOf(plugin, args[0]);
           if (!declared) throw new HostError('unknown_setting', `${String(args[0])} is not a declared setting`);
