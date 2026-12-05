@@ -61,6 +61,26 @@
           }
         }
       }
+    },
+    {
+      "includes": ["plugins/**/test/**", "plugins/**/*.test.ts", "plugins/**/*.test.mjs"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noExplicitAny": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["plugins/database-postgres/src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noNonNullAssertion": "off"
+          }
+        }
+      }
     }
   ],
   "assist": {

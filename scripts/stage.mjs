@@ -8,7 +8,12 @@ const probe = spawnSync('npm', ['pkg', 'get', `scripts.${script}`, '--workspaces
   encoding: 'utf8',
   shell,
 });
-const defined = Object.values(JSON.parse(probe.stdout || '{}')).filter((value) => typeof value === 'string');
+// npm 12 returns either a string or `{ "scripts.test:name": "..." }` per workspace when the key has a colon.
+const defined = Object.values(JSON.parse(probe.stdout || '{}')).flatMap((value) => {
+  if (typeof value === 'string') return [value];
+  if (value && typeof value === 'object') return Object.values(value).filter((entry) => typeof entry === 'string');
+  return [];
+});
 if (defined.length === 0) {
   process.stdout.write(`NOT RUN ${stage}: no package defines ${script} yet\n`);
   process.exit(0);
