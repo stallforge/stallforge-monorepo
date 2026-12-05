@@ -1,0 +1,74 @@
+{
+  "format": 1,
+  "slot": "backup-destination",
+  "contract_version": "0.2.0",
+  "summary": "A backup destination. Several can be active at once; each stores its own copy of an archive that the export command produces.",
+  "handlers": [
+    {
+      "name": "upload",
+      "summary": "Receive one numbered part of an archive.",
+      "input": { "backup_id": "id", "part": "int:0", "content_base64": "b64", "final": "bool" },
+      "output": { "received": "int:0", "complete": "bool" },
+      "errors": ["bad_input", "payload_too_large", "unavailable"]
+    },
+    {
+      "name": "list",
+      "summary": "List the complete archives.",
+      "input": {},
+      "output": { "backups": [{ "backup_id": "id", "size": "int:0", "created_at": "time" }] },
+      "errors": ["unavailable"]
+    },
+    {
+      "name": "verify",
+      "summary": "Compare the stored archive with a SHA-256 checksum.",
+      "input": { "backup_id": "id", "checksum_sha256": "string" },
+      "output": { "matches": "bool" },
+      "errors": ["not_found"]
+    },
+    {
+      "name": "delete",
+      "summary": "Remove an archive.",
+      "input": { "backup_id": "id" },
+      "output": { "deleted": "bool" },
+      "errors": ["bad_input"]
+    }
+  ],
+  "events": [],
+  "rules": [
+    "An archive is sent as numbered parts starting at 0, and the call with final true completes it; received is the number of bytes of this part.",
+    "verify compares the SHA-256 of the whole archive, as a lowercase hex string, with checksum_sha256, and fails with not_found for an archive that is not stored. Several destinations can be active at once; each stores its own copy."
+  ],
+  "cases": [
+    {
+      "id": "upload-list-verify-delete",
+      "summary": "An archive is stored, listed, verified and removed.",
+      "steps": [
+        {
+          "handler": "upload",
+          "input": { "backup_id": "b1", "part": 0, "content_base64": "aGVsbG8=", "final": true },
+          "expect": { "output": { "received": 5, "complete": true } }
+        },
+        { "handler": "list", "input": {}, "expect": { "output": { "backups": [{ "backup_id": "b1", "size": 5 }] } } },
+        {
+          "handler": "verify",
+          "input": {
+            "backup_id": "b1",
+            "checksum_sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+          },
+          "expect": { "output": { "matches": true } }
+        },
+        {
+          "handler": "verify",
+          "input": { "backup_id": "b1", "checksum_sha256": "00" },
+          "expect": { "output": { "matches": false } }
+        },
+        { "handler": "delete", "input": { "backup_id": "b1" }, "expect": { "output": { "deleted": true } } },
+        {
+          "handler": "verify",
+          "input": { "backup_id": "b1", "checksum_sha256": "00" },
+          "expect": { "error": "not_found" }
+        }
+      ]
+    }
+  ]
+}

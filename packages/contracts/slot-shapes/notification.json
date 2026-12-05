@@ -1,0 +1,87 @@
+{
+  "format": 1,
+  "slot": "notification",
+  "contract_version": "0.2.0",
+  "summary": "A notification provider, one per channel such as email or sms. It sends messages and reports their status.",
+  "handlers": [
+    {
+      "name": "describe",
+      "summary": "List the channels this plugin delivers.",
+      "input": {},
+      "output": { "channels": ["id"] },
+      "errors": []
+    },
+    {
+      "name": "send",
+      "summary": "Send one message on a channel.",
+      "input": {
+        "channel": "id",
+        "to": "string",
+        "subject?": "string|null",
+        "body_text": "text",
+        "body_html?": "text|null"
+      },
+      "output": { "message_id": "id", "status": "enum:queued,sent,delivered,failed" },
+      "errors": ["bad_input", "not_configured", "unavailable", "rate_limited"],
+      "example": {
+        "input": { "channel": "email", "to": "user@example.test", "subject": "Hi", "body_text": "Hello" },
+        "output": { "message_id": "n1", "status": "queued" }
+      }
+    },
+    {
+      "name": "getStatus",
+      "summary": "Read the delivery status of a message.",
+      "input": { "message_id": "id" },
+      "output": { "status": "enum:queued,sent,delivered,failed", "reason": "string|null" },
+      "errors": ["not_found"],
+      "example": { "input": { "message_id": "n1" }, "output": { "status": "sent", "reason": null } }
+    }
+  ],
+  "events": [],
+  "rules": [
+    "describe lists the channels this plugin delivers, for example email; the plugin claims the slot once for each channel it serves.",
+    "send with an empty to fails with bad_input; a delivery that fails later shows as status failed with a reason, not as an error of send, and a bounce never makes send throw."
+  ],
+  "cases": [
+    {
+      "id": "send-and-read-status",
+      "summary": "A message is sent on a listed channel and its status can be read.",
+      "steps": [
+        { "as": "d", "handler": "describe", "input": {}, "expect": { "output": {} } },
+        {
+          "as": "sent",
+          "handler": "send",
+          "input": {
+            "channel": { "$step": "d.channels.0" },
+            "to": "user@example.test",
+            "subject": "Hi",
+            "body_text": "Hello"
+          },
+          "expect": { "output": {} }
+        },
+        {
+          "handler": "getStatus",
+          "input": { "message_id": { "$step": "sent.message_id" } },
+          "expect": { "output": {} }
+        }
+      ]
+    },
+    {
+      "id": "an-empty-recipient-is-refused",
+      "summary": "send without a recipient fails with bad_input.",
+      "steps": [
+        { "as": "d", "handler": "describe", "input": {}, "expect": { "output": {} } },
+        {
+          "handler": "send",
+          "input": { "channel": { "$step": "d.channels.0" }, "to": "", "body_text": "Hello" },
+          "expect": { "error": "bad_input" }
+        }
+      ]
+    },
+    {
+      "id": "unknown-message-is-not-found",
+      "summary": "Reading an unknown message fails with not_found.",
+      "steps": [{ "handler": "getStatus", "input": { "message_id": "nope" }, "expect": { "error": "not_found" } }]
+    }
+  ]
+}

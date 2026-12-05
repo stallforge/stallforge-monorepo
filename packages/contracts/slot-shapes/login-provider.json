@@ -1,0 +1,75 @@
+{
+  "format": 1,
+  "slot": "login-provider",
+  "contract_version": "0.2.0",
+  "summary": "A login provider. It checks credentials and says who the person is; the host creates the session.",
+  "handlers": [
+    {
+      "name": "describe",
+      "summary": "List the login methods the provider offers.",
+      "input": {},
+      "output": { "methods": [{ "id": "id", "label": "string", "kind": "enum:password,redirect,code" }] },
+      "errors": []
+    },
+    {
+      "name": "authenticate",
+      "summary": "Check the credentials of one method.",
+      "input": { "method": "id", "credentials": "map" },
+      "output": {
+        "outcome": "enum:authenticated,challenge,rejected",
+        "subject": "string|null",
+        "email": "string|null",
+        "display_name": "string|null",
+        "email_verified": "bool",
+        "challenge_url": "string|null"
+      },
+      "errors": ["bad_input", "not_configured", "rate_limited", "unavailable"]
+    }
+  ],
+  "events": [],
+  "rules": [
+    "authenticate verifies credentials only; the host creates the session. A wrong password is a result (outcome rejected), not an error.",
+    "outcome authenticated carries a stable subject; email_verified is true only when the provider proved the address, and the host links accounts by email only then.",
+    "A method id that describe did not list fails with bad_input. Credentials are never logged or returned.",
+    "Plugin cases use the method password with the test account ada@example.test and the password fixture-pass; a plugin under test is configured with that account."
+  ],
+  "cases": [
+    {
+      "id": "password-sign-in",
+      "summary": "The test account signs in with the password method.",
+      "steps": [
+        { "handler": "describe", "input": {}, "expect": { "output": {} } },
+        {
+          "handler": "authenticate",
+          "input": { "method": "password", "credentials": { "email": "ada@example.test", "password": "fixture-pass" } },
+          "expect": { "output": { "outcome": "authenticated", "email": "ada@example.test" } }
+        }
+      ]
+    },
+    {
+      "id": "a-wrong-password-is-rejected",
+      "summary": "A wrong password is a rejected result with no subject.",
+      "steps": [
+        {
+          "handler": "authenticate",
+          "input": {
+            "method": "password",
+            "credentials": { "email": "ada@example.test", "password": "not-the-password" }
+          },
+          "expect": { "output": { "outcome": "rejected", "subject": null } }
+        }
+      ]
+    },
+    {
+      "id": "an-unknown-method-is-refused",
+      "summary": "A method the provider does not offer fails with bad_input.",
+      "steps": [
+        {
+          "handler": "authenticate",
+          "input": { "method": "no-such-method", "credentials": {} },
+          "expect": { "error": "bad_input" }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "slot": "exchange-rate",
+  "contract_version": "0.2.0",
+  "summary": "An exchange-rate provider. Rates are decimal strings; the core fetches nothing from the network itself.",
+  "handlers": [
+    {
+      "name": "getRate",
+      "summary": "Read the rate for one currency pair.",
+      "input": { "base": "currency", "quote": "currency", "date?": "date|null" },
+      "output": { "base": "currency", "quote": "currency", "rate": "decimal", "as_of": "date", "source": "string" },
+      "errors": ["bad_input", "not_found"]
+    },
+    {
+      "name": "listRates",
+      "summary": "Read every rate the plugin has for a base currency.",
+      "input": { "base": "currency" },
+      "output": { "rates": [{ "quote": "currency", "rate": "decimal", "as_of": "date" }] },
+      "errors": ["bad_input", "not_found"]
+    }
+  ],
+  "events": [],
+  "rules": [
+    "A rate is a decimal string: one unit of base is worth rate units of quote; the same currency as base and quote returns 1.",
+    "date asks for the rate on that day and, when the plugin has none, fails with not_found; without date the latest rate is returned. A pair the plugin has no rate for fails with not_found."
+  ],
+  "cases": [
+    {
+      "id": "the-same-currency-is-one",
+      "summary": "A currency against itself is 1.",
+      "steps": [
+        {
+          "handler": "getRate",
+          "input": { "base": "EUR", "quote": "EUR" },
+          "expect": { "output": { "base": "EUR", "quote": "EUR", "rate": "1" } }
+        }
+      ]
+    },
+    {
+      "id": "an-unknown-pair-is-not-found",
+      "summary": "A pair with no rate fails with not_found.",
+      "steps": [
+        { "handler": "getRate", "input": { "base": "AAA", "quote": "BBB" }, "expect": { "error": "not_found" } }
+      ]
+    },
+    {
+      "id": "list-rates",
+      "summary": "The rates of a base currency can be listed.",
+      "steps": [{ "handler": "listRates", "input": { "base": "EUR" }, "expect": { "output": {} } }]
+    }
+  ]
+}

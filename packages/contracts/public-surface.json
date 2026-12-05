@@ -51,6 +51,13 @@
       "stability": "experimental"
     },
     {
+      "id": "file:slot-shapes/allocation-strategy.json",
+      "kind": "contract-file",
+      "path": "slot-shapes/allocation-strategy.json",
+      "signature_hash": "77d86fdd5240200f1be11aba3cb39f44a86da018c06786d955b47aa2e4413b34",
+      "stability": "experimental"
+    },
+    {
       "id": "file:slot-shapes/audit-sink.json",
       "kind": "contract-file",
       "path": "slot-shapes/audit-sink.json",
@@ -58,10 +65,24 @@
       "stability": "experimental"
     },
     {
+      "id": "file:slot-shapes/backup-destination.json",
+      "kind": "contract-file",
+      "path": "slot-shapes/backup-destination.json",
+      "signature_hash": "678e590ea1f93f463f1467a26a3f33921ca0821ae834a4d5411bf295d427b384",
+      "stability": "experimental"
+    },
+    {
       "id": "file:slot-shapes/cache.json",
       "kind": "contract-file",
       "path": "slot-shapes/cache.json",
       "signature_hash": "1adae46780091694cdb9b9cad24fb24d746c3e4a96832d6907ee95bcd9ac2e37",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:slot-shapes/cdn.json",
+      "kind": "contract-file",
+      "path": "slot-shapes/cdn.json",
+      "signature_hash": "5ef20d54ebc28aef8473f0ca3458840c4c32b04df7927bb79745c95abb1b4d97",
       "stability": "experimental"
     },
     {
@@ -79,6 +100,13 @@
       "stability": "experimental"
     },
     {
+      "id": "file:slot-shapes/exchange-rate.json",
+      "kind": "contract-file",
+      "path": "slot-shapes/exchange-rate.json",
+      "signature_hash": "6fb6ca8afedb5c990b1edc74e1316c00f6f7fc63bd5aa10300d5502b12d90292",
+      "stability": "experimental"
+    },
+    {
       "id": "file:slot-shapes/file-storage.json",
       "kind": "contract-file",
       "path": "slot-shapes/file-storage.json",
@@ -86,10 +114,38 @@
       "stability": "experimental"
     },
     {
+      "id": "file:slot-shapes/fulfillment.json",
+      "kind": "contract-file",
+      "path": "slot-shapes/fulfillment.json",
+      "signature_hash": "a2ed43a56ba94645c06a3227f262bbe1e80cd9724f5f08816cd304f764d2b933",
+      "stability": "experimental"
+    },
+    {
       "id": "file:slot-shapes/lock.json",
       "kind": "contract-file",
       "path": "slot-shapes/lock.json",
       "signature_hash": "f9a254711943ef6c51a9240ce983801c3211fa35510fe92e570ee8f602d2cec6",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:slot-shapes/login-provider.json",
+      "kind": "contract-file",
+      "path": "slot-shapes/login-provider.json",
+      "signature_hash": "bde0f6a3f45e19566883fa6c0a1019165a15af873c4ec1fc95f463efcf257a23",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:slot-shapes/media-transform.json",
+      "kind": "contract-file",
+      "path": "slot-shapes/media-transform.json",
+      "signature_hash": "31c0a5c2112687190c0388552a52235ac79c134ab9290d360504ff866311bec3",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:slot-shapes/notification.json",
+      "kind": "contract-file",
+      "path": "slot-shapes/notification.json",
+      "signature_hash": "0fe510c4af3544948c7ca095c60c4a35604ded21bd00ce6bce1d83273128ed1c",
       "stability": "experimental"
     },
     {
@@ -114,6 +170,13 @@
       "stability": "experimental"
     },
     {
+      "id": "file:slot-shapes/tax.json",
+      "kind": "contract-file",
+      "path": "slot-shapes/tax.json",
+      "signature_hash": "49be733f414622486f432bf4647b785b746b050c01a160d575f065076e3cc711",
+      "stability": "experimental"
+    },
+    {
       "id": "file:slot-shapes/telemetry-exporter.json",
       "kind": "contract-file",
       "path": "slot-shapes/telemetry-exporter.json",
@@ -121,10 +184,17 @@
       "stability": "experimental"
     },
     {
+      "id": "file:slot-shapes/template-engine.json",
+      "kind": "contract-file",
+      "path": "slot-shapes/template-engine.json",
+      "signature_hash": "9ea6fb6a084ac9dd3944c2380240d01a804662fc1e9877c955fe008daba8a7da",
+      "stability": "experimental"
+    },
+    {
       "id": "file:slots.json",
       "kind": "contract-file",
       "path": "slots.json",
-      "signature_hash": "443e0bb485bce8b39f079cc1ea9c2d687071a5cc99bac6b9859ef3dada462d7a",
+      "signature_hash": "ab634dd5a48c378396ac07017b85ae1486dff576e8b1893fdf35a90706959fe9",
       "stability": "experimental"
     },
     {
@@ -156,6 +226,13 @@
       "stability": "experimental"
     },
     {
+      "id": "file:specs/slot-allocation-strategy.md",
+      "kind": "contract-file",
+      "path": "specs/slot-allocation-strategy.md",
+      "signature_hash": "09f611aa89d2487e90f2a1d028902072940084253ebbf5acdf4281d552347464",
+      "stability": "experimental"
+    },
+    {
       "id": "file:specs/slot-audit-sink.md",
       "kind": "contract-file",
       "path": "specs/slot-audit-sink.md",
@@ -163,10 +240,24 @@
       "stability": "experimental"
     },
     {
+      "id": "file:specs/slot-backup-destination.md",
+      "kind": "contract-file",
+      "path": "specs/slot-backup-destination.md",
+      "signature_hash": "9c9cd353a99f34e8767b223a41fd1d0a342974447c2cc50a884b2c8dd2fe4e2c",
+      "stability": "experimental"
+    },
+    {
       "id": "file:specs/slot-cache.md",
       "kind": "contract-file",
       "path": "specs/slot-cache.md",
       "signature_hash": "8b769c18d17f587dc8653a796a4f1450eb796529f6e1a6ef794789c331144066",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:specs/slot-cdn.md",
+      "kind": "contract-file",
+      "path": "specs/slot-cdn.md",
+      "signature_hash": "f6cab652f2dceb27661e94fe3bf59d7c49e8d42b992be7b4d214497abfe101ac",
       "stability": "experimental"
     },
     {
@@ -184,6 +275,13 @@
       "stability": "experimental"
     },
     {
+      "id": "file:specs/slot-exchange-rate.md",
+      "kind": "contract-file",
+      "path": "specs/slot-exchange-rate.md",
+      "signature_hash": "5ce7e47603a30e365d5713ca9c14bba98c7cbd08f190110dd62b46926ac63601",
+      "stability": "experimental"
+    },
+    {
       "id": "file:specs/slot-file-storage.md",
       "kind": "contract-file",
       "path": "specs/slot-file-storage.md",
@@ -191,10 +289,38 @@
       "stability": "experimental"
     },
     {
+      "id": "file:specs/slot-fulfillment.md",
+      "kind": "contract-file",
+      "path": "specs/slot-fulfillment.md",
+      "signature_hash": "b31ca423fd4143dc2322634486d765b161c8308b6e4d006491bf7021a37ffc33",
+      "stability": "experimental"
+    },
+    {
       "id": "file:specs/slot-lock.md",
       "kind": "contract-file",
       "path": "specs/slot-lock.md",
       "signature_hash": "708a7c1987fd9c67ec27cb396d7bf257167abeb1f5fd126447661e33aed85d86",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:specs/slot-login-provider.md",
+      "kind": "contract-file",
+      "path": "specs/slot-login-provider.md",
+      "signature_hash": "5450357ab8d3ef012b43a5980ea416ad6db8b1accc4a5264f9fff0a32e9caa5f",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:specs/slot-media-transform.md",
+      "kind": "contract-file",
+      "path": "specs/slot-media-transform.md",
+      "signature_hash": "97615c0b23776fc0c1a4494a53abdf34a19942e016e90f3a22e6bd5ac5db4dce",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:specs/slot-notification.md",
+      "kind": "contract-file",
+      "path": "specs/slot-notification.md",
+      "signature_hash": "15b1799aab0417cc585793debf277b96bc68f1a33d57989b1de458dd2a2f3865",
       "stability": "experimental"
     },
     {
@@ -219,10 +345,24 @@
       "stability": "experimental"
     },
     {
+      "id": "file:specs/slot-tax.md",
+      "kind": "contract-file",
+      "path": "specs/slot-tax.md",
+      "signature_hash": "d37fcf3107ccfb7fcaa430b7f7c2b1f4b4f281752e0c3ccb995e9d6acee7304c",
+      "stability": "experimental"
+    },
+    {
       "id": "file:specs/slot-telemetry-exporter.md",
       "kind": "contract-file",
       "path": "specs/slot-telemetry-exporter.md",
       "signature_hash": "42d49fef083cc75c5deda24d2d2299690199bf5e4774eb5bf9a76333ecba7682",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:specs/slot-template-engine.md",
+      "kind": "contract-file",
+      "path": "specs/slot-template-engine.md",
+      "signature_hash": "4af24359a73bd5e9eb54dc80d7952bec5906a2244ede2b345bd5d08c858bdb9b",
       "stability": "experimental"
     },
     {

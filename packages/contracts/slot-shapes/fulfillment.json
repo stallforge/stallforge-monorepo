@@ -1,0 +1,120 @@
+{
+  "format": 1,
+  "slot": "fulfillment",
+  "contract_version": "0.2.0",
+  "summary": "A shipping and fulfillment provider. Several can be active at once; the host asks each for rates and creates shipments with the chosen one.",
+  "handlers": [
+    {
+      "name": "listRates",
+      "summary": "List the ways to ship parcels to a destination.",
+      "input": {
+        "order_id": "id",
+        "destination": { "country": "string", "region?": "string|null", "postal_code?": "string|null" },
+        "parcels": [{ "weight_grams": "int:0" }]
+      },
+      "output": {
+        "rates": [
+          {
+            "rate_id": "id",
+            "label": "string",
+            "amount": "minor",
+            "currency": "currency",
+            "estimated_days?": "int:0|null"
+          }
+        ]
+      },
+      "errors": ["bad_input", "not_configured", "unavailable"]
+    },
+    {
+      "name": "createShipment",
+      "summary": "Create a shipment for an order.",
+      "input": {
+        "order_id": "id",
+        "rate_id?": "id|null",
+        "destination": { "country": "string", "region?": "string|null", "postal_code?": "string|null" },
+        "items": [{ "sku": "string", "quantity": "int:1" }]
+      },
+      "output": {
+        "shipment_id": "id",
+        "status": "enum:created,in_transit,delivered,canceled",
+        "tracking_number": "string|null",
+        "label_url": "string|null"
+      },
+      "errors": ["bad_input", "not_configured", "unavailable"]
+    },
+    {
+      "name": "cancelShipment",
+      "summary": "Cancel a shipment that has not left.",
+      "input": { "shipment_id": "id" },
+      "output": { "status": "enum:created,in_transit,delivered,canceled" },
+      "errors": ["not_found", "conflict"],
+      "example": { "input": { "shipment_id": "sh1" }, "output": { "status": "canceled" } }
+    },
+    {
+      "name": "getTracking",
+      "summary": "Read the tracking history of a shipment.",
+      "input": { "shipment_id": "id" },
+      "output": {
+        "status": "enum:created,in_transit,delivered,canceled",
+        "events": [{ "at": "time", "status": "string", "note": "string|null" }]
+      },
+      "errors": ["not_found"],
+      "example": {
+        "input": { "shipment_id": "sh1" },
+        "output": {
+          "status": "created",
+          "events": [{ "at": "2026-01-01T00:00:00Z", "status": "created", "note": null }]
+        }
+      }
+    }
+  ],
+  "events": [],
+  "rules": [
+    "listRates returns the ways to ship the parcels to the destination, each priced in integer minor units; plugin cases use the destination country US and one parcel of 500 grams.",
+    "createShipment returns the shipment even when the carrier prints no label yet; tracking_number and label_url are then null.",
+    "cancelShipment on a shipment that already left fails with conflict; on an unknown shipment it fails with not_found."
+  ],
+  "cases": [
+    {
+      "id": "ship-track-and-cancel",
+      "summary": "A shipment is created, tracked and canceled before it leaves.",
+      "steps": [
+        {
+          "as": "made",
+          "handler": "createShipment",
+          "input": { "order_id": "o1", "destination": { "country": "US" }, "items": [{ "sku": "A", "quantity": 1 }] },
+          "expect": { "output": {} }
+        },
+        {
+          "handler": "getTracking",
+          "input": { "shipment_id": { "$step": "made.shipment_id" } },
+          "expect": { "output": {} }
+        },
+        {
+          "handler": "cancelShipment",
+          "input": { "shipment_id": { "$step": "made.shipment_id" } },
+          "expect": { "output": { "status": "canceled" } }
+        }
+      ]
+    },
+    {
+      "id": "list-rates",
+      "summary": "Rates come back for a plain destination.",
+      "steps": [
+        {
+          "handler": "listRates",
+          "input": { "order_id": "o1", "destination": { "country": "US" }, "parcels": [{ "weight_grams": 500 }] },
+          "expect": { "output": {} }
+        }
+      ]
+    },
+    {
+      "id": "unknown-shipment-is-not-found",
+      "summary": "Tracking or canceling an unknown shipment fails with not_found.",
+      "steps": [
+        { "handler": "getTracking", "input": { "shipment_id": "nope" }, "expect": { "error": "not_found" } },
+        { "handler": "cancelShipment", "input": { "shipment_id": "nope" }, "expect": { "error": "not_found" } }
+      ]
+    }
+  ]
+}

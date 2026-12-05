@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "slot": "tax",
+  "contract_version": "0.2.0",
+  "summary": "A tax provider, one per store. It computes tax for lines in integer minor units and records placed orders.",
+  "handlers": [
+    {
+      "name": "calculate",
+      "summary": "Compute the tax of each line and of shipping.",
+      "input": {
+        "currency": "currency",
+        "ship_to": { "country": "string", "region?": "string|null" },
+        "lines": [{ "line_id": "id", "amount": "minor", "tax_class?": "string|null", "quantity": "int:1" }],
+        "shipping?": "minor"
+      },
+      "output": {
+        "lines": [{ "line_id": "id", "tax": "minor", "rate_bps": "int:0:100000", "name": "string" }],
+        "shipping_tax": "minor",
+        "total_tax": "minor"
+      },
+      "errors": ["bad_input", "not_configured", "unavailable"]
+    },
+    {
+      "name": "record",
+      "summary": "Tell the provider that an order with this tax was placed.",
+      "input": { "order_id": "id", "currency": "currency", "total_tax": "minor" },
+      "output": { "recorded": "bool" },
+      "errors": ["bad_input", "unavailable"]
+    }
+  ],
+  "events": [],
+  "rules": [
+    "amount is the line total before tax in integer minor units. The plugin returns one entry per input line in the same order, and total_tax equals the sum of the line taxes plus shipping_tax.",
+    "A destination the plugin has no rule for returns zero tax with rate_bps 0 for every line; the plugin never fails because it has no rule.",
+    "Rates are integer basis points; rounding happens per line and never produces a negative tax."
+  ],
+  "cases": [
+    {
+      "id": "no-rule-means-zero-tax",
+      "summary": "An unknown destination is taxed at zero and the order can be recorded.",
+      "steps": [
+        {
+          "handler": "calculate",
+          "input": {
+            "currency": "USD",
+            "ship_to": { "country": "ZZ" },
+            "lines": [{ "line_id": "l1", "amount": "1000", "quantity": 1 }]
+          },
+          "expect": {
+            "output": {
+              "lines": [{ "line_id": "l1", "tax": "0", "rate_bps": 0 }],
+              "shipping_tax": "0",
+              "total_tax": "0"
+            }
+          }
+        },
+        {
+          "handler": "record",
+          "input": { "order_id": "o1", "currency": "USD", "total_tax": "0" },
+          "expect": { "output": { "recorded": true } }
+        }
+      ]
+    }
+  ]
+}

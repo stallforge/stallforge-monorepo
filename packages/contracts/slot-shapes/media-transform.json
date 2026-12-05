@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "slot": "media-transform",
+  "contract_version": "0.2.0",
+  "summary": "A media transform for images: resize and convert. Originals are stored untouched; this plugin makes variants.",
+  "handlers": [
+    {
+      "name": "transform",
+      "summary": "Apply operations to an image in order.",
+      "input": {
+        "content_base64": "b64",
+        "content_type": "string",
+        "operations": [
+          {
+            "op": "enum:resize,convert",
+            "width?": "int:1:10000",
+            "height?": "int:1:10000",
+            "fit?": "enum:cover,contain",
+            "format?": "enum:jpeg,png,webp"
+          }
+        ]
+      },
+      "output": { "content_base64": "b64", "content_type": "string", "width": "int:1|null", "height": "int:1|null" },
+      "errors": ["bad_input", "payload_too_large", "unavailable"]
+    }
+  ],
+  "events": [],
+  "rules": [
+    "Operations run in the order given. resize needs width, height or both; with both and fit cover the result has exactly those dimensions. convert needs format and sets the output type to image/<format>, which is image/jpeg for jpeg.",
+    "An empty operations list, an unsupported input type or a corrupt image fails with bad_input. Content crosses as base64 within the SDK message size; width and height are null for output that is not an image.",
+    "Plugin cases send a 1 by 1 pixel GIF."
+  ],
+  "cases": [
+    {
+      "id": "resize-then-convert",
+      "summary": "A GIF is resized to 2 by 3 and converted to PNG.",
+      "steps": [
+        {
+          "handler": "transform",
+          "input": {
+            "content_base64": "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+            "content_type": "image/gif",
+            "operations": [
+              { "op": "resize", "width": 2, "height": 3, "fit": "cover" },
+              { "op": "convert", "format": "png" }
+            ]
+          },
+          "expect": { "output": { "content_type": "image/png", "width": 2, "height": 3 } }
+        }
+      ]
+    },
+    {
+      "id": "no-operations-is-refused",
+      "summary": "An empty operations list fails with bad_input.",
+      "steps": [
+        {
+          "handler": "transform",
+          "input": {
+            "content_base64": "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+            "content_type": "image/gif",
+            "operations": []
+          },
+          "expect": { "error": "bad_input" }
+        }
+      ]
+    }
+  ]
+}

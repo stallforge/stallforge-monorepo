@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "slot": "allocation-strategy",
+  "contract_version": "0.2.0",
+  "summary": "A stock allocation strategy. Given order lines and stock locations it chooses a location for each line. It has no side effects.",
+  "handlers": [
+    {
+      "name": "allocate",
+      "summary": "Choose a location for each line.",
+      "input": {
+        "order_id": "id",
+        "lines": [{ "line_id": "id", "sku": "string", "quantity": "int:1" }],
+        "locations": [{ "location_id": "id", "priority": "int:0", "available": "obj" }]
+      },
+      "output": {
+        "allocations": [{ "line_id": "id", "location_id": "id|null", "quantity": "int:0" }],
+        "unfulfilled": ["id"]
+      },
+      "errors": ["bad_input"]
+    }
+  ],
+  "events": [],
+  "rules": [
+    "available maps a sku to the units in stock at that location. A line is allocated to a location only when that location has enough stock for the whole line; a line no location can serve gets location_id null and quantity 0, and its line_id is listed in unfulfilled.",
+    "The default strategy takes the location with the lowest priority number that has enough stock and does not split a line; other strategies may choose differently but follow the rule above. allocate has no side effects and does not reserve stock."
+  ],
+  "cases": [
+    {
+      "id": "a-line-with-stock-gets-the-location",
+      "summary": "One location with enough stock serves the line.",
+      "steps": [
+        {
+          "handler": "allocate",
+          "input": {
+            "order_id": "o1",
+            "lines": [{ "line_id": "l1", "sku": "A", "quantity": 2 }],
+            "locations": [{ "location_id": "w1", "priority": 0, "available": { "A": 5 } }]
+          },
+          "expect": {
+            "output": { "allocations": [{ "line_id": "l1", "location_id": "w1", "quantity": 2 }], "unfulfilled": [] }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-line-without-stock-is-unfulfilled",
+      "summary": "A line no location can serve is reported.",
+      "steps": [
+        {
+          "handler": "allocate",
+          "input": {
+            "order_id": "o2",
+            "lines": [{ "line_id": "l1", "sku": "B", "quantity": 1 }],
+            "locations": [{ "location_id": "w1", "priority": 0, "available": { "A": 5 } }]
+          },
+          "expect": {
+            "output": {
+              "allocations": [{ "line_id": "l1", "location_id": null, "quantity": 0 }],
+              "unfulfilled": ["l1"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

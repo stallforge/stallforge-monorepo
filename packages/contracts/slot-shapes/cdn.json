@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "slot": "cdn",
+  "contract_version": "0.2.0",
+  "summary": "A CDN or edge provider. The base sends cache headers and purge events; this plugin applies the purges.",
+  "handlers": [
+    {
+      "name": "purge",
+      "summary": "Purge cached content by url, tag or everything.",
+      "input": { "urls?": ["string"], "tags?": ["id"], "everything?": "bool" },
+      "output": { "accepted": "bool", "purge_id": "id" },
+      "errors": ["bad_input", "not_configured", "unavailable", "rate_limited"]
+    },
+    {
+      "name": "purgeStatus",
+      "summary": "Read the state of a purge.",
+      "input": { "purge_id": "id" },
+      "output": { "status": "enum:pending,done,failed" },
+      "errors": ["not_found"],
+      "example": { "input": { "purge_id": "p1" }, "output": { "status": "done" } }
+    }
+  ],
+  "events": [],
+  "rules": [
+    "purge needs at least one of urls, tags or everything true; a call with none fails with bad_input, and so does a kind of purge the plugin does not support.",
+    "purge is idempotent: purging the same url twice is fine."
+  ],
+  "cases": [
+    {
+      "id": "purge-and-read-status",
+      "summary": "A url purge is accepted and its state can be read.",
+      "steps": [
+        {
+          "as": "p",
+          "handler": "purge",
+          "input": { "urls": ["https://shop.example.test/a"] },
+          "expect": { "output": { "accepted": true } }
+        },
+        { "handler": "purgeStatus", "input": { "purge_id": { "$step": "p.purge_id" } }, "expect": { "output": {} } }
+      ]
+    },
+    {
+      "id": "purge-needs-a-target",
+      "summary": "A purge with no target fails with bad_input.",
+      "steps": [{ "handler": "purge", "input": {}, "expect": { "error": "bad_input" } }]
+    },
+    {
+      "id": "unknown-purge-is-not-found",
+      "summary": "An unknown purge id fails with not_found.",
+      "steps": [{ "handler": "purgeStatus", "input": { "purge_id": "nope" }, "expect": { "error": "not_found" } }]
+    }
+  ]
+}

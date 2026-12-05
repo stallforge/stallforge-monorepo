@@ -40,7 +40,7 @@
       "scope": null,
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["listRates", "createShipment", "cancelShipment", "getTracking"],
       "built_in_default": "manual provider with shipping zones",
       "implementations": []
     },
@@ -51,7 +51,7 @@
       "scope": "store",
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["calculate", "record"],
       "built_in_default": "manual rate table",
       "implementations": []
     },
@@ -62,7 +62,7 @@
       "scope": "channel",
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["describe", "send", "getStatus"],
       "built_in_default": "outbox that records messages without sending",
       "implementations": []
     },
@@ -95,7 +95,7 @@
       "scope": null,
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["describe", "authenticate"],
       "built_in_default": "built-in email and password login",
       "implementations": []
     },
@@ -161,7 +161,7 @@
       "scope": null,
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["purge", "purgeStatus"],
       "built_in_default": "none; cache headers and purge events only",
       "implementations": []
     },
@@ -172,7 +172,7 @@
       "scope": null,
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["getRate", "listRates"],
       "built_in_default": "manual rate table",
       "implementations": []
     },
@@ -183,7 +183,7 @@
       "scope": null,
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["render", "validate"],
       "built_in_default": "logic-less renderer with escaping on",
       "implementations": []
     },
@@ -194,7 +194,7 @@
       "scope": null,
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["transform"],
       "built_in_default": "none; originals served as uploaded",
       "implementations": []
     },
@@ -205,7 +205,7 @@
       "scope": null,
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["allocate"],
       "built_in_default": "priority order of stock locations",
       "implementations": []
     },
@@ -216,7 +216,7 @@
       "scope": null,
       "contract_version": "0.2.0",
       "status": "experimental",
-      "handlers": null,
+      "handlers": ["upload", "list", "verify", "delete"],
       "built_in_default": "none; the export command produces the archive",
       "implementations": []
     },

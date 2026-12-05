@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "slot": "template-engine",
+  "contract_version": "0.2.0",
+  "summary": "A template engine that fills a template with data and checks templates. Logic-less, with escaping on by default.",
+  "handlers": [
+    {
+      "name": "render",
+      "summary": "Fill a template with data.",
+      "input": { "template": "text", "data": "obj", "format?": "enum:text,html" },
+      "output": { "output": "text", "escaped": "bool" },
+      "errors": ["bad_input"]
+    },
+    {
+      "name": "validate",
+      "summary": "Check that a template is well formed.",
+      "input": { "template": "text" },
+      "output": { "valid": "bool", "errors": ["string"] },
+      "errors": ["bad_input"]
+    }
+  ],
+  "events": [],
+  "rules": [
+    "A tag {{name}} is replaced by the value at that name in data; a dotted name such as {{order.number}} reads a nested value; a missing name renders as an empty string.",
+    "With format html (the default) the characters & < > \" and ' in substituted values are escaped as &amp; &lt; &gt; &quot; and &#39;; with format text nothing is escaped. Template text outside tags is never changed.",
+    "Templates hold no logic: no loops, conditions, scripts or includes. An unclosed tag makes validate return valid false."
+  ],
+  "cases": [
+    {
+      "id": "values-are-substituted",
+      "summary": "Names, dotted names and missing names render as the rules say.",
+      "steps": [
+        {
+          "handler": "render",
+          "input": { "template": "Hello {{name}}", "data": { "name": "Ada" }, "format": "text" },
+          "expect": { "output": { "output": "Hello Ada" } }
+        },
+        {
+          "handler": "render",
+          "input": {
+            "template": "No: {{order.number}} {{missing}}",
+            "data": { "order": { "number": "A1" } },
+            "format": "text"
+          },
+          "expect": { "output": { "output": "No: A1 " } }
+        }
+      ]
+    },
+    {
+      "id": "html-escapes-values",
+      "summary": "html output escapes substituted values.",
+      "steps": [
+        {
+          "handler": "render",
+          "input": { "template": "Hi {{name}}", "data": { "name": "<b>\"x\"</b>" } },
+          "expect": { "output": { "output": "Hi &lt;b&gt;&quot;x&quot;&lt;/b&gt;", "escaped": true } }
+        }
+      ]
+    },
+    {
+      "id": "an-unclosed-tag-is-invalid",
+      "summary": "validate accepts a good template and refuses an unclosed tag.",
+      "steps": [
+        {
+          "handler": "validate",
+          "input": { "template": "Hello {{name}}" },
+          "expect": { "output": { "valid": true, "errors": [] } }
+        },
+        { "handler": "validate", "input": { "template": "Hello {{name" }, "expect": { "output": { "valid": false } } }
+      ]
+    }
+  ]
+}

@@ -9,18 +9,7 @@ import { checkShape, listShapes } from '../src/slot-shapes/index.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const registry = JSON.parse(fs.readFileSync(path.join(root, 'slots.json'), 'utf8'));
 // Slots whose shape is still being written. The last shape task empties this list.
-const PENDING = [
-  'fulfillment',
-  'tax',
-  'notification',
-  'login-provider',
-  'cdn',
-  'exchange-rate',
-  'template-engine',
-  'media-transform',
-  'allocation-strategy',
-  'backup-destination',
-];
+const PENDING = [];
 
 test('every slot outside the pending list has a valid shape, registry handlers in order, and a generated spec', () => {
   for (const slot of registry.slots) {
