@@ -1,0 +1,42 @@
+---
+description: "[common] Code review for a solo, agent-driven project: order, severity, silent-failure and async checks"
+globs: **/*.ts,**/*.tsx,.github/**
+alwaysApply: false
+---
+
+# Code review
+
+Who reviews: a separate review-agent pass over the diff first, then the owner reads the risky diffs (routes, queries, auth, crypto, CI, release files).
+
+- **REV-01** When you review, go in this order: correctness, security, error handling, tests, then style, and do not open with style. Check: the review output lists findings under those headings in that order.
+  Origin: adapted from ECC-main/rules/common/code-review.md: added the solo review-agent pass and the output check
+  Enforced by: review
+  Related: REV-06
+- **REV-02** When behavior changes, the change has a test; run the relevant tests rather than trusting them, and state what was not run. Check: the diff touches a test file for each changed behavior and the review names every test command run and every one skipped.
+  Origin: adapted from ECC-main/rules/common/code-review.md: added the explicit not-run statement
+  Enforced by: CI, review
+  Related: REV-01
+- **REV-03** Never write an empty catch, `.catch(() => [])`, or an error turned into a default without a log and a stated reason. Check: grep the diff for `catch {}` and `.catch(() =>`; pass means no hit without a log line and a reason.
+  Origin: informed by ECC-main/agents/silent-failure-hunter.md
+  Enforced by: lint rule, review
+  Related: REV-10
+- **REV-04** When a diff changes a route, query, file path, external call or cryptography, give it a security pass: authorization, input validation, injection, exposure. Check: the review has a security section naming each such change.
+  Origin: informed by ECC-main/rules/common/code-review.md and ECC-main/agents/security-reviewer.md
+  Enforced by: review
+  Related: REV-01
+- **REV-05** When a change is unrelated to the stated purpose, flag it and ask for a separate PR. Check: every changed file maps to the purpose in the PR notes; failure is a file that does not.
+  Origin: own
+  Enforced by: review
+  Related: REV-06
+- **REV-06** Each finding states severity (critical, high, medium, low), location, impact and a concrete fix; critical and high are fixed or recorded with the owner's acceptance before merge. Check: no finding lacks a field and none is open at merge.
+  Origin: adapted from ECC-main/rules/common/code-review.md: merged the merge criteria into the finding format
+  Enforced by: branch protection, review
+  Related: REV-01
+- **REV-09** When you fix a bug, check the function's other callers and put the guard in the shared function. Check: run a grep for the function name; pass means every caller is listed in the PR notes as checked.
+  Origin: adapted from ECC-main/rules/common/code-review.md: added the grep step
+  Enforced by: review
+  Related: REV-05
+- **REV-10** Flag floating promises, `forEach` with an async callback, `JSON.parse` on external input without handling, and loops that run a query per item. Check: grep the diff for `forEach(async` and `JSON.parse(`; run the lint rule for floating promises; pass means no hit.
+  Origin: informed by ECC-main/agents/typescript-reviewer.md
+  Enforced by: lint rule, review
+  Related: REV-03

@@ -1,0 +1,28 @@
+---
+description: "[common] Documentation and decision-record rules for a solo, agent-driven project"
+globs: docs/**,**/*.md
+alwaysApply: false
+---
+
+# Documentation
+
+- **DOC-01** When a fact is already documented, link to it instead of copying it. Check: grep for a distinctive sentence of the fact; pass means one hit plus links, failure is a second copy.
+  Origin: adapted from ECC-main/skills/docs-governance/SKILL.md: dropped the audit workflow, kept one source of truth
+  Enforced by: review
+  Related: DOC-07
+- **DOC-02** When code changes behavior, update the docs in the same change, and run the commands shown in the docs in CI where possible. Check: the diff touches a doc file for each changed command, flag or behavior; the docs CI job runs the shown commands.
+  Origin: own
+  Enforced by: review, docs CI job
+  Related: DOC-01
+- **DOC-03** When a decision changes, add a new decision record that supersedes the old one, and link the old record to it; never edit an accepted record in place except its status. Check: `git diff` on an accepted record shows only the status line and a link.
+  Origin: adapted from ECC-main/skills/architecture-decision-records/SKILL.md: made records append-only with a superseding record
+  Enforced by: review
+  Related: DOC-02
+- **DOC-06** Repository docs never point at planning-document numbers. Check: grep the docs for `Phase [0-9]`, `Plan [0-9]`, `Task [0-9]` and requirement-style ids; pass means no hit.
+  Origin: own
+  Enforced by: commit-msg hook for commits, CI grep for docs
+  Related: DOC-01
+- **DOC-07** Check local links in docs, and link or remove a document that nothing links to. Check: run the link check; pass means exit 0 and no orphan document is listed.
+  Origin: adapted from ECC-main/skills/docs-governance/SKILL.md: dropped the audit script, kept the link and orphan check
+  Enforced by: CI link check (named, not yet created)
+  Related: DOC-01

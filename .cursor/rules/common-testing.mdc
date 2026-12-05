@@ -1,0 +1,44 @@
+---
+description: "[common] Testing rules for a solo, agent-driven project: owner testing rules, test first, recorded fakes, done gate, coverage as information"
+globs: **/*.spec.ts,**/*.test.ts,tests/**,e2e/**,docs/**
+alwaysApply: false
+---
+
+# Testing, test data and docs
+
+- **Test first.** Write the failing test before the code, then make it pass. Tests prove behavior, not implementation details.
+- **Real dependencies, no plain mocks.** Tests that touch data run against the real database (a container is fine), not a mocked driver. An external service that cannot run locally is replaced only by a recorded fake behind the project's seam, checked by the same contract test as the real one (TEST-07), and the test says so.
+- Browser flows are **Playwright specs saved in the repo**, not ad-hoc clicking. Re-run them after every fix.
+- **Create every field value you need for testing yourself**, with obviously fake demo data (accounts for each role, records, addresses, settings). A seed script creates the baseline set. Record all of it in an **untracked** local test-credentials file that is in `.gitignore` before it exists, saying for each entry what it is, which flow created it and how to reset it. Values you cannot invent (provider test keys, real mail credentials) go under "owner to provide". Never use real or production data.
+- Suites that must stay green are listed in the project context rule (`project-<name>-context`). Keep them green on every change.
+- After dev testing, run the **production build** and test there. If the build fails, fix and rebuild. CI runs lint, typecheck, tests and the build on every push. The server never builds.
+- **Every check you write must fail before the change and pass after it.** Do not use exact `grep -c` counts of 2 or more. Do not make a check pass when the tool it relies on did not run (for example without Docker). A test that depends on a missing owner input gets a clear skip that is reported as **not run**, never as passed.
+- Test data never goes into production, and production credentials are never used in tests.
+- Update `docs/` in the same change as the code, and record key choices as short decision records.
+
+## Added rules
+
+- **TEST-03** When you write a test, make it independent and order-free, creating its own data. Check: run the suite in random order where the runner supports it; pass means the same result, failure is a test that depends on another.
+  Origin: informed by ECC-main/rules/common/testing.md
+  Enforced by: random-order test run
+  Related: TEST-04
+- **TEST-04** When a test must wait, wait on a condition with a timeout, never a fixed sleep, and the wait logs what it waits for. Check: grep the diff for `sleep(` and `setTimeout(` in tests; pass means no hit without a condition.
+  Origin: own
+  Enforced by: review, lint rule where available
+  Related: TEST-09
+- **TEST-05** When you add code, cover empty, boundary and invalid input and a failing dependency. There is no coverage number: every new branch has a test and a bug fix gets a regression test; CI shows coverage as informational only, never as a gate. Check: each new branch maps to a test in the PR notes.
+  Origin: informed by ECC-main/rules/common/testing.md
+  Enforced by: review
+  Related: TEST-06
+- **TEST-06** When you change logic (new logic or a bug fix; config, docs, styling and pure wiring are exempt), write the test first, state which test failed before the change and quote its failing line. Fix the code; change a test only when the test is wrong, and say why. Check: the report quotes a failing line from before the change.
+  Origin: adapted from ECC-main/rules/common/testing.md: kept fix the code not the test, narrowed test first to logic, added the quoted failing line
+  Enforced by: review of the report
+  Related: TEST-05
+- **TEST-07** When a service cannot run locally (payment, email, cloud storage), use a recorded fake behind the project's seam, checked by the same contract test as the real implementation. Allowed only for such external services, and the test says so; plain mocks stay off. Check: the contract test runs against both; pass means the fake and the real one agree.
+  Origin: own
+  Enforced by: shared contract test
+  Related: TEST-08
+- **TEST-08** While iterating run only the affected tests plus typecheck and lint; before saying done run the project's full-run wrapper. A missing tool or Docker is reported as not run, never passed. Local CI emulation is slower than native, so long suites run the affected tests first. Check: the final line of the wrapper says every stage passed.
+  Origin: own
+  Enforced by: the project's wrapper script
+  Related: TEST-06

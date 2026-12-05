@@ -1,0 +1,46 @@
+---
+description: "[project: product] Security rules from the project's own stack decisions. These win over common-security on conflict."
+globs: src/**,**/*.ts,.github/**
+alwaysApply: false
+---
+
+# product security
+
+These rules win over `common-security` on conflict. Jobs and tests named here as a CI role are named, not yet created.
+
+- **SEC-51** When you add a route in runtime, declare its policy; access is denied by default. Check: the route-policy CI job lists every route; pass means every route has a policy, failure names the route without one.
+  Origin: own
+  Enforced by: route-policy CI job
+  Related: SEC-52
+- **SEC-52** When you write policy or input validation, put it in the project's own route wrapper bound to the route, never in URL-path middleware. Check: grep runtime for `app.use('/`; pass means no hit in security code.
+  Origin: own
+  Enforced by: route-policy CI job, review
+  Related: SEC-51, SEC-53
+- **SEC-53** Do not use Hono validator, mount, except, bodyLimit or serveStatic for a security decision; each has had a bypass advisory. Check: the forbidden-helper grep gate searches runtime for those names; pass means no hit.
+  Origin: own
+  Enforced by: forbidden-helper grep gate in CI
+  Related: SEC-52
+- **SEC-54** Ajv runs as Ajv2020 with strict on, `$data` off and coercion decided per route; reject a plugin schema with `$data` or an unbounded pattern. Check: the Ajv config test asserts those settings; pass means green.
+  Origin: own
+  Enforced by: Ajv config test
+  Related: SEC-02
+- **SEC-55** Hash passwords with Argon2id at or above 19 MiB, 2 iterations, 1 lane; scrypt only verifies imported hashes that carry a self-describing prefix. Check: the auth test reads the stored hash parameters; pass means the floor is met and no new scrypt hash is written.
+  Origin: own
+  Enforced by: auth test
+  Related: SEC-57
+- **SEC-56** An unreviewed plugin runs in a child process under Node permission flags on Node 25 or later, with a scrubbed environment. Check: the scrubbed-environment test lists the child's env; pass means only allow-listed names, and doctor refuses an older Node.
+  Origin: own
+  Enforced by: scrubbed-environment test, doctor command
+  Related: SEC-59
+- **SEC-57** The setup token has no default keys; never ship a default key, password or token. Check: the setup test starts a fresh install; pass means setup fails until a token is generated, and a grep of defaults finds no key literal.
+  Origin: own
+  Enforced by: setup test
+  Related: SEC-55
+- **SEC-58** RBAC, the audit log and SSO are written independently; copy nothing from Medusa Enterprise packages. Check: every commit carries a DCO sign-off and the PR notes name the source of any borrowed idea; pass means no copied file.
+  Origin: own
+  Enforced by: DCO check, review
+  Related: SEC-51
+- **SEC-59** Make no plugin sandbox claim in code, docs or errors. Check: grep the docs and runtime for "sandbox" and "secure plugin"; pass means every hit is a denial or a guardrail statement.
+  Origin: own
+  Enforced by: grep in review
+  Related: SEC-56

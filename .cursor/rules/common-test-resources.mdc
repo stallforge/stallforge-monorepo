@@ -1,0 +1,42 @@
+---
+description: "[common] Test logs and test resources: live detailed logs, mandatory cleanup, sweeper, leak check"
+globs: test/**,tests/**,e2e/**,scripts/**,**/*.test.ts,**/*.spec.ts
+alwaysApply: false
+---
+
+# Test logs and test resources
+
+Why: many leftover database containers once slowed a laptop to a crawl. These rules are settled owner decisions.
+
+- **TEST-09** When a test runs, stream unbuffered, timestamped detail live: each setup step, action, assertion and teardown step, and every created resource with its identifier (container name and id, port, database name, temp directory, user, record). A wait logs what it waits for and its timeout. Check: run one test and read the stream; pass means every created resource appears with its identifier.
+  Origin: own
+  Enforced by: the test runner setup, review of a sample run
+  Related: TEST-10
+- **TEST-10** Write the same detail to a log file per run and print its path at the start and the end. The human sees the full stream; an agent reads only the failing section and the tail of the log file, never the whole stream. Check: the path is the first and last line of the run output.
+  Origin: own
+  Enforced by: the test runner setup
+  Related: TEST-09
+- **TEST-11** When a test or suite creates anything, register its cleanup at the moment of creation, and run it in `finally` or global teardown, also on failure, timeout, SIGINT and SIGTERM. Check: kill a run with SIGINT mid-test; pass means the leak check afterwards finds zero resources.
+  Origin: own
+  Enforced by: global teardown, leak check
+  Related: TEST-15
+- **TEST-12** Label every test resource and give it a unique name with the run id, in the form `<project>-test=<run-id>` plus a name prefix, so leftovers can be found. Check: list resources by that label; pass means every resource of the run matches and none is unlabeled.
+  Origin: own
+  Enforced by: test helpers, sweeper
+  Related: TEST-14
+- **TEST-13** Use one server per run (or one shared server), and one database or schema per test or suite, dropped after use; never a container per test. The project states a hard cap on concurrent test containers and on parallel suites. Check: count containers during a run; pass means at or under the cap.
+  Origin: own
+  Enforced by: test helpers, preflight
+  Related: TEST-14
+- **TEST-14** A fixed sweeper command removes every leftover labeled resource (containers, volumes, networks, databases, temp directories) and runs before a suite as preflight and after it. Preflight fails fast with a clear message when stale labeled resources exist or the count is above the cap. Check: run the sweeper twice; pass means the second run removes nothing.
+  Origin: own
+  Enforced by: the sweeper command, preflight step
+  Related: TEST-12, TEST-15
+- **TEST-15** After the run a leak check asserts zero labeled resources remain; a leak is a failure, not a warning, and a suite that cannot prove cleanup is reported as failed. An agent never starts a new run while the previous leak check failed: it runs the sweeper first and reports what it removed. Check: the leak check runs in CI and in the local wrapper.
+  Origin: own
+  Enforced by: leak check in CI and in the local wrapper
+  Related: TEST-11, TEST-16
+- **TEST-16** End every run with a resource summary: created, removed, remaining. Check: the last lines of the run show all three numbers; pass means remaining is 0.
+  Origin: own
+  Enforced by: the test runner setup, leak check
+  Related: TEST-15

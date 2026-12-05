@@ -1,0 +1,54 @@
+---
+description: "[project: product] TypeScript, runtime and Biome tooling rules. These win over common-typescript on conflict."
+globs: **/*.ts,**/*.tsx,**/biome.json,.husky/**
+alwaysApply: false
+---
+
+# product TypeScript
+
+These rules win over `common-typescript` on conflict. They apply to the product monorepo: packages (contracts, plugin-sdk, runtime, cli), plugins (database-postgres and later core plugins) and templates.
+
+- **TS-51** Type-check with TypeScript 7; use the TypeScript 6 alias only for compiler-API tools such as openapi-typescript. Check: the typecheck script exits 0 and only the generator step resolves the alias.
+  Origin: own
+  Enforced by: CI typecheck
+  Related: TS-52
+- **TS-52** Keep `erasableSyntaxOnly` and `verbatimModuleSyntax` on so source runs under Node type stripping, with `.ts` import extensions. Check: the typecheck script exits 0 and a grep for `enum`, constructor parameter properties and `namespace` returns nothing.
+  Origin: own
+  Enforced by: tsconfig, CI typecheck
+  Related: TS-51
+- **TS-53** ESM only: no CommonJS and no `require`. Check: grep source for `require(` and `module.exports`; pass means no hit.
+  Origin: own
+  Enforced by: package type field, Biome
+  Related: TS-54
+- **TS-54** Target Node 26 with a floor of Node 24.15, and do not rely on Temporal while the floor is 24. Check: the CI matrix runs both; grep source for `Temporal`, pass means no hit.
+  Origin: own
+  Enforced by: engines field, CI matrix
+  Related: TS-53
+- **TS-55** The monorepo has one root `biome.json` with an exact version pin; packages and plugins extend nothing and add no config of their own except recorded exceptions (the plugin template ships a copy so community plugins start consistent). No ESLint; oxlint only if Biome coverage proves too thin. Check: only the root `biome.json` exists apart from the template copy and listed exceptions.
+  Origin: owner decision 2026-12-05
+  Enforced by: Biome pin CI job (see CI-61)
+  Related: TS-59, TS-61
+- **TS-56** Money is an integer in minor units plus a currency code, never a float. Check: the golden money vectors run in the unit tests; grep money code for `parseFloat` and `toFixed`, pass means no hit.
+  Origin: own
+  Enforced by: golden money vectors, types
+  Related: TS-57
+- **TS-57** Identifiers are application-generated UUIDv7, not database sequences. Check: grep migrations for `serial` and `identity`; pass means no hit on entity tables, and the data-layer test asserts the id version.
+  Origin: own
+  Enforced by: data-layer tests
+  Related: TS-56
+- **TS-58** External data is validated with Ajv against JSON Schema and then typed; add no Zod or other schema library. Check: grep package manifests for `zod`; pass means no hit.
+  Origin: own
+  Enforced by: CI dependency allow-list
+  Related: TS-55
+- **TS-59** The monorepo root has a Husky `pre-commit` hook next to `commit-msg` that runs `biome check --write` on staged files, re-stages the fixes and blocks on remaining errors. Never use `--no-verify`. Check: `.husky/pre-commit` exists and a staged file with an unfixable error blocks the commit.
+  Origin: own
+  Enforced by: pre-commit hook, CI lint step
+  Related: TS-60
+- **TS-60** Before saying done, run `npm run format` and then `npm run lint`; both must exit 0; they are root scripts. Check: both exit 0 and the lint output shows no warning.
+  Origin: own
+  Enforced by: the CI wrapper's biome stage
+  Related: TS-59
+- **TS-61** Recommended rules plus errors, never warnings (zero warnings; pre-commit auto-fix; never `--no-verify`), for explicit any, unused variables and imports, console in library code, and default exports in plugin code. Candidate names noExplicitAny, noUnusedVariables, noUnusedImports, noConsole and noDefaultExport are Proposed, rule name not verified against Biome 2.6.9. Check: `biome explain <name>` succeeds.
+  Origin: owner decision 2026-12-05
+  Enforced by: biome check in CI
+  Related: TS-55

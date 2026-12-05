@@ -1,0 +1,46 @@
+---
+description: "[project: product] Slots, repo boundaries, contract flow, route wrapper, data foundations, migrations, deployment. These win over common-architecture on conflict."
+globs: **/*.ts,**/*.json,migrations/**,Dockerfile
+alwaysApply: false
+---
+
+# product architecture
+
+These rules win over `common-architecture` on conflict. CI jobs named here are named, not yet created.
+
+- **ARCH-51** Every behavior that can vary is a typed slot behind the SDK, and core names no plugin. Check: the import-boundary CI job in runtime fails on any import of a plugin package name; pass means none.
+  Origin: own
+  Enforced by: import-boundary CI job in runtime
+  Related: ARCH-52
+- **ARCH-52** Plugins import only plugin-sdk and a plugin never depends on runtime. Check: the import-boundary CI job fails when runtime imports a plugin package or a plugin imports runtime code; pass means neither.
+  Origin: own
+  Enforced by: import-boundary CI job
+  Related: ARCH-51, ARCH-57
+- **ARCH-53** Contract flow, in order: the contracts repo holds the OpenAPI 3.1 document; a Redocly lint passes; types are generated (openapi-typescript under the TypeScript 6 alias); runtime's route wrapper compiles Ajv2020 validators from the same document; a contract diff is reviewed before any route code changes. Use no OpenAPI 3.2-only feature. Check: the contract lint and diff steps run first in CI.
+  Origin: own
+  Enforced by: contract lint and diff CI job
+  Related: ARCH-58
+- **ARCH-54** Data foundations are never deferred: money in integer minor units, immutable order snapshots, scope columns on every table, idempotency keys on mutating APIs, outbox for events. Check: the schema test fails on a table without scope columns; the snapshot and idempotency tests are green.
+  Origin: own
+  Enforced by: schema test, data-layer tests
+  Related: ARCH-59
+- **ARCH-55** Ship one container image configured by environment variables, with no cloud-vendor code in the base. Check: build the image and grep runtime source for vendor SDK names; pass means the build works with env only and no hit.
+  Origin: own
+  Enforced by: CI image build, review
+  Related: ARCH-51
+- **ARCH-56** Make no plugin sandbox claim; Node permission flags on the child-process path are a guardrail, not a security boundary. Check: grep the docs and runtime for "sandbox"; pass means every hit is a denial.
+  Origin: own
+  Enforced by: grep in review
+  Related: ARCH-52
+- **ARCH-57** Package and plugin direction inside the product monorepo: contracts depends on nothing; plugin-sdk depends on contracts; runtime depends on plugin-sdk and contracts; cli, database-postgres, core plugins and the template depend on plugin-sdk and never on runtime; community plugins depend on plugin-sdk only. No plan, phase, requirement or decision numbers appear inside the monorepo. Check: the import-boundary CI job reads each workspace manifest; pass means no upward dependency.
+  Origin: own
+  Enforced by: import-boundary CI job
+  Related: ARCH-52
+- **ARCH-58** Declare every route through the project's route wrapper, which binds policy and validation to the route. Check: the route-policy CI job fails on a route registered outside the wrapper; pass means every route is declared.
+  Origin: own
+  Enforced by: route-policy CI job
+  Related: ARCH-53
+- **ARCH-59** Migrations run through the project's own SQL-file runner using transaction-scoped advisory locks, never session locks, so they work behind a transaction pooler. Check: grep the runner for `pg_advisory_lock(`; pass means only `pg_advisory_xact_lock` is used, and a pooler test applies migrations.
+  Origin: own
+  Enforced by: migration runner test
+  Related: ARCH-54

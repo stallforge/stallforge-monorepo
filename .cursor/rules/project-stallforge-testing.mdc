@@ -1,0 +1,51 @@
+---
+description: "[project: product] Accepted testing model (owner, 2026-12-05): layers, gates, wrapper, flaky tests, plugin-testkit, PostgreSQL 18, sweeper. Wins over common testing files."
+globs: test/**,tests/**,e2e/**,scripts/**,**/*.test.ts,**/*.test.mjs
+alwaysApply: false
+---
+
+# product testing
+
+The model below is accepted (owner decision 2026-12-05). Test first with its exemptions, recorded fakes with no plain mocks, no coverage number, live logs and mandatory cleanup are in `common-testing` and `common-test-resources`. Scripts named here are named, not yet created.
+
+- **TEST-51** Test in layers: unit tests of pure logic (golden money and tax vectors); contract tests against the OpenAPI 3.1 document in contracts; route policy and deny-by-default tests; plugin boundary tests; database tests on SQLite and PostgreSQL 18; end-to-end with Playwright against the production build. Check: each layer has a named test command.
+  Origin: own
+  Enforced by: CI test jobs
+  Related: TEST-52
+- **TEST-52** The merge gate is lint, typecheck, unit, contract, route-policy, import-boundary, and SQLite and PostgreSQL 18 conformance. Nightly runs PostgreSQL 16 and 19, soak, load and browser end-to-end. Check: the CI workflow lists the merge and nightly jobs.
+  Origin: owner decision 2026-12-05
+  Enforced by: CI workflow split
+  Related: TEST-53
+- **TEST-53** Done gate: scripts/ci-local.sh runs actionlint, zizmor, biome check, then act; while iterating run affected tests plus typecheck and lint; run the wrapper before saying done. It prints pass or fail plus the last lines of a failing job. act needs Docker, publish is skipped, a missing tool or Docker is reported as "NOT RUN", never passed; long suites run affected tests first. Check: the wrapper's final line.
+  Origin: owner decision 2026-12-05
+  Enforced by: scripts/ci-local.sh
+  Related: CI-57, TEST-08
+- **TEST-54** Report a skipped test as skipped with its reason and count it in the final line. Report a flaky test by name, never retry it silently to green; fix it or quarantine it with a visible tag in the same change. Propose zero automatic retries. Check: the final line shows passed, failed and skipped counts.
+  Origin: own
+  Enforced by: test runner config, review
+  Related: TEST-53
+- **TEST-55** Plugin authors test with plugin-testkit (an in-memory fake runtime plus the contract suites per plugin type), run through `cli test`; the testkit stays runner-agnostic. Check: a fresh plugin-template plugin passes `cli test` offline.
+  Origin: own
+  Enforced by: plugin-template CI
+  Related: TEST-56
+- **TEST-56** Payment, email and cloud storage plugins are tested with a recorded fake checked by the slot's contract suite, the same one the real plugin passes. Check: the contract suite runs against the fake and the real plugin; pass means both are green.
+  Origin: own
+  Enforced by: slot contract suite
+  Related: TEST-08
+  Status: Decided by owner
+- **TEST-57** PostgreSQL 18 is the reference server: one server per run, one database per suite named with the run id and dropped after; the SQLite system store uses a temp file per test, deleted after. Resources carry `product-test=<run-id>` plus a name prefix. Hard caps: one server per run, at most 2 concurrent test containers, at most 4 parallel suites. Check: count containers and suites during a run; pass means at or under the caps.
+  Origin: owner decision 2026-12-05
+  Enforced by: conformance suite helpers, preflight
+  Related: TEST-13
+- **TEST-58** One root sweeper script (proposed name scripts/test-sweep.sh) with a preflight mode and a leak-check mode is shared by CI, the local wrapper and the plugin test kit; it runs in preflight and after, covers the conformance suite and the act containers started by scripts/ci-local.sh (labeled, removed after the run). The leak check runs in CI and inside the wrapper. Check: a run ends with remaining 0.
+  Origin: own
+  Enforced by: sweep command, leak check
+  Related: TEST-14, TEST-15
+- **TEST-59** Logs go to a per-run folder (proposed `.test-logs/<run-id>/`, in `.gitignore` before it exists); the agent reads only the failing section and `tail -n 60` of the log file. Check: `git status` shows no log path.
+  Origin: owner decision 2026-12-05
+  Enforced by: .gitignore, test runner setup
+  Related: TEST-10
+- **TEST-60** Long testing is split into smaller stages or shards, each with its own live log, timeout, cleanup and leak check; one stage is runnable alone and the nightly soak is chunked the same way. Check: each stage command exits on its own and writes its own log file.
+  Origin: owner decision 2026-12-05
+  Enforced by: stage scripts, CI workflow split
+  Related: TEST-52, TEST-59

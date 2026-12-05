@@ -1,0 +1,133 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [active-dev, main]
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version-file: .node-version }
+      - run: npm ci --ignore-scripts
+      - run: npm run lint
+  typecheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version-file: .node-version }
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["26.13.0", "24.15.0"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version: "${{ matrix.node }}" }
+      - run: npm ci --ignore-scripts
+      - run: bash scripts/test-sweep.sh preflight
+      - run: npm run test:unit
+      - if: failure()
+        run: tail -n 200 .test-logs/*/run.log || true
+      - if: always()
+        run: bash scripts/test-sweep.sh leak-check
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version-file: .node-version }
+      - run: npm ci --ignore-scripts
+      - run: bash scripts/test-sweep.sh preflight
+      - run: npm run test:contract
+      - if: failure()
+        run: tail -n 200 .test-logs/*/run.log || true
+      - if: always()
+        run: bash scripts/test-sweep.sh leak-check
+  route-policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version-file: .node-version }
+      - run: npm ci --ignore-scripts
+      - run: bash scripts/test-sweep.sh preflight
+      - run: npm run test:route-policy
+      - if: failure()
+        run: tail -n 200 .test-logs/*/run.log || true
+      - if: always()
+        run: bash scripts/test-sweep.sh leak-check
+  import-boundary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version-file: .node-version }
+      - run: npm ci --ignore-scripts
+      - run: bash scripts/test-sweep.sh preflight
+      - run: npm run test:import-boundary
+      - if: failure()
+        run: tail -n 200 .test-logs/*/run.log || true
+      - if: always()
+        run: bash scripts/test-sweep.sh leak-check
+  conformance-sqlite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version-file: .node-version }
+      - run: npm ci --ignore-scripts
+      - run: bash scripts/test-sweep.sh preflight
+      - run: npm run test:conformance-sqlite
+      - if: failure()
+        run: tail -n 200 .test-logs/*/run.log || true
+      - if: always()
+        run: bash scripts/test-sweep.sh leak-check
+  conformance-pg18:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      STALLFORGE_TEST_PG_VERSION: "18"
+      STALLFORGE_TEST_MAX_CONTAINERS: "2"
+      STALLFORGE_TEST_MAX_SUITES: "4"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version-file: .node-version }
+      - run: npm ci --ignore-scripts
+      - run: bash scripts/test-sweep.sh preflight
+      - run: npm run test:conformance-pg
+      - if: failure()
+        run: tail -n 200 .test-logs/*/run.log || true
+      - if: always()
+        run: bash scripts/test-sweep.sh leak-check
+  gate:
+    needs: [lint, typecheck, unit, contract, route-policy, import-boundary, conformance-sqlite, conformance-pg18]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "merge gate passed"

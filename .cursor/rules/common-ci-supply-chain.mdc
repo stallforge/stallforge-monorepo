@@ -1,0 +1,36 @@
+---
+description: "[common] CI workflow hardening and dependency rules for a solo, agent-driven GitHub project"
+globs: .github/**,**/package.json,**/package-lock.json
+alwaysApply: false
+---
+
+# CI and supply chain
+
+- **CI-01** When you add or change a `uses:` line, pin the action to a full commit SHA with the version in a trailing comment. Check: run zizmor on `.github/workflows`; pass means no unpinned-uses finding, failure names the file and line.
+  Origin: adapted from ECC-main/.github/workflows/ci.yml: kept SHA pinning, dropped the matrix and runner specifics
+  Enforced by: zizmor locally and in CI
+  Related: CI-12
+- **CI-02** When you write a workflow, set top-level `permissions` to read-only, raise it per job, use `persist-credentials: false` on checkout, and never run `pull_request_target` or `workflow_run` on untrusted code. Check: run zizmor; pass means no permissions or trigger finding.
+  Origin: adapted from ECC-main/.github/workflows/ci.yml: merged the least-privilege and untrusted-trigger rules into one
+  Enforced by: zizmor locally and in CI
+  Related: CI-09
+- **CI-06** When dependency updates arrive, group minor and patch updates in one PR, keep security updates apart, and wait a cooldown before accepting a new release. Check: read the update bot config; pass means groups and a cooldown are set.
+  Origin: informed by ECC-main/.github/dependabot.yml
+  Enforced by: update bot config
+  Related: CI-07
+- **CI-07** Before adding a dependency or tool, check its registry page, maintainer, age and install scripts, record the reason in the PR, and pin an exact version, never `latest`. Check: grep manifests and tool configs for `latest` and `^`; pass means no hit on added lines.
+  Origin: adapted from ECC-main/skills/mcp-dependency-review/SKILL.md: widened from MCP servers to every dependency and tool
+  Enforced by: review
+  Related: CI-08
+- **CI-08** When CI or an agent installs packages, install from the lockfile with scripts off. Check: run `npm ci --ignore-scripts`; pass means exit 0, failure is a lockfile mismatch or a package that needs an approved script.
+  Origin: adapted from ECC-main/.github/workflows/ci.yml: kept the ignore-scripts install, npm only
+  Enforced by: CI install step
+  Related: CI-07
+- **CI-09** Only the publish job holds write and `id-token` permissions, and it runs after the tests pass. Check: read the workflow; pass means no other job lists `id-token: write` and publish has `needs:` on the test jobs.
+  Origin: informed by ECC-main/.github/workflows/generator-generic-ossf-slsa3-publish.yml
+  Enforced by: zizmor and review
+  Related: CI-02
+- **CI-12** After any workflow change and before pushing, run actionlint, then zizmor. Check: both exit 0; a tool that did not run (missing binary, no Docker) is reported as not run, never as passed.
+  Origin: own
+  Enforced by: CI repeats both tools
+  Related: CI-01

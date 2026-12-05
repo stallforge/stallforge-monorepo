@@ -1,0 +1,29 @@
+---
+description: "[common] Extra git hygiene: artifacts, PR basis, review readiness, trailers, reverts. Adds to common-git-commits and common-branches-and-releases"
+alwaysApply: false
+---
+
+# Git hygiene (additions)
+
+These add to `common-git-commits` and `common-branches-and-releases`. Where those say the same thing, they win.
+
+- **GIT-01** When a tool starts producing output (build, cache, logs, dependency folders, large binaries), add the ignore rule before the file exists. Check: run `git status --short` after a build; pass means no generated path is listed.
+  Origin: own
+  Enforced by: `.gitignore`, review
+  Related: GIT-03
+- **GIT-02** When you write PR notes, base them on the whole branch. Check: run `git diff <base>...HEAD` and `git log <base>..HEAD`; pass means every commit and every changed area appears in the notes, failure is notes that describe only the last commit.
+  Origin: adapted from ECC-main/rules/common/git-workflow.md: added the full commit list and the pass test
+  Enforced by: review of the notes
+  Related: GIT-03
+- **GIT-03** Before asking for review, update the branch with its target, resolve conflicts, and confirm the checks pass. Check: `git merge-base --is-ancestor <target> HEAD` exits 0 and the latest CI run on the branch is green.
+  Origin: adapted from ECC-main/rules/common/development-workflow.md: kept the pre-review checks, added the two commands
+  Enforced by: required checks on the protected branch
+  Related: GIT-02
+- **GIT-05** When you amend, fixup or rebase, keep every required trailer (sign-off, attribution), added by the tool and not typed by hand. Check: run `git log -1 --format=%B` after the operation; pass means the trailers are present, failure is a missing line.
+  Origin: own
+  Enforced by: commit-msg hook, CI check on the PR commits
+  Related: GIT-06
+- **GIT-06** When pushed work must be undone, add a revert commit and never rewrite a pushed shared branch. Check: `git log <remote>/<branch>..HEAD` shows a revert commit; pass means no force-push is needed.
+  Origin: own
+  Enforced by: branch protection
+  Related: GIT-05

@@ -1,0 +1,54 @@
+---
+description: "[project: product] Local CI wrapper, publishing and dependency rules. These win over common-ci-supply-chain on conflict."
+globs: .github/**,**/package.json,**/package-lock.json,**/biome.json,scripts/**
+alwaysApply: false
+---
+
+# product CI and publishing
+
+These rules win over `common-ci-supply-chain` on conflict. The wrapper rules come first because the wrapper is the done gate.
+
+- **CI-57** Before saying done, run the fixed wrapper `scripts/ci-local.sh` at the product monorepo root (the owner creates it once). It runs in this order: actionlint, then zizmor, then biome check, then act for the build and test jobs only; the publish job is skipped. A missing tool or Docker is reported as "NOT RUN", never passed. Agents never edit it. Check: `git diff --name-only <base>` lists no `scripts/ci-local.sh` unless the owner asked.
+  Origin: own
+  Enforced by: owner review of the diff
+  Related: CI-58, CI-59
+- **CI-58** When the wrapper runs, read failures only, plus the last lines of a failing job, never the whole act stream. Tool versions of actionlint, zizmor and act are pinned inside the wrapper; biome runs at the root pin. Check: pass means the final line says every stage passed; failure names the stage and prints its last lines.
+  Origin: own
+  Enforced by: the wrapper itself
+  Related: CI-57
+- **CI-59** The publish job uses OIDC and provenance and cannot run under act, so it is skipped locally and verified only by reading the GitHub Actions run after the push. act needs Docker. Check: a missing tool or missing Docker prints "NOT RUN" and the final line is not a pass; report it as NOT RUN, never passed.
+  Origin: own
+  Enforced by: the wrapper itself
+  Related: CI-52, CI-57
+- **CI-51** Use GitHub-hosted runners only, because trusted publishing needs them and builds stay reproducible and isolated. Check: list every `runs-on` value in `.github/workflows`; pass means only hosted images, failure is a `self-hosted` label.
+  Origin: own
+  Enforced by: CI check on runs-on values
+  Related: CI-52
+- **CI-52** Publish only through npm trusted publishing with provenance, never classic or bypass-2FA tokens. The plugin-sdk and contracts packages use staged publishing with human approval. The monorepo release workflow has a single publish job, the only job with `id-token: write`. Check: grep workflows for `NPM_TOKEN` and `NODE_AUTH_TOKEN`; pass means no hit; and `id-token: write` appears only in the publish job.
+  Origin: own
+  Enforced by: release workflow review
+  Related: CI-59
+- **CI-53** npm 12 keeps install scripts off; each approval goes through `npm approve-scripts` with a recorded reason. Check: run `npm ci --ignore-scripts`; pass means exit 0 and every approved package has a reason line.
+  Origin: own
+  Enforced by: CI check on the approvals list
+  Related: CI-60
+- **CI-54** At the monorepo root, for the packages that ship runtime code, CI fails when a runtime dependency outside the allow-list (Hono, Ajv, the OpenTelemetry API, the recorded Node-to-Fetch bridge) appears anywhere in the single root lockfile tree. Check: the allow-list CI job reads the full root lockfile; pass means no extra name.
+  Origin: own
+  Enforced by: dependency allow-list CI job (named, not yet created)
+  Related: CI-55
+- **CI-55** In the runtime package of the root lockfile, CI fails when the installed Hono version is below the pinned minimum patch; raise the pin when an advisory lands. Check: the Hono floor CI job compares `npm ls hono` with the pin; pass means equal or higher.
+  Origin: own
+  Enforced by: Hono floor CI job (named, not yet created)
+  Related: CI-54
+- **CI-56** CI runs `npm run lint` (which is `biome check .`) as its first step and it is never weakened. It covers lint rule violations, import order, formatting and config or version problems; no ESLint or typescript-eslint. Check: the same command exits 0 locally before pushing.
+  Origin: own
+  Enforced by: CI first step
+  Related: CI-61
+- **CI-60** One scheduled job at the monorepo root installs with scripts off, then runs `npm audit signatures` and `npm audit` at high severity. Check: the scheduled run exits 0 or records an exception.
+  Origin: informed by ECC-main/.github/workflows/supply-chain-watch.yml
+  Enforced by: scheduled CI job (named, not yet created)
+  Related: CI-53
+- **CI-61** The monorepo has one root `biome.json`. A CI check fails when the installed Biome version or the `$schema` version differs from the exact pin in that file. A pre-commit hook runs the Biome auto-fix; never `--no-verify`. Check: compare `biome --version` and the schema URL with the pin; pass means equal.
+  Origin: owner decision 2026-12-05
+  Enforced by: Biome pin CI job (named, not yet created)
+  Related: CI-56

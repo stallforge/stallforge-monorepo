@@ -1,0 +1,19 @@
+---
+description: "[common] Contract-first design and ports and adapters for a solo, agent-driven project"
+alwaysApply: false
+---
+
+# Architecture
+
+- **ARCH-01** When a boundary changes, change its one canonical schema first, review the contract diff, regenerate the types, then change the code; a breaking change is versioned, never a repurposed field. Check: run the contract lint and generated-type check; pass means exit 0 and the contract diff comes before code changes in the PR.
+  Origin: adapted from ECC-main/skills/contract-first/SKILL.md: merged the define-first and change-first rules into one ordered path
+  Enforced by: contract lint and generated-type check in CI
+  Related: ARCH-06
+- **ARCH-03** When you write domain logic, make it depend on interfaces (ports), keep business logic out of adapters, put side effects (storage, network, clock, ids) behind ports, and wire adapters in one place. Check: grep domain code for framework, ORM and SDK imports; pass means no hit.
+  Origin: adapted from ECC-main/skills/hexagonal-architecture/SKILL.md: merged the adapter-thickness and composition-root rules
+  Enforced by: import-boundary check where available, review
+  Related: ARCH-06
+- **ARCH-06** When data crosses a boundary, validate it and translate errors on the way, and never return storage rows to a consumer. Check: the contract test serializes real output and checks it against the schema; pass means green, failure shows a field the schema does not list.
+  Origin: informed by ECC-main/skills/contract-first/SKILL.md and ECC-main/skills/hexagonal-architecture/SKILL.md
+  Enforced by: contract tests, review
+  Related: ARCH-01

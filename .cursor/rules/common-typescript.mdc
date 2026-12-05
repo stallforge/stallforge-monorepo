@@ -1,0 +1,48 @@
+---
+description: "[common] TypeScript coding and Biome tooling rules for a solo, agent-driven project"
+globs: **/*.ts,**/*.tsx,**/biome.json,.husky/**
+alwaysApply: false
+---
+
+# TypeScript
+
+- **TS-01** Keep strict compiler settings on; fix the type error, do not weaken the setting. Check: run `tsc --noEmit`; pass means exit 0 and the diff adds no `@ts-ignore` or `@ts-expect-error` without a stated reason on the same line.
+  Origin: own
+  Enforced by: typecheck in CI
+  Related: TS-06
+- **TS-02** In application code use `unknown` plus narrowing, never `any`. Check: grep the diff for `: any`, `as any` and `<any>`; pass means no hit, failure shows the file and line.
+  Origin: adapted from ECC-main/rules/typescript/coding-style.md: added the grep check and the lint rule
+  Enforced by: lint rule, typecheck
+  Related: TS-04
+- **TS-04** When external data enters, turn it into a typed value once at the boundary through schema validation, then pass typed values only. Check: grep for `JSON.parse(` and `as <Type>` on external input; pass means each sits behind a validator.
+  Origin: adapted from ECC-main/rules/typescript/coding-style.md: schema library left to the project
+  Enforced by: review, boundary tests
+  Related: TS-02
+- **TS-05** When you model alternatives, use discriminated unions rather than boolean flags, and no `enum` unless interoperability needs it. Check: grep the diff for `enum `; pass means no hit without a stated interop reason.
+  Origin: adapted from ECC-main/rules/typescript/coding-style.md: added discriminated unions over boolean flags
+  Enforced by: review
+  Related: TS-06
+- **TS-06** Never use a non-null assertion or a cast to silence a check; narrow the value or fix the type. Check: grep the diff for `!.`, `!;` and `as unknown as`; pass means no hit.
+  Origin: own
+  Enforced by: lint rule, review
+  Related: TS-01
+- **TS-09** When you throw, throw a named error with context and the original as `cause`; never swallow an error. Check: grep the diff for empty `catch` blocks; pass means none, and the error-path test asserts the cause.
+  Origin: informed by ECC-main/rules/typescript/coding-style.md
+  Enforced by: error-path tests, review
+  Related: TS-10
+- **TS-10** In library and production code write no console output; use the project's logger. Check: grep for `console.` under the source folder; pass means no hit.
+  Origin: adapted from ECC-main/rules/typescript/coding-style.md: dropped the detecting hook, added the lint rule and grep
+  Enforced by: lint rule
+  Related: TS-09
+- **TS-11** Every repo gets its Biome config from one shared source with one exact version pin; each repo config holds only recorded exceptions, each with a written reason. Check: `biome --version` equals the pin and the repo config has no unexplained override.
+  Origin: own
+  Enforced by: CI pin check
+  Related: TS-13
+- **TS-12** A pre-commit hook runs `biome check --write` on staged files, re-stages the fixes and blocks the commit on errors it cannot fix; never use `--no-verify`. Agents run the format script, then the lint script, before saying done. CI stays the final gate and is never weakened. Check: both scripts exit 0.
+  Origin: own
+  Enforced by: pre-commit hook, CI lint step
+  Related: TS-11
+- **TS-13** Run with zero warnings: a lint rule is an error or off, and turning one off needs a written reason next to the config entry. Check: run the lint script; pass means exit 0 with no warning lines, and every off rule has a reason comment.
+  Origin: own
+  Enforced by: lint script in CI
+  Related: TS-11

@@ -1,0 +1,36 @@
+---
+description: "[common] Security rules for any project: secrets, input, queries, output, auth, errors, logs, response"
+globs: src/**,**/*.ts,.github/**
+alwaysApply: false
+---
+
+# Security
+
+- **SEC-01** When code needs a secret, read it from the environment or a secret manager and fail at startup when it is missing. Check: grep the diff for key, token and password literals and run the secret scanner; pass means no hit, failure shows the file and line.
+  Origin: adapted from ECC-main/rules/common/security.md: added the startup failure and the grep check
+  Enforced by: secret scanner in the pre-commit hook and CI
+  Related: SEC-06
+- **SEC-02** When data enters from outside (request, file, API response, environment), validate it at the boundary against a schema with size limits and fail fast. Check: run the boundary test with an oversized and a malformed payload; pass means a clear 4xx or error, failure is a stack or a silent accept.
+  Origin: adapted from ECC-main/rules/common/security.md: made the schema and size limit mandatory
+  Enforced by: boundary tests, review
+  Related: SEC-05
+- **SEC-03** When you write a query, use parameters only and never join strings with input. Check: grep the diff for template strings or `+` inside `query(`, `execute(` and `sql`; pass means no hit.
+  Origin: adapted from ECC-main/rules/common/security.md: added the grep check
+  Enforced by: grep in review, lint rule where available
+  Related: SEC-02
+- **SEC-04** When code renders user data, escape it and never inject raw HTML; cookie-based state changes carry CSRF protection. Check: grep for `innerHTML` and `dangerouslySetInnerHTML` under the source folder; pass means no hit without a written reason beside it.
+  Origin: informed by ECC-main/rules/common/security.md
+  Enforced by: grep in review
+  Related: SEC-02
+- **SEC-05** When you add a route, check authentication and authorization on it and deny by default when no rule says otherwise. Check: request the route without credentials; pass means 401 or 403, failure is a 200.
+  Origin: adapted from ECC-main/rules/common/security.md: made deny by default the rule and added the unauthenticated request check
+  Enforced by: route tests
+  Related: SEC-02
+- **SEC-06** When an error reaches a client, it carries no stack, query or internal name, and logs redact secrets, tokens and personal data. Check: force an error in a test and grep the response and the log for the stack, the SQL and the secret; pass means no hit.
+  Origin: adapted from ECC-main/rules/common/security.md: merged error disclosure and log redaction
+  Enforced by: error-path and log tests
+  Related: SEC-01
+- **SEC-10** When you find a vulnerability, stop, fix critical findings before other work, rotate any exposed secret, and search the codebase for the same pattern. Check: the report lists the fix, the rotated secrets and the search command with its result.
+  Origin: adapted from ECC-main/rules/common/security.md: added the required report
+  Enforced by: review of the report
+  Related: SEC-01
