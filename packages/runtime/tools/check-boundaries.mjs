@@ -149,6 +149,36 @@ export function checkNoPluginNames(root) {
   return { violations };
 }
 
+/** Packages under the monorepo must not hard-code community/core plugin folder names (database-postgres is the image driver exception). */
+export function checkNoPluginFolderLiterals(monorepoRoot) {
+  const base = path.join(monorepoRoot, 'plugins');
+  /** @type {string[]} */
+  const names = [];
+  if (fs.existsSync(base)) {
+    for (const entry of fs.readdirSync(base, { withFileTypes: true })) {
+      if (entry.isDirectory() && entry.name !== 'node_modules' && entry.name !== 'database-postgres')
+        names.push(entry.name);
+    }
+  }
+  const packages = ['packages/runtime/src', 'packages/contracts/src', 'packages/plugin-sdk/src'];
+  /** @type {string[]} */
+  const violations = [];
+  for (const rel of packages) {
+    const dir = path.join(monorepoRoot, rel);
+    if (!fs.existsSync(dir)) continue;
+    for (const file of sourceFiles(dir)) {
+      const text = stripComments(fs.readFileSync(file, 'utf8'));
+      const relative = path.relative(monorepoRoot, file).split(path.sep).join('/');
+      for (const name of names) {
+        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (name.length >= 3 && new RegExp(`['"\`/]${escaped}['"\`/]`).test(text))
+          violations.push(`${relative}: names the plugin folder ${name}`);
+      }
+    }
+  }
+  return { violations };
+}
+
 export function checkBoundaries(root) {
   const violations = [];
   for (const file of listSourceFiles(root, 'src')) {
@@ -156,7 +186,12 @@ export function checkBoundaries(root) {
     for (const rule of RULES)
       for (const finding of rule.check(file, text)) violations.push(`${file}: ${rule.name}: ${finding}`);
   }
-  violations.push(...checkCorePlugins(root).violations, ...checkNoPluginNames(root).violations);
+  const monorepoRoot = path.resolve(root, '../..');
+  violations.push(
+    ...checkCorePlugins(root).violations,
+    ...checkNoPluginNames(root).violations,
+    ...checkNoPluginFolderLiterals(monorepoRoot).violations,
+  );
   return { violations };
 }
 
