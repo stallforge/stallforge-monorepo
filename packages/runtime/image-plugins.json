@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "plugins": [
+    {
+      "name": "database-postgres",
+      "sha256": "a3023e53b5525e5feeacd68b8c766de20a424c46c51902ec61a5b362a6d89bab"
+    }
+  ]
+}

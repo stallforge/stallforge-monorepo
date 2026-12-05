@@ -31,3 +31,9 @@ These steps are the owner's. An assistant may prepare them but must not do them,
 11. **First CI run.** Check that the test matrix passes on Node 26 and on Node 24.15 for the monorepo root.
 12. **Design choices to review.** Read the section "Design choices to review" in each plan summary. The main ones: plugin names have no npm-style scope; jobs are declared in the manifest and the plugin can only change their schedule; there is no logger area and no number-series area in version 0; an in-flight idempotency entry older than five minutes counts as abandoned; the exponent table is limited to the currencies listed; a column is filterable only when it is in a declared index.
 13. **Slots whose handler shape is pending.** Confirm the freeze `no-shape-pending` check stays green (every slot suite runs a shape case on its reference plugin).
+
+## Steps added by the PostgreSQL release
+
+19. **Second vendor result or waiver.** Run a second managed PostgreSQL vendor (not the one already exercised) with `packages/runtime/tools/vendor-probe.mjs`, or record a waiver of at least 40 characters. Set `second_vendor_result` (vendor label and date) or `second_vendor_waiver` in `owner-gates.json` yourself. Env files stay outside every repository.
+20. **RLS default decision.** Decide whether the row-level security backup stays on by default after the measured overhead. Record `rls_default_decided`.
+21. **Image plugin pin.** Confirm `packages/runtime/image-plugins.json` matches the hash from `plugins/database-postgres/tools/print-hash.mjs` before tagging a runtime image. database-postgres stays private and is not published; it ships only inside the runtime image. Publishing covers contracts, plugin-sdk and cli through the release workflow only (steps 14–18).

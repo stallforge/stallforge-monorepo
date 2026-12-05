@@ -132,6 +132,84 @@ export const PHASE_OWNER_ACTIONS = [
   'release_enabled_set',
 ];
 
+// Postgres-release owner keys for the monorepo. Publish of database-postgres is out of scope
+// (bundled in the runtime image only). Second-vendor keys are strings checked separately.
+export const POSTGRES_RELEASE_OWNER_ACTIONS = ['rls_default_decided'];
+
+/**
+ * pinFile: path to runtime image-plugins.json (or null)
+ * printedHash: hex from the plugin's print-hash tool (or null when not built)
+ */
+export function checkPluginPin({ pinFile, printedHash, plugin = 'database-postgres' }) {
+  if (printedHash === null || printedHash === undefined)
+    return result('plugin-pin', 'not_run', 'the plugin has no build hash to compare');
+  if (!pinFile || !fs.existsSync(pinFile)) return result('plugin-pin', 'fail', 'the runtime image pin file is missing');
+  let pins;
+  try {
+    pins = JSON.parse(fs.readFileSync(pinFile, 'utf8'));
+  } catch (error) {
+    return result('plugin-pin', 'fail', `pin file unreadable: ${error.message}`);
+  }
+  let expected = null;
+  if (Array.isArray(pins?.plugins)) {
+    const hit = pins.plugins.find((item) => item?.name === plugin);
+    expected = typeof hit?.sha256 === 'string' ? hit.sha256 : null;
+  } else {
+    const entry = pins?.[plugin] ?? pins?.pins?.[plugin];
+    expected = typeof entry === 'string' ? entry : (entry?.sha256 ?? null);
+  }
+  if (!expected) return result('plugin-pin', 'fail', `pin file has no entry for ${plugin}`);
+  return expected === printedHash
+    ? result('plugin-pin', 'pass', `${plugin} hash matches the image pin`)
+    : result('plugin-pin', 'fail', `${plugin} hash differs from the image pin`);
+}
+
+/** Second vendor result or a waiver of at least 40 characters. Gates file is read only. */
+export function checkSecondVendor(gates) {
+  const actions = gates?.owner_actions ?? {};
+  const resultText = actions.second_vendor_result;
+  const waiver = actions.second_vendor_waiver;
+  if (typeof resultText === 'string' && resultText.trim().length > 0)
+    return result('second-vendor', 'pass', `vendor result recorded: ${resultText.trim().slice(0, 80)}`);
+  if (typeof waiver === 'string' && waiver.trim().length >= 40)
+    return result('second-vendor', 'warn', 'one vendor (waiver recorded)');
+  if (typeof waiver === 'string' && waiver.trim().length > 0 && waiver.trim().length < 40)
+    return result('second-vendor', 'fail', 'second_vendor_waiver must be at least 40 characters');
+  return result('second-vendor', 'fail', 'neither second_vendor_result nor second_vendor_waiver is set');
+}
+
+/**
+ * scriptResults: [{ id, status: 'pass'|'fail'|'not_run'|'warn', message }]
+ * Typically check:all, check:n1, and optionally test:pg.
+ */
+export function checkPostgresRuntimeScripts(scriptResults) {
+  const failed = scriptResults.filter((item) => item.status === 'fail');
+  if (failed.length > 0)
+    return result('postgres-runtime', 'fail', failed.map((item) => `${item.id}: ${item.message}`).join('; '));
+  const warnings = scriptResults.filter((item) => item.status === 'not_run' || item.status === 'warn');
+  if (warnings.length > 0)
+    return result('postgres-runtime', 'warn', warnings.map((item) => `${item.id}: ${item.message}`).join('; '));
+  return result('postgres-runtime', 'pass', scriptResults.map((item) => item.id).join(', '));
+}
+
+export function checkPostgresReleaseOwnerActions(gates) {
+  const done = gates?.owner_actions ?? {};
+  const open = POSTGRES_RELEASE_OWNER_ACTIONS.filter((key) => done[key] !== true);
+  const vendorOpen =
+    !(typeof done.second_vendor_result === 'string' && done.second_vendor_result.trim()) &&
+    !(typeof done.second_vendor_waiver === 'string' && done.second_vendor_waiver.trim().length >= 40);
+  if (vendorOpen) open.push('second_vendor_result|second_vendor_waiver');
+  return open.length === 0
+    ? result('postgres-release-owner-actions', 'pass', 'every postgres release owner action is recorded')
+    : result('postgres-release-owner-actions', 'warn', `open owner actions: ${open.join(', ')}`);
+}
+
+/** Parse sha256 from print-hash stdout (ignores the trailing bytes line). */
+export function parsePrintedHash(stdout) {
+  const match = String(stdout ?? '').match(/sha256\s+([a-f0-9]{64})/i);
+  return match ? match[1] : null;
+}
+
 // report: { slots: [{ slot, ok, pending, failed }] }; expected: the slot names of the registry.
 export function checkNoShapePending(report, expected) {
   const seen = new Set((report?.slots ?? []).map((item) => item.slot));
@@ -379,6 +457,34 @@ export function main(argv) {
   results.push(checkMoneyGate(gates, fs.readFileSync(path.join(contracts, 'specs/money.md'), 'utf8'), release));
   results.push(checkOwnerActions(gates));
   results.push(checkPhaseOwnerActions(gates));
+  results.push(checkPostgresReleaseOwnerActions(gates));
+  results.push(checkSecondVendor(gates));
+
+  const pinFile = path.join(runtime, 'image-plugins.json');
+  const pluginRoot = path.join(root, 'plugins/database-postgres');
+  let printedHash = null;
+  const hashTool = path.join(pluginRoot, 'tools/print-hash.mjs');
+  if (fs.existsSync(hashTool)) {
+    const hashed = spawnSync(process.execPath, [hashTool], { cwd: pluginRoot, encoding: 'utf8' });
+    if (hashed.status === 0) printedHash = parsePrintedHash(hashed.stdout);
+  }
+  results.push(checkPluginPin({ pinFile, printedHash }));
+
+  if (!argv.includes('--skip-tests')) {
+    const runtimeScripts = [
+      run('check-all', 'npm', ['run', 'check:all', '-w', '@stallforge/runtime'], root),
+      run('check-n1', 'npm', ['run', 'check:n1', '-w', '@stallforge/runtime'], root),
+    ];
+    if (process.env.PG_TEST_URL && process.env.PG_PLUGIN_BUNDLE) {
+      runtimeScripts.push(run('test-pg', 'npm', ['run', 'test:pg', '-w', '@stallforge/runtime'], root));
+    } else {
+      runtimeScripts.push(result('test-pg', 'not_run', 'not run: PG_TEST_URL or PG_PLUGIN_BUNDLE missing'));
+    }
+    results.push(checkPostgresRuntimeScripts(runtimeScripts));
+  } else {
+    results.push(result('postgres-runtime', 'not_run', 'skipped by --skip-tests'));
+  }
+
   results.push(checkWorkspaceArtifacts([]));
   return finish(argv, results);
 }

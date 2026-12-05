@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -13,13 +14,18 @@ import {
   checkNoShapePending,
   checkOwnerActions,
   checkPhaseOwnerActions,
+  checkPluginPin,
+  checkPostgresReleaseOwnerActions,
+  checkPostgresRuntimeScripts,
   checkPrivate,
+  checkSecondVendor,
   checkSuites,
   checkWorkspaceArtifacts,
   exitCode,
   findFileLinks,
   PHASE_NODES,
   PHASE_OWNER_ACTIONS,
+  POSTGRES_RELEASE_OWNER_ACTIONS,
   result,
   verdict,
   WORKSPACE_ARTIFACTS,
@@ -179,6 +185,12 @@ test('the owner-actions list names every owner step, including the first push an
     'package list',
     'RELEASE_ENABLED',
     'dry-run',
+    'Steps added by the PostgreSQL release',
+    'second_vendor_result',
+    'second_vendor_waiver',
+    'rls_default_decided',
+    'image-plugins.json',
+    'database-postgres stays private',
   ]) {
     assert.ok(text.toLowerCase().includes(needle.toLowerCase()), needle);
   }
@@ -264,4 +276,60 @@ test('phase owner actions warn for missing keys and pass when every key is true'
   assert.match(checkPhaseOwnerActions({}).message, new RegExp(PHASE_OWNER_ACTIONS[0]));
   const done = { owner_actions: Object.fromEntries(PHASE_OWNER_ACTIONS.map((key) => [key, true])) };
   assert.equal(checkPhaseOwnerActions(done).status, 'pass');
+});
+
+test('second vendor needs a result or a long waiver', () => {
+  assert.equal(checkSecondVendor({ owner_actions: {} }).status, 'fail');
+  assert.equal(checkSecondVendor({ owner_actions: { second_vendor_result: 'Neon 2026-12-03' } }).status, 'pass');
+  assert.equal(
+    checkSecondVendor({
+      owner_actions: {
+        second_vendor_waiver: 'waived because only one managed postgres vendor is available in this milestone',
+      },
+    }).status,
+    'warn',
+  );
+  assert.equal(checkSecondVendor({ owner_actions: { second_vendor_waiver: 'too short' } }).status, 'fail');
+});
+
+test('plugin pin compares the printed hash to the image pin file', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pin-'));
+  const pinFile = path.join(dir, 'image-plugins.json');
+  const hash = 'a'.repeat(64);
+  fs.writeFileSync(pinFile, JSON.stringify({ format: 1, plugins: [{ name: 'database-postgres', sha256: hash }] }));
+  assert.equal(checkPluginPin({ pinFile, printedHash: hash }).status, 'pass');
+  assert.equal(checkPluginPin({ pinFile, printedHash: 'b'.repeat(64) }).status, 'fail');
+  assert.equal(checkPluginPin({ pinFile: path.join(dir, 'missing.json'), printedHash: hash }).status, 'fail');
+  assert.equal(checkPluginPin({ pinFile, printedHash: null }).status, 'not_run');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('postgres runtime aggregates check scripts', () => {
+  assert.equal(
+    checkPostgresRuntimeScripts([
+      { id: 'check-all', status: 'pass', message: 'ok' },
+      { id: 'check-n1', status: 'pass', message: 'ok' },
+      { id: 'test-pg', status: 'not_run', message: 'not run' },
+    ]).status,
+    'warn',
+  );
+  assert.equal(checkPostgresRuntimeScripts([{ id: 'check-all', status: 'fail', message: 'broken' }]).status, 'fail');
+});
+
+test('postgres release owner actions warn until rls and second vendor are recorded', () => {
+  assert.equal(checkPostgresReleaseOwnerActions({ owner_actions: {} }).status, 'warn');
+  assert.match(checkPostgresReleaseOwnerActions({ owner_actions: {} }).message, /rls_default_decided/);
+  assert.match(
+    checkPostgresReleaseOwnerActions({ owner_actions: {} }).message,
+    /second_vendor_result\|second_vendor_waiver/,
+  );
+  assert.ok(POSTGRES_RELEASE_OWNER_ACTIONS.includes('rls_default_decided'));
+  assert.equal(POSTGRES_RELEASE_OWNER_ACTIONS.includes('database_postgres_first_publish_done'), false);
+  const done = {
+    owner_actions: {
+      rls_default_decided: true,
+      second_vendor_waiver: 'waived because only one managed postgres vendor is available in this milestone',
+    },
+  };
+  assert.equal(checkPostgresReleaseOwnerActions(done).status, 'pass');
 });
