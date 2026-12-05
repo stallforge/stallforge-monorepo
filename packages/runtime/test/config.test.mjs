@@ -121,6 +121,16 @@ test('no message or summary ever contains a secret value', () => {
   assert.ok(summary.absent.includes('signingKey') && summary.port === 3000);
 });
 
+test('the unreviewed-plugins flag parses true and false, refuses other values and defaults to false', () => {
+  assert.equal(loadConfig({}).allowUnreviewedPlugins, false);
+  assert.equal(loadConfig({ [envName('ALLOW_UNREVIEWED_PLUGINS')]: 'true' }).allowUnreviewedPlugins, true);
+  assert.equal(loadConfig({ [envName('ALLOW_UNREVIEWED_PLUGINS')]: 'false' }).allowUnreviewedPlugins, false);
+  const problems = problemsOf({ [envName('ALLOW_UNREVIEWED_PLUGINS')]: 'yes' });
+  assert.equal(problems.length, 1);
+  assert.equal(problems[0].variable, envName('ALLOW_UNREVIEWED_PLUGINS'));
+  assert.match(problems[0].rule, /true or false/);
+});
+
 test('every variable appears in the configuration document', () => {
   const doc = fs.readFileSync(path.join(root, 'docs', 'configuration.md'), 'utf8');
   for (const setting of SETTINGS) assert.ok(doc.includes(`<PREFIX>_${setting.name}`), setting.name);

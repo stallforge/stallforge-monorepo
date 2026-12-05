@@ -104,6 +104,8 @@ function parseValue(setting, raw) {
         : { problem: 'must look like name@host' };
     case 'secret':
       return raw.length <= 8192 ? { value: raw } : { problem: 'is longer than 8192 characters' };
+    case 'bool':
+      return raw === 'true' || raw === 'false' ? { value: raw === 'true' } : { problem: 'must be true or false' };
     default:
       throw new Error(`unknown setting kind ${setting.kind}`);
   }
