@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
-import test from 'node:test';
+import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createTestkitAdapter } from '#sdk/conformance';
+import { applyTax, type PricedLine, type SlotTaxLine, splitInclusive } from '../src/index.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cartDir = path.resolve(here, '..');
@@ -27,7 +29,14 @@ async function withCommerce(run: (host: Host) => Promise<void>) {
   }
 }
 
-async function seedVariant(host: Host, sku: string, amount: string) {
+async function seedVariant(
+  host: Host,
+  sku: string,
+  amount: string,
+  options: { includes_tax?: boolean; tax_class?: string; currency?: string } = {},
+) {
+  const currency = options.currency ?? 'USD';
+  const taxClass = options.tax_class ?? 'standard';
   const created = await host.callRoute('catalog', {
     method: 'POST',
     path: '/products',
@@ -39,7 +48,7 @@ async function seedVariant(host: Host, sku: string, amount: string) {
       handle: `widget-${sku.toLowerCase()}`,
       price_min_minor: amount,
       available: true,
-      variants: [{ sku, weight_grams: 250, tax_class: 'standard' }],
+      variants: [{ sku, weight_grams: 250, tax_class: taxClass }],
     },
   });
   assert.equal(created.status, 201, JSON.stringify(created.body));
@@ -51,7 +60,12 @@ async function seedVariant(host: Host, sku: string, amount: string) {
     params: {},
     query: {},
     headers: {},
-    body: { variant_id: variantId, currency: 'USD', amount },
+    body: {
+      variant_id: variantId,
+      currency,
+      amount,
+      includes_tax: options.includes_tax === true,
+    },
   });
   assert.ok(priced.status === 200 || priced.status === 201, JSON.stringify(priced.body));
   return variantId;
@@ -285,6 +299,235 @@ test('snapshot prices lines, shipping and tax as digit strings; empty cart is ba
     assert.match(snap.shipping, /^\d+$/);
     assert.match(snap.tax, /^\d+$/);
     assert.match(snap.total, /^\d+$/);
+    assert.equal(BigInt(snap.subtotal) + BigInt(snap.shipping) + BigInt(snap.tax), BigInt(snap.total));
+    assert.equal(snap.lines[0].tax_class, 'standard');
+    assert.ok(Array.isArray(snap.lines[0].tax_lines));
+    assert.equal((snap.lines[0].tax_lines[0] as { rounding?: string | null }).rounding, 'half_up');
+  });
+});
+
+const priced = (
+  id: string,
+  unit: string,
+  quantity: number,
+  includesTax: boolean,
+  cls: string | null = null,
+): PricedLine => ({
+  line_id: id,
+  unit_price: unit,
+  quantity,
+  includes_tax: includesTax,
+  tax_class: cls,
+});
+
+const slot = (id: string, bps: number, tax: string, extra: Partial<SlotTaxLine> = {}): SlotTaxLine => ({
+  line_id: id,
+  tax,
+  rate_bps: bps,
+  name: 'GST',
+  jurisdiction: 'IN',
+  rounding: 'half_up',
+  ...extra,
+});
+
+describe('inclusive prices', () => {
+  test('an inclusive 1000 line at 1000 basis points has net 909, tax 91 and a cart total of 1000', () => {
+    assert.deepEqual(splitInclusive(1000n, 1000), { net: 909n, tax: 91n });
+    const cart = applyTax([priced('a', '1000', 1, true)], [slot('a', 1000, '100')], null);
+    assert.equal(cart.lines[0]?.net, '909');
+    assert.equal(cart.lines[0]?.tax, '91');
+    assert.equal(cart.lines[0]?.line_total, '1000');
+    assert.equal(cart.total, '1000');
+    assert.equal(cart.subtotal, '909');
+    assert.equal(cart.tax_total, '91');
+  });
+
+  test('the tax of an inclusive line is rounded, and net is gross minus tax', () => {
+    assert.deepEqual(splitInclusive(1005n, 1000), { net: 914n, tax: 91n });
+    assert.deepEqual(splitInclusive(55n, 1000), { net: 50n, tax: 5n });
+    assert.deepEqual(splitInclusive(11n, 5000), { net: 7n, tax: 4n });
+    assert.deepEqual(splitInclusive(1000n, 0), { net: 1000n, tax: 0n });
+  });
+
+  test('a mixed cart adds up: subtotal plus shipping plus tax equals the sum of the line totals plus shipping and its tax', () => {
+    const cart = applyTax(
+      [priced('x', '1000', 2, false), priced('i', '1000', 1, true)],
+      [slot('x', 800, '160'), slot('i', 1000, '100')],
+      { amount: '500', tax: '40' },
+    );
+    assert.equal(cart.subtotal, '2909');
+    assert.equal(cart.tax_total, String(160 + 91 + 40));
+    assert.equal(cart.total, String(2909 + 500 + 291));
+    const lineTotals = cart.lines.reduce((sum, line) => sum + BigInt(line.line_total), 0n);
+    assert.equal(BigInt(cart.total), lineTotals + BigInt(cart.shipping) + BigInt(cart.shipping_tax));
+  });
+
+  test('an exclusive line keeps the provider result whole and invents no rounding mode', () => {
+    const cart = applyTax(
+      [priced('x', '1000', 1, false, 'reduced')],
+      [{ line_id: 'x', tax: '50', rate_bps: 500, name: 'Reduced', jurisdiction: null }],
+      null,
+    );
+    assert.deepEqual(cart.lines[0]?.tax_lines, [
+      { jurisdiction: null, rate_bps: 500, tax: '50', rounding: null, name: 'Reduced' },
+    ]);
+    assert.equal(cart.lines[0]?.tax_class, 'reduced');
+  });
+
+  test('an inclusive line records the rate the provider named and the half-up rounding the cart used', () => {
+    const cart = applyTax([priced('i', '1000', 1, true)], [slot('i', 1000, '100', { rounding: 'half_even' })], null);
+    assert.deepEqual(cart.lines[0]?.tax_lines, [
+      { jurisdiction: 'IN', rate_bps: 1000, tax: '91', rounding: 'half_up', name: 'GST' },
+    ]);
+  });
+
+  test('a missing or extra tax result is an internal error', () => {
+    const lines = [priced('a', '100', 1, false), priced('b', '100', 1, false)];
+    assert.throws(
+      () => applyTax(lines, [slot('a', 0, '0')], null),
+      (error: unknown) =>
+        typeof error === 'object' && error !== null && (error as { code?: string }).code === 'internal_error',
+    );
+    assert.throws(
+      () => applyTax(lines, [slot('a', 0, '0'), slot('b', 0, '0'), slot('c', 0, '0')], null),
+      (error: unknown) =>
+        typeof error === 'object' && error !== null && (error as { code?: string }).code === 'internal_error',
+    );
+  });
+});
+
+describe('inclusive golden vectors', () => {
+  test('plain keep_gross half-up vectors reproduce tax per line and the grand total', () => {
+    const raw: unknown = JSON.parse(
+      fs.readFileSync(new URL('../../../packages/contracts/vectors/money-vectors.json', import.meta.url), 'utf8'),
+    );
+    assert.ok(Array.isArray(raw));
+    type Vector = {
+      id: string;
+      inclusive_policy: string | null;
+      rounding_mode: string;
+      order_discount_fixed_minor: string | null;
+      lines: Array<{
+        id: string;
+        unit_price_minor: string;
+        qty: number;
+        rate_bp: number;
+        discount_pct_bp: number | null;
+        free_shipping: boolean;
+      }>;
+      expected: {
+        lines: Record<string, { tax: string; total: string }>;
+        order: { grand_total: string; tax_total: string };
+      };
+    };
+    const eligible = (raw as Vector[]).filter(
+      (vector) =>
+        vector.inclusive_policy === 'keep_gross' &&
+        vector.rounding_mode === 'half_up' &&
+        vector.order_discount_fixed_minor === null &&
+        vector.lines.every((line) => line.discount_pct_bp === null && !line.free_shipping),
+    );
+    assert.ok(eligible.length > 0);
+    let inclusiveLines = 0;
+    for (const vector of eligible) {
+      const lines = vector.lines.map((line) => priced(line.id, line.unit_price_minor, line.qty, true));
+      const results = vector.lines.map((line) => slot(line.id, line.rate_bp, '0'));
+      const cart = applyTax(lines, results, null);
+      inclusiveLines += cart.lines.length;
+      for (const line of cart.lines) {
+        assert.equal(line.tax, vector.expected.lines[line.line_id]?.tax, `${vector.id} ${line.line_id}`);
+        assert.equal(line.line_total, vector.expected.lines[line.line_id]?.total, `${vector.id} ${line.line_id}`);
+      }
+      assert.equal(cart.total, vector.expected.order.grand_total, vector.id);
+      assert.equal(cart.tax_total, vector.expected.order.tax_total, vector.id);
+    }
+    assert.equal(inclusiveLines, 20);
+  });
+});
+
+test('a mixed inclusive and exclusive cart snapshot totals the parts', async () => {
+  await withCommerce(async (host) => {
+    await host.callRoute('tax-manual', {
+      method: 'PUT',
+      path: '/rates',
+      params: {},
+      query: {},
+      headers: {},
+      body: {
+        country: 'US',
+        tax_class: 'standard',
+        rate_bps: 1000,
+        name: 'US 10',
+        jurisdiction: 'US',
+      },
+    });
+    const exclusiveId = await seedVariant(host, 'MIX-EX', '1000', { includes_tax: false });
+    const inclusiveId = await seedVariant(host, 'MIX-IN', '1000', { includes_tax: true });
+    const optionId = await seedShipping(host);
+    const made = await host.callRoute('cart', {
+      method: 'POST',
+      path: '/carts',
+      params: {},
+      query: {},
+      headers: {},
+      body: { currency: 'USD', country: 'US' },
+    });
+    const cartId = (made.body as { id: string }).id;
+    await host.callRoute('cart', {
+      method: 'POST',
+      path: `/carts/${cartId}/lines`,
+      params: { id: cartId },
+      query: {},
+      headers: {},
+      body: { variant_id: exclusiveId, quantity: 1 },
+    });
+    await host.callRoute('cart', {
+      method: 'POST',
+      path: `/carts/${cartId}/lines`,
+      params: { id: cartId },
+      query: {},
+      headers: {},
+      body: { variant_id: inclusiveId, quantity: 1 },
+    });
+    await host.callRoute('cart', {
+      method: 'PUT',
+      path: `/carts/${cartId}/shipping`,
+      params: { id: cartId },
+      query: {},
+      headers: {},
+      body: { option_id: optionId },
+    });
+
+    const snap = (await host.callHandler('cart', 'snapshot', { cart_id: cartId })) as {
+      subtotal: string;
+      shipping: string;
+      tax: string;
+      shipping_tax: string;
+      total: string;
+      lines: Array<{
+        includes_tax: boolean;
+        line_total: string;
+        tax: string;
+        net: string;
+        tax_lines: Array<{ rate_bps: number; tax: string; rounding: string | null }>;
+      }>;
+    };
+
+    const exclusive = snap.lines.find((line) => line.includes_tax === false);
+    const inclusive = snap.lines.find((line) => line.includes_tax === true);
+    assert.ok(exclusive);
+    assert.ok(inclusive);
+    assert.equal(exclusive.net, '1000');
+    assert.equal(exclusive.tax, '100');
+    assert.equal(exclusive.line_total, '1100');
+    assert.equal(inclusive.net, '909');
+    assert.equal(inclusive.tax, '91');
+    assert.equal(inclusive.line_total, '1000');
+    assert.equal(snap.subtotal, '1909');
+    assert.equal(snap.shipping, '500');
+    assert.equal(snap.shipping_tax, '50');
+    assert.equal(snap.tax, '241');
+    assert.equal(snap.total, '2650');
     assert.equal(BigInt(snap.subtotal) + BigInt(snap.shipping) + BigInt(snap.tax), BigInt(snap.total));
   });
 });

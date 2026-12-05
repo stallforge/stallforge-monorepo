@@ -1,10 +1,138 @@
 import type { Plain, PluginContext, PluginModule } from '#sdk';
-import { exponentFor, parseMinor } from '#sdk/money';
+import { exponentFor, parseMinor, roundDiv } from '#sdk/money';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
 
 const fail = (code: string, message: string, details?: Record<string, Plain>) =>
   Object.assign(new Error(message), { code, ...(details ? { details } : {}) });
+
+const BP = 10000n;
+
+export type PricedLine = {
+  line_id: string;
+  unit_price: string;
+  quantity: number;
+  includes_tax: boolean;
+  tax_class: string | null;
+};
+export type SlotTaxLine = {
+  line_id: string;
+  tax: string;
+  rate_bps: number;
+  name: string;
+  jurisdiction?: string | null;
+  rounding?: string;
+};
+export type TaxLine = {
+  jurisdiction: string | null;
+  rate_bps: number;
+  tax: string;
+  rounding: string | null;
+  name: string;
+};
+export type TaxedLine = {
+  line_id: string;
+  quantity: number;
+  unit_price: string;
+  includes_tax: boolean;
+  tax_class: string | null;
+  net: string;
+  tax: string;
+  line_total: string;
+  tax_lines: TaxLine[];
+};
+export type TaxedCart = {
+  lines: TaxedLine[];
+  subtotal: string;
+  shipping: string;
+  shipping_tax: string;
+  tax_total: string;
+  total: string;
+};
+
+/** Inclusive prices: round the tax share of the gross; net is the remainder. */
+export function splitInclusive(gross: bigint, rateBps: number): { net: bigint; tax: bigint } {
+  const rate = BigInt(rateBps);
+  const tax = roundDiv(gross * rate, BP + rate, 'half_up');
+  return { net: gross - tax, tax };
+}
+
+/**
+ * Combine priced lines with the tax slot answer.
+ * Inclusive lines keep the listed price; exclusive lines add tax on top.
+ */
+export function applyTax(
+  lines: PricedLine[],
+  slotLines: SlotTaxLine[],
+  shipping: { amount: string; tax: string } | null,
+): TaxedCart {
+  if (slotLines.length !== lines.length) {
+    throw fail('internal_error', 'the tax provider answered for a different set of lines');
+  }
+  const byId = new Map(slotLines.map((entry) => [entry.line_id, entry]));
+  if (byId.size !== slotLines.length) {
+    throw fail('internal_error', 'the tax provider repeated a line');
+  }
+
+  let subtotal = 0n;
+  let taxTotal = 0n;
+  const taxed = lines.map((line): TaxedLine => {
+    const answer = byId.get(line.line_id);
+    if (answer === undefined) {
+      throw fail('internal_error', `the tax provider gave no result for line ${line.line_id}`);
+    }
+    const gross = parseMinor(line.unit_price, 'unit_price') * BigInt(line.quantity);
+    let net = gross;
+    let tax: bigint;
+    let taxLine: TaxLine;
+    if (line.includes_tax) {
+      const split = splitInclusive(gross, answer.rate_bps);
+      net = split.net;
+      tax = split.tax;
+      taxLine = {
+        jurisdiction: answer.jurisdiction ?? null,
+        rate_bps: answer.rate_bps,
+        tax: tax.toString(),
+        rounding: 'half_up',
+        name: answer.name,
+      };
+    } else {
+      tax = parseMinor(answer.tax, 'tax');
+      taxLine = {
+        jurisdiction: answer.jurisdiction ?? null,
+        rate_bps: answer.rate_bps,
+        tax: answer.tax,
+        rounding: answer.rounding ?? null,
+        name: answer.name,
+      };
+    }
+    subtotal += net;
+    taxTotal += tax;
+    return {
+      line_id: line.line_id,
+      quantity: line.quantity,
+      unit_price: line.unit_price,
+      includes_tax: line.includes_tax,
+      tax_class: line.tax_class,
+      net: net.toString(),
+      tax: tax.toString(),
+      line_total: (net + tax).toString(),
+      tax_lines: [taxLine],
+    };
+  });
+
+  const shippingAmount = shipping === null ? 0n : parseMinor(shipping.amount, 'shipping');
+  const shippingTax = shipping === null ? 0n : parseMinor(shipping.tax, 'shipping_tax');
+  taxTotal += shippingTax;
+  return {
+    lines: taxed,
+    subtotal: subtotal.toString(),
+    shipping: shippingAmount.toString(),
+    shipping_tax: shippingTax.toString(),
+    tax_total: taxTotal.toString(),
+    total: (subtotal + shippingAmount + taxTotal).toString(),
+  };
+}
 
 function asRecord(value: unknown): Record<string, Plain> | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -59,12 +187,6 @@ async function linesFor(ctx: PluginContext, cartId: string): Promise<Row[]> {
 
 function minorProduct(unitPrice: string, quantity: number): string {
   return String(parseMinor(unitPrice, 'unit_price') * BigInt(quantity));
-}
-
-function minorSum(values: string[]): string {
-  let total = 0n;
-  for (const value of values) total += parseMinor(value, 'amount');
-  return String(total);
 }
 
 // biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
@@ -197,22 +319,30 @@ export const handlers = {
       plugin: 'pricing',
       service: 'price_lines',
       input: { currency, lines: lineInputs },
-    })) as { lines?: Array<{ variant_id: string; quantity: number; unit_price: string }> };
+    })) as {
+      lines?: Array<{
+        variant_id: string;
+        quantity: number;
+        unit_price: string;
+        includes_tax?: boolean;
+      }>;
+    };
     const priceByVariant = new Map((priced.lines ?? []).map((line) => [line.variant_id, line]));
 
-    type SnapLine = {
+    type DraftLine = {
       line_id: string;
       variant_id: string;
       title: string;
       sku: string;
       quantity: number;
       unit_price: string;
-      line_total: string;
+      includes_tax: boolean;
       tax_class: string;
-      tax_lines: Plain[];
+      gross: string;
     };
-    const snapLines: SnapLine[] = [];
+    const draftLines: DraftLine[] = [];
     const taxInputLines: Plain[] = [];
+    const pricedForTax: PricedLine[] = [];
     for (const [index, line] of lineInputs.entries()) {
       const price = priceByVariant.get(line.variant_id);
       if (!price) {
@@ -224,24 +354,33 @@ export const handlers = {
       if (!variant) {
         throw fail('not_found', `variant ${line.variant_id} was not found`, { variant_id: line.variant_id });
       }
-      const lineTotal = minorProduct(String(price.unit_price), line.quantity);
+      const taxClass = String(variant.tax_class ?? 'standard');
+      const includesTax = price.includes_tax === true;
+      const gross = minorProduct(String(price.unit_price), line.quantity);
       const lineId = `l${index + 1}`;
-      snapLines.push({
+      draftLines.push({
         line_id: lineId,
         variant_id: line.variant_id,
         title: String(variant.product_title ?? ''),
         sku: String(variant.sku ?? ''),
         quantity: line.quantity,
         unit_price: String(price.unit_price),
-        line_total: lineTotal,
-        tax_class: String(variant.tax_class ?? 'standard'),
-        tax_lines: [],
+        includes_tax: includesTax,
+        tax_class: taxClass,
+        gross,
       });
       taxInputLines.push({
         line_id: lineId,
-        amount: lineTotal,
-        tax_class: String(variant.tax_class ?? 'standard'),
+        amount: gross,
+        tax_class: taxClass,
         quantity: line.quantity,
+      });
+      pricedForTax.push({
+        line_id: lineId,
+        unit_price: String(price.unit_price),
+        quantity: line.quantity,
+        includes_tax: includesTax,
+        tax_class: taxClass,
       });
     }
 
@@ -282,29 +421,53 @@ export const handlers = {
         shipping,
       },
     })) as {
-      lines?: Array<{ line_id: string; tax: string; rate_bps: number; name: string; jurisdiction?: string | null }>;
+      lines?: Array<{
+        line_id: string;
+        tax: string;
+        rate_bps: number;
+        name: string;
+        jurisdiction?: string | null;
+        rounding?: string;
+      }>;
       shipping_tax?: string;
       total_tax?: string;
     };
 
-    const taxByLine = new Map((tax.lines ?? []).map((entry) => [entry.line_id, entry]));
-    for (const line of snapLines) {
-      const taxed = taxByLine.get(String(line.line_id));
-      line.tax_lines = taxed
-        ? [
-            {
-              tax: String(taxed.tax),
-              rate_bps: taxed.rate_bps,
-              name: taxed.name,
-              jurisdiction: taxed.jurisdiction ?? null,
-            },
-          ]
-        : [];
-    }
+    const slotLines: SlotTaxLine[] = (tax.lines ?? []).map((entry) => ({
+      line_id: String(entry.line_id),
+      tax: String(entry.tax),
+      rate_bps: Number(entry.rate_bps),
+      name: String(entry.name),
+      jurisdiction: entry.jurisdiction ?? null,
+      rounding: entry.rounding,
+    }));
+    const applied = applyTax(
+      pricedForTax,
+      slotLines,
+      optionId === null ? null : { amount: shipping, tax: String(tax.shipping_tax ?? '0') },
+    );
+    const appliedById = new Map(applied.lines.map((line) => [line.line_id, line]));
 
-    const subtotal = minorSum(snapLines.map((line) => String(line.line_total)));
-    const taxTotal = String(tax.total_tax ?? '0');
-    const total = minorSum([subtotal, shipping, taxTotal]);
+    const snapLines = draftLines.map((draft) => {
+      const taxed = appliedById.get(draft.line_id);
+      if (taxed === undefined) {
+        throw fail('internal_error', `missing tax result for line ${draft.line_id}`);
+      }
+      return {
+        line_id: draft.line_id,
+        variant_id: draft.variant_id,
+        title: draft.title,
+        sku: draft.sku,
+        quantity: draft.quantity,
+        unit_price: draft.unit_price,
+        line_total: taxed.line_total,
+        net: taxed.net,
+        tax: taxed.tax,
+        includes_tax: draft.includes_tax,
+        tax_class: draft.tax_class,
+        tax_lines: taxed.tax_lines,
+      };
+    });
 
     return {
       cart_id: cartId,
@@ -314,11 +477,11 @@ export const handlers = {
       shipping_option_id: optionId,
       shipping_provider: provider,
       lines: snapLines,
-      subtotal,
-      shipping,
-      tax: taxTotal,
-      shipping_tax: String(tax.shipping_tax ?? '0'),
-      total,
+      subtotal: applied.subtotal,
+      shipping: applied.shipping,
+      tax: applied.tax_total,
+      shipping_tax: applied.shipping_tax,
+      total: applied.total,
     };
   },
 };
