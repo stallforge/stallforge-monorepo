@@ -3,6 +3,20 @@
   "note": "Events a slot defines. A plugin lists the events it emits in its manifest. Additions go through the RFC process.",
   "events": [
     {
+      "name": "order.placed",
+      "slot": null,
+      "status": "experimental",
+      "description": "An order was written and its stock hold was committed.",
+      "payload_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["order_id"],
+        "properties": {
+          "order_id": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    {
       "name": "payment.status_changed",
       "slot": "payment",
       "status": "experimental",

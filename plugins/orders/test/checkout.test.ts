@@ -1,0 +1,240 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createTestkitAdapter } from '#sdk/conformance';
+import { setKillAfter } from '../src/checkout.ts';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const ordersDir = path.resolve(here, '..');
+const pluginsRoot = path.resolve(here, '../..');
+
+type Host = Awaited<ReturnType<ReturnType<typeof createTestkitAdapter>['create']>>;
+
+const deps = ['catalog', 'pricing', 'inventory', 'shipping-manual', 'tax-manual', 'payment-manual', 'cart'] as const;
+
+const liveSeries = {
+  name: 'live',
+  prefix: 'ORD-',
+  include_year: false,
+  pad_width: 6,
+  start: 1,
+  scope_level: 'store' as const,
+};
+
+async function withHost(run: (host: Host) => Promise<void>) {
+  const host = await createTestkitAdapter().create({ numberSeries: [liveSeries] });
+  try {
+    for (const name of deps) {
+      const loaded = await host.load(path.join(pluginsRoot, name));
+      assert.equal(loaded.state, 'active', `${name}: ${loaded.errors.join('; ')}`);
+    }
+    const orders = await host.load(ordersDir);
+    assert.equal(orders.state, 'active', orders.errors.join('; '));
+    await run(host);
+  } finally {
+    setKillAfter(null);
+    await host.close();
+  }
+}
+
+async function seedCart(host: Host, sku: string, amount: string, quantity = 1) {
+  const created = await host.callRoute('catalog', {
+    method: 'POST',
+    path: '/products',
+    params: {},
+    query: {},
+    headers: {},
+    body: {
+      title: `Order ${sku}`,
+      handle: `order-${sku.toLowerCase()}`,
+      price_min_minor: amount,
+      available: true,
+      variants: [{ sku, weight_grams: 250, tax_class: 'standard' }],
+    },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const variantId = (created.body as { variants: Array<{ id: string }> }).variants[0].id;
+
+  await host.callRoute('pricing', {
+    method: 'PUT',
+    path: '/prices',
+    params: {},
+    query: {},
+    headers: {},
+    body: { variant_id: variantId, currency: 'USD', amount },
+  });
+  await host.callRoute('inventory', {
+    method: 'PUT',
+    path: '/levels',
+    params: {},
+    query: {},
+    headers: {},
+    body: {
+      variant_id: variantId,
+      location_id: 'main',
+      available: 10,
+      manage_inventory: true,
+      allow_backorder: false,
+    },
+  });
+  const option = await host.callRoute('shipping-manual', {
+    method: 'PUT',
+    path: '/options',
+    params: {},
+    query: {},
+    headers: {},
+    body: {
+      label: 'US Flat',
+      amount: '500',
+      currency: 'USD',
+      estimated_days: 3,
+      countries: ['US'],
+    },
+  });
+  const optionId = (option.body as { id: string }).id;
+
+  const cart = await host.callRoute('cart', {
+    method: 'POST',
+    path: '/carts',
+    params: {},
+    query: {},
+    headers: {},
+    body: { currency: 'USD', country: 'US' },
+  });
+  const cartId = (cart.body as { id: string }).id;
+  await host.callRoute('cart', {
+    method: 'POST',
+    path: `/carts/${cartId}/lines`,
+    params: { id: cartId },
+    query: {},
+    headers: {},
+    body: { variant_id: variantId, quantity },
+  });
+  await host.callRoute('cart', {
+    method: 'PUT',
+    path: `/carts/${cartId}/shipping`,
+    params: { id: cartId },
+    query: {},
+    headers: {},
+    body: { option_id: optionId },
+  });
+
+  return { cartId, variantId, amount };
+}
+
+function checkout(host: Host, cartId: string, key: string, token = 'tok_ok') {
+  return host.callRoute('orders', {
+    method: 'POST',
+    path: '/checkout',
+    params: {},
+    query: {},
+    headers: { 'idempotency-key': key },
+    body: { cart_id: cartId, payment: { provider: 'payment-manual', token } },
+  });
+}
+
+test('checkout places one order; replay with the same key returns it', async () => {
+  await withHost(async (host) => {
+    const { cartId, amount } = await seedCart(host, 'ORD-1', '1299', 2);
+    const key = 'attempt-happy-1';
+
+    const first = await checkout(host, cartId, key);
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    const order = first.body as {
+      id: string;
+      number: string;
+      state: string;
+      payment_state: string;
+      total: string;
+      lines: Array<{ unit_price: string; quantity: number; sku: string }>;
+    };
+    assert.equal(typeof order.number, 'string');
+    assert.ok(order.number.length > 0);
+    assert.equal(order.state, 'open');
+    assert.equal(order.payment_state, 'authorized');
+    assert.equal(order.lines.length, 1);
+    assert.equal(order.lines[0].unit_price, amount);
+    assert.equal(order.lines[0].quantity, 2);
+    assert.equal(order.total, String(BigInt(amount) * 2n + 500n));
+
+    const replay = await checkout(host, cartId, key);
+    assert.equal(replay.status, 201, JSON.stringify(replay.body));
+    assert.equal((replay.body as { id: string }).id, order.id);
+
+    const got = await host.callRoute('orders', {
+      method: 'GET',
+      path: `/orders/${order.id}`,
+      params: { id: order.id },
+      query: {},
+      headers: {},
+      body: null,
+    });
+    assert.equal(got.status, 200);
+
+    const emitted = host.emitted().filter((e) => e.name === 'order.placed' && e.source === 'orders');
+    assert.equal(emitted.length, 1);
+  });
+});
+
+test('stopping after each saga step and retrying yields one order', async () => {
+  await withHost(async (host) => {
+    for (const step of ['snapshot', 'reserve', 'authorize', 'allocate', 'insert_order', 'placed', 'commit', 'emit']) {
+      const { cartId } = await seedCart(host, `KILL-${step}`, '1000', 1);
+      const killKey = `kill-${step}`;
+      setKillAfter(step);
+      const killed = await checkout(host, cartId, killKey);
+      assert.notEqual(
+        killed.status,
+        201,
+        `expected kill at ${step}, got ${killed.status} ${JSON.stringify(killed.body)}`,
+      );
+      setKillAfter(null);
+      const recovered = await checkout(host, cartId, killKey);
+      assert.equal(recovered.status, 201, `recover after ${step}: ${JSON.stringify(recovered.body)}`);
+    }
+
+    const placed = host.emitted().filter((e) => e.name === 'order.placed' && e.source === 'orders');
+    assert.equal(placed.length, 8);
+  });
+});
+
+test('checkout refuses client totals and failed authorization leaves no order', async () => {
+  await withHost(async (host) => {
+    const { cartId } = await seedCart(host, 'ORD-FAIL', '800', 1);
+
+    const withTotal = await host.callRoute('orders', {
+      method: 'POST',
+      path: '/checkout',
+      params: {},
+      query: {},
+      headers: { 'idempotency-key': 'bad-total' },
+      body: {
+        cart_id: cartId,
+        total: '1',
+        payment: { provider: 'payment-manual', token: 'tok_ok' },
+      },
+    });
+    assert.equal((withTotal.body as { error?: { code?: string } }).error?.code, 'bad_input');
+
+    const withPrice = await host.callRoute('orders', {
+      method: 'POST',
+      path: '/checkout',
+      params: {},
+      query: {},
+      headers: { 'idempotency-key': 'bad-price' },
+      body: {
+        cart_id: cartId,
+        unit_price: '1',
+        payment: { provider: 'payment-manual', token: 'tok_ok' },
+      },
+    });
+    assert.equal((withPrice.body as { error?: { code?: string } }).error?.code, 'bad_input');
+
+    const declined = await checkout(host, cartId, 'attempt-fail', 'tok_fail');
+    assert.equal((declined.body as { error?: { code?: string } }).error?.code, 'card_declined');
+
+    const emitted = host.emitted().filter((e) => e.name === 'order.placed' && e.source === 'orders');
+    assert.equal(emitted.length, 0);
+  });
+});

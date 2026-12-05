@@ -16,4 +16,29 @@ export declare function runHostConformance(
     onlyCases?: string | string[] | null;
   },
 ): Promise<{ adapter: string; results: ConformanceResult[]; ok: boolean }>;
-export declare function createTestkitAdapter(): HostAdapter;
+export interface TestkitCreateOptions {
+  limits?: Record<string, unknown>;
+  numberSeries?: Array<{
+    name: string;
+    prefix?: string;
+    include_year: boolean;
+    pad_width: number;
+    start: number;
+    scope_level: 'store' | 'tenant';
+  }>;
+}
+export interface TestkitHost {
+  load(dir: string): Promise<{ name: string | null; state: string; code: string | null; errors: string[] }>;
+  close(): Promise<void>;
+  callRoute(
+    plugin: string,
+    request: unknown,
+  ): Promise<{ status: number; body: unknown; headers?: Record<string, string> }>;
+  callHandler(plugin: string, handler: string, input: unknown): Promise<unknown>;
+  emitted(): Array<{ source: string; name: string; payload: unknown }>;
+}
+export interface TestkitAdapter {
+  name: string;
+  create(options?: TestkitCreateOptions): Promise<TestkitHost>;
+}
+export declare function createTestkitAdapter(): TestkitAdapter;

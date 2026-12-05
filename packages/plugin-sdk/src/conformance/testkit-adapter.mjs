@@ -6,8 +6,8 @@ import { createLoopbackTransport } from '../transport-loopback.mjs';
 export function createTestkitAdapter() {
   return {
     name: 'testkit',
-    async create({ limits = {} } = {}) {
-      const host = createHost({ limits });
+    async create({ limits = {}, numberSeries = [] } = {}) {
+      const host = createHost({ limits, numberSeries });
       const transport = createLoopbackTransport(host);
       const loaded = new Map();
       return {

@@ -78,7 +78,12 @@ export const handlers = {
     const hasToken = typeof input.token === 'string' && input.token.length > 0;
     const hasPayload = input.provider_payload !== undefined && input.provider_payload !== null;
     if (!hasToken && !hasPayload) throw fail('bad_input', 'authorize needs token or provider_payload');
-    // Any token or payload is accepted; this provider never answers pending and never declines.
+    // Test convention: tok_fail declines so checkout can exercise the failure path.
+    if (hasToken && input.token === 'tok_fail') {
+      const next = await setStatus(ctx, row, { status: 'declined' });
+      return { status: next.status, code: 'card_declined', redirect_url: null };
+    }
+    // Any other token or payload is accepted; this provider never answers pending.
     const next = await setStatus(ctx, row, { status: 'authorized' });
     return { status: next.status, code: null, redirect_url: null };
   },
