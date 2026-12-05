@@ -1,0 +1,46 @@
+# Plugin data API (version 0.1.0, experimental)
+
+A plugin reaches data only through brokered, declarative operations on the tables it declared in its manifest. There is no raw SQL, no connection, no callback, no stream and no open transaction. Rows, filters and results are plain data (see the SDK plain-data rules). The input shape of every operation is in `schemas/data-api.schema.json`, and `src/data-api/reference-store.mjs` is the in-memory reference.
+
+## 1. Rows
+
+Every row has the host columns `id` (time-ordered uuid assigned by the host), `version` (integer, starts at 1), `created_at` and `updated_at` (ISO timestamps). The host also keeps the tenant and store columns and never shows them. A plugin cannot choose an id, cannot write a host column and cannot pass a scope. Column types: `text`, `integer`, `bigint_string`, `boolean`, `timestamp_iso`, `json`, `money`. Money and bigint values are strings of decimal digits, and the store enforces that: a JSON number in such a column is refused with `bad_input`.
+
+## 2. Operations
+
+| Operation               | Input                                                                                                   | Result                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `data.get`              | `table`, `id`, optional `fields`                                                                        | the row, or `not_found`                                            |
+| `data.list`             | `table`, optional `where`, `order_by`, `fields`, `limit` (1 to 200, default 50), `cursor`               | `items` and `next_cursor` (a string, or null on the last page)     |
+| `data.insert`           | `table`, `row`                                                                                          | the stored row; `conflict` on a duplicate unique key               |
+| `data.insert_if_absent` | `table`, `row`, `key` (a declared unique key)                                                           | `inserted` and the row; the existing row when it was already there |
+| `data.update`           | `table`, `id`, `patch`, `expected_version`                                                              | the new row; `version_conflict` when the version differs           |
+| `data.delete`           | `table`, `id`, optional `expected_version`                                                              | `{ deleted: true }`                                                |
+| `data.batch`            | `operations` (1 to 50 of insert, insert_if_absent, update, delete), optional `preconditions` (up to 20) | `results`, one per operation                                       |
+
+`data.batch` is all or nothing. Preconditions are checked first: `row_exists` (table and id), `row_absent` (table and a declared unique key with its values) and `version_is` (table, id and version). A precondition that does not hold fails the whole batch with `precondition_failed` and the index of the precondition. A failing operation undoes the earlier ones and reports `batch_index`. A duplicate-event check and its state change are one batch: a `row_absent` precondition on the event id, an insert of the event, and the update.
+
+## 3. Lists
+
+- **Cursor pagination.** `next_cursor` is an opaque string tied to the query that made it. A cursor from another query is `bad_cursor`.
+- **Filters.** `where` maps a column to a value (equality) or to an object with `eq`, `ne`, `gt`, `gte`, `lt`, `lte` or `in` (up to 50 values). No other operator exists.
+- **Sort.** `order_by` names one column and a direction. Ties are broken by `id`. Null sorts as the largest value.
+- **Allow-list.** A column can be filtered or sorted only if it is part of a declared index or unique key, or is `id`. Otherwise the call fails with `filter_not_allowed` or `sort_not_allowed`.
+- **Fields.** `fields` limits the columns returned; `id` is always returned.
+
+## 4. Named host operations (shapes only)
+
+Sensitive atomic work is a named, coarse operation that the host implements, never plugin SQL. Version 0 fixes the shapes; the implementations come with the stock and checkout work.
+
+- `stock.reserve`: input `cart_id`, `lines` (each `variant_id` and `quantity`), `hold_seconds`; result `reservation_id`, `state`, `expires_at`; fails with `conflict` and the `variant_id` when stock is not enough. The host uses a guarded conditional update and orders its locks by variant id.
+- `stock.release`: input `cart_id`; result the number of reservations released.
+- `cart.complete`: input `cart_id`; idempotent and serialized by a lock on the cart; result `order_id` and `created`.
+
+## 5. HTTP conventions for the public API
+
+- Pagination: query parameters `limit` and `cursor`; responses carry `next_cursor`.
+- Filters and sort: `filter[column]=value`, `filter[column][gt]=value`, `sort=column:asc`, `fields=a,b`. The same allow-list applies.
+- Errors: `{ "error": { "code", "message", "details", "request_id" } }` with a code from `error-codes.json` and the HTTP status listed there.
+- Version header and deprecation headers: `Api-Version`, `Deprecation` and `Sunset`, specified in `api-conventions.md`.
+- Bulk operations: a `batch` route per resource with the envelope, the 50-operation limit and the partial-failure rule in `api-conventions.md`.
+- Idempotency: see `idempotency.md`.

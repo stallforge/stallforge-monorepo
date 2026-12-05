@@ -1,0 +1,208 @@
+{
+  "format": 1,
+  "note": "Closed list. A code outside this list is a defect. Additions go through the RFC process. The HTTP error envelope and the SDK plain error use these same codes.",
+  "codes": [
+    {
+      "code": "bad_input",
+      "status": 400,
+      "category": "common",
+      "meaning": "The input does not match its schema or names something that is not declared."
+    },
+    { "code": "unauthenticated", "status": 401, "category": "common", "meaning": "No valid credentials." },
+    { "code": "forbidden", "status": 403, "category": "common", "meaning": "The caller may not do this." },
+    {
+      "code": "not_found",
+      "status": 404,
+      "category": "common",
+      "meaning": "The row or resource does not exist in this scope."
+    },
+    { "code": "conflict", "status": 409, "category": "common", "meaning": "A unique key already exists." },
+    {
+      "code": "payload_too_large",
+      "status": 413,
+      "category": "common",
+      "meaning": "The request or result is over the size limit."
+    },
+    { "code": "rate_limited", "status": 429, "category": "common", "meaning": "Too many requests." },
+    {
+      "code": "internal_error",
+      "status": 500,
+      "category": "common",
+      "meaning": "The host failed in a way the caller cannot fix."
+    },
+    {
+      "code": "unavailable",
+      "status": 503,
+      "category": "common",
+      "meaning": "The service cannot answer now; retry later."
+    },
+    {
+      "code": "version_conflict",
+      "status": 409,
+      "category": "data",
+      "meaning": "expected_version does not match the stored version."
+    },
+    {
+      "code": "precondition_failed",
+      "status": 412,
+      "category": "data",
+      "meaning": "A batch precondition did not hold; nothing was applied."
+    },
+    {
+      "code": "filter_not_allowed",
+      "status": 400,
+      "category": "data",
+      "meaning": "The column has no declared index and cannot be filtered."
+    },
+    {
+      "code": "sort_not_allowed",
+      "status": 400,
+      "category": "data",
+      "meaning": "The column has no declared index and cannot be sorted."
+    },
+    {
+      "code": "bad_cursor",
+      "status": 400,
+      "category": "data",
+      "meaning": "The cursor is malformed or belongs to another query."
+    },
+    {
+      "code": "idempotency_key_missing",
+      "status": 400,
+      "category": "idempotency",
+      "meaning": "A mutating call needs an Idempotency-Key header."
+    },
+    {
+      "code": "idempotency_key_reuse",
+      "status": 422,
+      "category": "idempotency",
+      "meaning": "The key was used with a different request body."
+    },
+    {
+      "code": "idempotency_in_flight",
+      "status": 409,
+      "category": "idempotency",
+      "meaning": "The first request with this key is still running; retry after the Retry-After delay."
+    },
+    {
+      "code": "capability_denied",
+      "status": 403,
+      "category": "host",
+      "meaning": "The plugin did not declare the capability this call needs."
+    },
+    {
+      "code": "not_plain",
+      "status": 400,
+      "category": "host",
+      "meaning": "A value that is not plain data crossed the SDK."
+    },
+    { "code": "unknown_plugin", "status": 404, "category": "host", "meaning": "No such plugin is attached." },
+    {
+      "code": "unknown_handler",
+      "status": 404,
+      "category": "host",
+      "meaning": "The plugin does not export that handler."
+    },
+    { "code": "unknown_method", "status": 400, "category": "host", "meaning": "The SDK method does not exist." },
+    {
+      "code": "event_not_declared",
+      "status": 403,
+      "category": "host",
+      "meaning": "The event is not in the manifest events list."
+    },
+    {
+      "code": "network_domain_denied",
+      "status": 403,
+      "category": "host",
+      "meaning": "The domain is not in the manifest network list."
+    },
+    {
+      "code": "network_address_denied",
+      "status": 403,
+      "category": "host",
+      "meaning": "The address is private, loopback or link-local."
+    },
+    { "code": "network_failed", "status": 502, "category": "host", "meaning": "The outbound call failed." },
+    {
+      "code": "network_timeout",
+      "status": 504,
+      "category": "host",
+      "meaning": "The outbound call took longer than timeout_ms."
+    },
+    {
+      "code": "bad_response_json",
+      "status": 502,
+      "category": "host",
+      "meaning": "response json was asked for and the body is not JSON."
+    },
+    {
+      "code": "secret_not_readable",
+      "status": 403,
+      "category": "host",
+      "meaning": "A secret setting is write-only; the plugin cannot read it."
+    },
+    {
+      "code": "secret_not_set",
+      "status": 409,
+      "category": "host",
+      "meaning": "A secret setting that the call names has no value."
+    },
+    { "code": "unknown_setting", "status": 404, "category": "host", "meaning": "The key is not a declared setting." },
+    {
+      "code": "slot_conflict",
+      "status": 409,
+      "category": "host",
+      "meaning": "A second plugin claimed an exclusive slot."
+    },
+    {
+      "code": "sdk_range_not_supported",
+      "status": 409,
+      "category": "host",
+      "meaning": "The plugin's sdk range does not accept the running SDK."
+    },
+    { "code": "manifest_invalid", "status": 422, "category": "host", "meaning": "The manifest failed validation." },
+    {
+      "code": "handler_failed",
+      "status": 500,
+      "category": "host",
+      "meaning": "A plugin handler threw an error without a listed code."
+    },
+    {
+      "code": "bad_webhook_response",
+      "status": 502,
+      "category": "host",
+      "meaning": "A webhook handler returned something other than status and body_text."
+    },
+    {
+      "code": "dispose_timeout",
+      "status": 500,
+      "category": "host",
+      "meaning": "dispose did not finish in time; the plugin was detached anyway."
+    },
+    {
+      "code": "amount_out_of_range",
+      "status": 400,
+      "category": "money",
+      "meaning": "An amount is larger than 9223372036854775807."
+    },
+    {
+      "code": "unknown_currency",
+      "status": 400,
+      "category": "money",
+      "meaning": "The currency code is not in the exponent table."
+    },
+    {
+      "code": "refund_rejected",
+      "status": 422,
+      "category": "payment",
+      "meaning": "A refund is more than the captured amount or is not allowed."
+    },
+    {
+      "code": "not_configured",
+      "status": 409,
+      "category": "payment",
+      "meaning": "The plugin lacks a setting it needs."
+    },
+    { "code": "card_declined", "status": 402, "category": "payment", "meaning": "The payment method was declined." }
+  ]
+}

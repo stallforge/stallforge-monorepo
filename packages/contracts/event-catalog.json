@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "note": "Events a slot defines. A plugin lists the events it emits in its manifest. Additions go through the RFC process.",
+  "events": [
+    {
+      "name": "payment.status_changed",
+      "slot": "payment",
+      "status": "experimental",
+      "description": "The stored status of a payment session changed.",
+      "payload_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session_id", "status"],
+        "properties": {
+          "session_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "status": {
+            "type": "string",
+            "enum": ["created", "requires_action", "authorized", "captured", "declined", "canceled", "refunded"]
+          }
+        }
+      }
+    },
+    {
+      "name": "payment.refunded",
+      "slot": "payment",
+      "status": "experimental",
+      "description": "A refund was created for a payment session.",
+      "payload_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session_id", "refund_key", "amount"],
+        "properties": {
+          "session_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "refund_key": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$"
+          }
+        }
+      }
+    },
+    {
+      "name": "payment.dispute_opened",
+      "slot": "payment",
+      "status": "experimental",
+      "description": "The provider opened a dispute on a captured payment.",
+      "payload_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session_id"],
+        "properties": {
+          "session_id": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    }
+  ]
+}
