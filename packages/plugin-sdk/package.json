@@ -13,6 +13,19 @@
       "types": "./types/sdk.d.ts",
       "default": "./src/index.mjs"
     },
+    "./host-contract": {
+      "types": "./types/host-contract.d.ts",
+      "default": "./src/host-contract.mjs"
+    },
+    "./conformance": {
+      "types": "./types/conformance.d.ts",
+      "default": "./src/conformance/index.mjs"
+    },
+    "./scan": {
+      "types": "./types/scan.d.ts",
+      "default": "./src/scan.mjs"
+    },
+    "./slot-suites": "./src/slot-suite.mjs",
     "./testkit": "./src/testkit.mjs",
     "./package.json": "./package.json"
   },

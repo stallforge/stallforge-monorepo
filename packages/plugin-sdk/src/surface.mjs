@@ -8,6 +8,12 @@ const exported = (name, signature) => ({
   signature,
   stability: 'experimental',
 });
+const subpath = (name, signature) => ({
+  id: `sdk:subpath.${name}`,
+  kind: 'subpath',
+  signature,
+  stability: 'experimental',
+});
 
 export const SDK_SURFACE = Object.freeze([
   method('data.get', 'data.get(input: GetInput): Promise<Row>'),
@@ -73,4 +79,15 @@ export const SDK_SURFACE = Object.freeze([
   exported('SDK_VERSION', 'const SDK_VERSION: string'),
   exported('loadPlugin', 'loadPlugin(options): Promise<LoadResult>'),
   exported('unloadPlugin', 'unloadPlugin(loaded, host, options?): Promise<UnloadResult>'),
+  subpath(
+    'host-contract',
+    'HOST_LIMITS, resolveLimits(partial), INSTANCE_METHODS, assertAdapter(adapter), assertInstance(instance), lowerHeaders(headers), matchRoute(template, path), normalizeRouteRequest(request), normalizeRouteAnswer(answer), errorAnswer(error), createGuard(options)',
+  ),
+  subpath('conformance', 'CONFORMANCE_GROUPS, runHostConformance(adapter, options), createTestkitAdapter()'),
+  subpath('scan', 'scan(source, options), formatFinding(finding, fileName), SCAN_RULES, SDK_PACKAGE'),
+  subpath('slot-suites', 'defineSuite(slot), runHostCases(suite), runPluginCases(suite, dir)'),
+  subpath(
+    'testkit',
+    'createFixture(options), baseManifest(extra), makePluginDir(options), trackTimers(), withTimerCheck(fn)',
+  ),
 ]);
