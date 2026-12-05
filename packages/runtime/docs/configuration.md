@@ -23,6 +23,8 @@ A secret also accepts a `_FILE` twin (for example `<PREFIX>_MASTER_KEY_FILE`) na
 | `<PREFIX>_SESSION_IDLE_HOURS`       | `24`                      | Idle session life, 1 to 720.                                                                                                                              |
 | `<PREFIX>_AUDIT_RETENTION_DAYS`     | `365`                     | Audit retention, 0 keeps everything.                                                                                                                      |
 | `<PREFIX>_DRAIN_MS`                 | `25000`                   | Shutdown drain time, 1000 to 120000.                                                                                                                      |
+| `<PREFIX>_GATE_DRAIN_MS`            | `10000`                   | Write-gate drain time for swaps and maintenance, 500 to 120000.                                                                                           |
+| `<PREFIX>_ACTIVATION`               | `swap`                    | Plugin activation mode: `swap` rebuilds the running application; `restart` only edits the plugin list and answers that a restart is required.             |
 | `<PREFIX>_ALLOW_UNREVIEWED_PLUGINS` | `false`                   | Reserved: unreviewed plugins need a process transport this version does not have; setting it to true makes `doctor` fail and changes nothing at run time. |
 
 See also [first-run.md](first-run.md) for the first start, setup token and headless administrator, [host-areas.md](host-areas.md) for the SDK methods plugins call through the host, and [trust-and-containment.md](trust-and-containment.md) for plugin trust, the in-process guard and approval.

@@ -45,6 +45,7 @@ export function createHostAreas({
   clock = () => new Date(),
   network = {},
   scope = platform,
+  allowRun = () => true,
 }) {
   const manifestOf = (name) => loader.manifestOf(name);
   let currentScope = scope;
@@ -58,7 +59,7 @@ export function createHostAreas({
     log,
     clock,
   });
-  const jobs = createJobs({ call: loader.call, manifestOf, isActive: loader.isActive, log, clock });
+  const jobs = createJobs({ call: loader.call, manifestOf, isActive: loader.isActive, log, clock, allowRun });
   const webhooks = createWebhooks({ call: loader.call, manifestOf, isActive: loader.isActive });
   const settingsArea = createSettingsArea({ settings, store, manifestOf });
   const cryptoArea = createCryptoArea({ secrets });

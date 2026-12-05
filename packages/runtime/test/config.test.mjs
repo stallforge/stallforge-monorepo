@@ -43,6 +43,13 @@ test('defaults load, values are typed, paths derive from the data folder, names 
     [config.port, config.host, config.logLevel, config.auditRetentionDays, config.masterKey],
     [3000, '127.0.0.1', 'info', 365, null],
   );
+  assert.equal(config.gateDrainMs, 10_000);
+  assert.equal(config.activation, 'swap');
+  assert.equal(loadConfig({ [envName('GATE_DRAIN_MS')]: '2500' }).gateDrainMs, 2500);
+  assert.equal(loadConfig({ [envName('ACTIVATION')]: 'restart' }).activation, 'restart');
+  assert.ok(problemsOf({ [envName('GATE_DRAIN_MS')]: '100' }).length >= 1);
+  assert.ok(problemsOf({ [envName('GATE_DRAIN_MS')]: '200000' }).length >= 1);
+  assert.ok(problemsOf({ [envName('ACTIVATION')]: 'hot' }).length >= 1);
   assert.equal(config.paths.systemDb, path.join(config.dataDir, 'system.db'));
   assert.ok(Object.isFrozen(config) && path.isAbsolute(config.dataDir));
   assert.deepEqual(derivePaths(config.dataDir), config.paths);

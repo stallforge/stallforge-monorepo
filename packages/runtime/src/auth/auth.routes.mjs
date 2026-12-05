@@ -34,6 +34,7 @@ export const routes = [
     ...common,
     method: 'POST',
     path: '/api/auth/sign-in',
+    gateExempt: true,
     policy: { public: true, reason: 'sign-in: the handler checks the credentials itself' },
     schema: {
       body: body(['email', 'password'], {
@@ -62,6 +63,7 @@ export const routes = [
     ...common,
     method: 'POST',
     path: '/api/auth/sign-out',
+    gateExempt: true,
     policy: signedIn,
     handler: guarded(async (ctx) => {
       await ctx.services.auth.signOut({ sessionId: ctx.actor.sessionId, actor: ctx.actor, requestId: ctx.requestId });
