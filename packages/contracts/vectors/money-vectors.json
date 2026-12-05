@@ -1,0 +1,1406 @@
+[
+  {
+    "id": "v01", "categories": ["tax_exclusive"], "description": "one USD line, 8.25 percent exclusive tax, fraction just under a half rounds up",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1999", "qty": 1, "rate_bp": 825, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "1999", "discount": "0", "taxable": "1999", "tax": "165", "total": "2164"}},
+      "order": {"subtotal": "1999", "discount_total": "0", "tax_total": "165", "grand_total": "2164"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 subtotal = 1999 x 1 = 1999; discount 0; taxable = 1999",
+      "L1 tax = 1999 x 825 / 10000 = 1649175 / 10000 = 164.9175, rounds to 165",
+      "L1 total = 1999 + 165 = 2164",
+      "order: subtotal 1999, discount 0, tax 165, grand total 2164"
+    ]
+  },
+  {
+    "id": "v02", "categories": ["tax_exclusive", "zero_rate"], "description": "USD line with a zero tax rate",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "2500", "qty": 2, "rate_bp": 0, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "5000", "discount": "0", "taxable": "5000", "tax": "0", "total": "5000"}},
+      "order": {"subtotal": "5000", "discount_total": "0", "tax_total": "0", "grand_total": "5000"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 subtotal = 2500 x 2 = 5000; discount 0; taxable 5000",
+      "L1 tax = 5000 x 0 / 10000 = 0",
+      "L1 total = 5000 + 0 = 5000",
+      "order: subtotal 5000, discount 0, tax 0, grand total 5000"
+    ]
+  },
+  {
+    "id": "v03", "categories": ["tax_exclusive", "per_line_rounding"], "description": "three lines of 33, 10 percent tax: each line rounds down, whole cart would round up",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "33", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "33", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L3", "kind": "item", "unit_price_minor": "33", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "33", "discount": "0", "taxable": "33", "tax": "3", "total": "36"},
+        "L2": {"subtotal": "33", "discount": "0", "taxable": "33", "tax": "3", "total": "36"},
+        "L3": {"subtotal": "33", "discount": "0", "taxable": "33", "tax": "3", "total": "36"}
+      },
+      "order": {"subtotal": "99", "discount_total": "0", "tax_total": "9", "grand_total": "108"},
+      "refunds": []
+    },
+    "worked": [
+      "each line: subtotal 33, discount 0, taxable 33",
+      "each line tax = 33 x 1000 / 10000 = 3.3, rounds to 3; line total = 33 + 3 = 36",
+      "order tax = 3 + 3 + 3 = 9 (the whole cart 99 x 10 percent = 9.9 would round to 10, so per-line rounding differs)",
+      "order: subtotal 99, discount 0, tax 9, grand total 36 + 36 + 36 = 108"
+    ]
+  },
+  {
+    "id": "v04", "categories": ["tax_exclusive", "per_line_rounding"], "description": "three lines of 5, 10 percent tax: each exact half rounds up, whole cart rounds to 2",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "5", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "5", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L3", "kind": "item", "unit_price_minor": "5", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "5", "discount": "0", "taxable": "5", "tax": "1", "total": "6"},
+        "L2": {"subtotal": "5", "discount": "0", "taxable": "5", "tax": "1", "total": "6"},
+        "L3": {"subtotal": "5", "discount": "0", "taxable": "5", "tax": "1", "total": "6"}
+      },
+      "order": {"subtotal": "15", "discount_total": "0", "tax_total": "3", "grand_total": "18"},
+      "refunds": []
+    },
+    "worked": [
+      "each line: subtotal 5, discount 0, taxable 5",
+      "each line tax = 5 x 1000 / 10000 = 0.5, exact half rounds up to 1; line total = 5 + 1 = 6",
+      "order tax = 1 + 1 + 1 = 3 (whole cart 15 x 10 percent = 1.5 would round to 2)",
+      "order: subtotal 15, discount 0, tax 3, grand total 18"
+    ]
+  },
+  {
+    "id": "v05", "categories": ["tax_exclusive", "per_line_rounding"], "description": "two lines of 14, 5 percent tax: each rounds up, whole cart rounds down",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "14", "qty": 1, "rate_bp": 500, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "14", "qty": 1, "rate_bp": 500, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "14", "discount": "0", "taxable": "14", "tax": "1", "total": "15"},
+        "L2": {"subtotal": "14", "discount": "0", "taxable": "14", "tax": "1", "total": "15"}
+      },
+      "order": {"subtotal": "28", "discount_total": "0", "tax_total": "2", "grand_total": "30"},
+      "refunds": []
+    },
+    "worked": [
+      "each line: subtotal 14, discount 0, taxable 14",
+      "each line tax = 14 x 500 / 10000 = 0.7, rounds to 1; line total = 14 + 1 = 15",
+      "order tax = 1 + 1 = 2 (whole cart 28 x 5 percent = 1.4 would round to 1)",
+      "order: subtotal 28, discount 0, tax 2, grand total 30"
+    ]
+  },
+  {
+    "id": "v06", "categories": ["tax_exclusive", "multiple_rates", "taxed_shipping"], "description": "two items and a taxed shipping line at three different rates",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1250", "qty": 2, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "899", "qty": 1, "rate_bp": 700, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "S1", "kind": "shipping", "unit_price_minor": "599", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "2500", "discount": "0", "taxable": "2500", "tax": "500", "total": "3000"},
+        "L2": {"subtotal": "899", "discount": "0", "taxable": "899", "tax": "63", "total": "962"},
+        "S1": {"subtotal": "599", "discount": "0", "taxable": "599", "tax": "60", "total": "659"}
+      },
+      "order": {"subtotal": "3998", "discount_total": "0", "tax_total": "623", "grand_total": "4621"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 subtotal = 1250 x 2 = 2500; tax = 2500 x 2000 / 10000 = 500; total = 3000",
+      "L2 subtotal = 899; tax = 899 x 700 / 10000 = 629300 / 10000 = 62.93, rounds to 63; total = 962",
+      "S1 subtotal = 599; tax = 599 x 1000 / 10000 = 59.9, rounds to 60; total = 659",
+      "order: subtotal 2500 + 899 + 599 = 3998; tax 500 + 63 + 60 = 623; grand total 3000 + 962 + 659 = 4621 (3998 + 623 = 4621)"
+    ]
+  },
+  {
+    "id": "v07", "categories": ["tax_exclusive", "taxed_shipping"], "description": "item and shipping at the same 8 percent rate",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "4000", "qty": 1, "rate_bp": 800, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "S1", "kind": "shipping", "unit_price_minor": "500", "qty": 1, "rate_bp": 800, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "4000", "discount": "0", "taxable": "4000", "tax": "320", "total": "4320"},
+        "S1": {"subtotal": "500", "discount": "0", "taxable": "500", "tax": "40", "total": "540"}
+      },
+      "order": {"subtotal": "4500", "discount_total": "0", "tax_total": "360", "grand_total": "4860"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 tax = 4000 x 800 / 10000 = 320; total = 4320",
+      "S1 tax = 500 x 800 / 10000 = 40; total = 540",
+      "order: subtotal 4500, tax 320 + 40 = 360, grand total 4320 + 540 = 4860"
+    ]
+  },
+  {
+    "id": "v08", "categories": ["tax_exclusive", "taxed_shipping", "multiple_rates"], "description": "shipping taxed at a higher rate than the item",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 500, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "S1", "kind": "shipping", "unit_price_minor": "799", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "1000", "discount": "0", "taxable": "1000", "tax": "50", "total": "1050"},
+        "S1": {"subtotal": "799", "discount": "0", "taxable": "799", "tax": "160", "total": "959"}
+      },
+      "order": {"subtotal": "1799", "discount_total": "0", "tax_total": "210", "grand_total": "2009"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 tax = 1000 x 500 / 10000 = 50; total = 1050",
+      "S1 tax = 799 x 2000 / 10000 = 159.8, rounds to 160; total = 799 + 160 = 959",
+      "order: subtotal 1000 + 799 = 1799; tax 50 + 160 = 210; grand total 1050 + 959 = 2009"
+    ]
+  },
+  {
+    "id": "v09", "categories": ["tax_exclusive", "free_shipping"], "description": "free-shipping promotion sets the shipping discount to its subtotal",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "3000", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "S1", "kind": "shipping", "unit_price_minor": "700", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": true}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "3000", "discount": "0", "taxable": "3000", "tax": "300", "total": "3300"},
+        "S1": {"subtotal": "700", "discount": "700", "taxable": "0", "tax": "0", "total": "0"}
+      },
+      "order": {"subtotal": "3700", "discount_total": "700", "tax_total": "300", "grand_total": "3300"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 tax = 3000 x 1000 / 10000 = 300; total = 3300",
+      "S1 subtotal 700; free shipping: discount = 700; taxable = 0; tax = 0; total = 0",
+      "order: subtotal 3700, discount 700, tax 300, grand total 3300 (3700 - 700 + 300)"
+    ]
+  },
+  {
+    "id": "v10", "categories": ["tax_exclusive", "free_shipping"], "description": "free shipping with two taxed items",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1500", "qty": 2, "rate_bp": 600, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "999", "qty": 1, "rate_bp": 600, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "S1", "kind": "shipping", "unit_price_minor": "1295", "qty": 1, "rate_bp": 600, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": true}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "3000", "discount": "0", "taxable": "3000", "tax": "180", "total": "3180"},
+        "L2": {"subtotal": "999", "discount": "0", "taxable": "999", "tax": "60", "total": "1059"},
+        "S1": {"subtotal": "1295", "discount": "1295", "taxable": "0", "tax": "0", "total": "0"}
+      },
+      "order": {"subtotal": "5294", "discount_total": "1295", "tax_total": "240", "grand_total": "4239"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 subtotal = 1500 x 2 = 3000; tax = 3000 x 600 / 10000 = 180; total = 3180",
+      "L2 tax = 999 x 600 / 10000 = 599400 / 10000 = 59.94, rounds to 60; total = 999 + 60 = 1059",
+      "S1 subtotal 1295, discount 1295, taxable 0, tax 0, total 0",
+      "order: subtotal 3000 + 999 + 1295 = 5294; discount 1295; tax 180 + 60 + 0 = 240; grand total 3180 + 1059 + 0 = 4239 (5294 - 1295 + 240 = 4239)"
+    ]
+  },
+  {
+    "id": "v11", "categories": ["tax_inclusive", "free_shipping", "keep_gross"], "description": "EUR inclusive prices with free shipping",
+    "currency": "EUR", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": "keep_gross",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "2400", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "S1", "kind": "shipping", "unit_price_minor": "590", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": true}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "2400", "discount": "0", "taxable": "2400", "tax": "400", "total": "2400"},
+        "S1": {"subtotal": "590", "discount": "590", "taxable": "0", "tax": "0", "total": "0"}
+      },
+      "order": {"subtotal": "2990", "discount_total": "590", "tax_total": "400", "grand_total": "2400"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 inclusive: tax = 2400 x 2000 / (10000 + 2000) = 4800000 / 12000 = 400; total = taxable = 2400",
+      "S1 free shipping: discount = 590; taxable 0; tax 0; total 0",
+      "order: subtotal 2990, discount 590, tax 400, grand total 2400"
+    ]
+  },
+  {
+    "id": "v12", "categories": ["tax_inclusive", "keep_gross"], "description": "EUR inclusive price with 19 percent tax",
+    "currency": "EUR", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": "keep_gross",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1999", "qty": 1, "rate_bp": 1900, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "1999", "discount": "0", "taxable": "1999", "tax": "319", "total": "1999"}},
+      "order": {"subtotal": "1999", "discount_total": "0", "tax_total": "319", "grand_total": "1999"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 taxable = 1999",
+      "L1 tax = 1999 x 1900 / 11900 = 3798100 / 11900 = 319.168..., rounds to 319 (11900 x 319 = 3796100, remainder 2000)",
+      "L1 total = taxable gross = 1999",
+      "order: subtotal 1999, discount 0, tax 319, grand total 1999"
+    ]
+  },
+  {
+    "id": "v13", "categories": ["tax_inclusive", "per_line_rounding", "keep_gross"], "description": "three inclusive lines of 1000 at 20 percent: each tax rounds up, whole cart is exact",
+    "currency": "EUR", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": "keep_gross",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L3", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "1000", "discount": "0", "taxable": "1000", "tax": "167", "total": "1000"},
+        "L2": {"subtotal": "1000", "discount": "0", "taxable": "1000", "tax": "167", "total": "1000"},
+        "L3": {"subtotal": "1000", "discount": "0", "taxable": "1000", "tax": "167", "total": "1000"}
+      },
+      "order": {"subtotal": "3000", "discount_total": "0", "tax_total": "501", "grand_total": "3000"},
+      "refunds": []
+    },
+    "worked": [
+      "each line tax = 1000 x 2000 / 12000 = 166.67, rounds to 167; total = 1000",
+      "order tax = 167 x 3 = 501 (the whole cart 3000 x 2000 / 12000 = 500 exactly, so per-line rounding differs)",
+      "order: subtotal 3000, discount 0, tax 501, grand total 3000"
+    ]
+  },
+  {
+    "id": "v14", "categories": ["tax_inclusive", "half_even", "per_line_rounding", "keep_gross"], "description": "five inclusive lines whose tax is an exact half, banker's rounding",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_even", "inclusive_policy": "keep_gross",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "3", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "15", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L3", "kind": "item", "unit_price_minor": "9", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L4", "kind": "item", "unit_price_minor": "21", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L5", "kind": "item", "unit_price_minor": "27", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "3", "discount": "0", "taxable": "3", "tax": "0", "total": "3"},
+        "L2": {"subtotal": "15", "discount": "0", "taxable": "15", "tax": "2", "total": "15"},
+        "L3": {"subtotal": "9", "discount": "0", "taxable": "9", "tax": "2", "total": "9"},
+        "L4": {"subtotal": "21", "discount": "0", "taxable": "21", "tax": "4", "total": "21"},
+        "L5": {"subtotal": "27", "discount": "0", "taxable": "27", "tax": "4", "total": "27"}
+      },
+      "order": {"subtotal": "75", "discount_total": "0", "tax_total": "12", "grand_total": "75"},
+      "refunds": []
+    },
+    "worked": [
+      "inclusive tax at 2000 = price x 2000 / 12000 = price / 6",
+      "L1: 3 / 6 = 0.5, exact half, 0 is even, tax 0",
+      "L2: 15 / 6 = 2.5, exact half, 2 is even, tax 2",
+      "L3: 9 / 6 = 1.5, exact half, 2 is even, tax 2",
+      "L4: 21 / 6 = 3.5, exact half, 4 is even, tax 4",
+      "L5: 27 / 6 = 4.5, exact half, 4 is even, tax 4",
+      "order: subtotal 3 + 15 + 9 + 21 + 27 = 75; tax 0 + 2 + 2 + 4 + 4 = 12; grand total 75 (inclusive totals equal the gross)"
+    ]
+  },
+  {
+    "id": "v15", "categories": ["tax_inclusive", "per_line_rounding", "keep_gross"], "description": "the five lines of the previous vector with half_up rounding",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": "keep_gross",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "3", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "15", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L3", "kind": "item", "unit_price_minor": "9", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L4", "kind": "item", "unit_price_minor": "21", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L5", "kind": "item", "unit_price_minor": "27", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "3", "discount": "0", "taxable": "3", "tax": "1", "total": "3"},
+        "L2": {"subtotal": "15", "discount": "0", "taxable": "15", "tax": "3", "total": "15"},
+        "L3": {"subtotal": "9", "discount": "0", "taxable": "9", "tax": "2", "total": "9"},
+        "L4": {"subtotal": "21", "discount": "0", "taxable": "21", "tax": "4", "total": "21"},
+        "L5": {"subtotal": "27", "discount": "0", "taxable": "27", "tax": "5", "total": "27"}
+      },
+      "order": {"subtotal": "75", "discount_total": "0", "tax_total": "15", "grand_total": "75"},
+      "refunds": []
+    },
+    "worked": [
+      "inclusive tax at 2000 = price / 6; exact halves round up",
+      "L1: 0.5 -> 1; L2: 2.5 -> 3; L3: 1.5 -> 2; L4: 3.5 -> 4; L5: 4.5 -> 5",
+      "order: subtotal 75; tax 1 + 3 + 2 + 4 + 5 = 15; grand total 75"
+    ]
+  },
+  {
+    "id": "v16", "categories": ["tax_exclusive", "half_even"], "description": "exclusive tax of exactly 0.5, 1.5, 2.5 and 3.5 with banker's rounding",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_even", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "10", "qty": 1, "rate_bp": 500, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "30", "qty": 1, "rate_bp": 500, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L3", "kind": "item", "unit_price_minor": "50", "qty": 1, "rate_bp": 500, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L4", "kind": "item", "unit_price_minor": "70", "qty": 1, "rate_bp": 500, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "10", "discount": "0", "taxable": "10", "tax": "0", "total": "10"},
+        "L2": {"subtotal": "30", "discount": "0", "taxable": "30", "tax": "2", "total": "32"},
+        "L3": {"subtotal": "50", "discount": "0", "taxable": "50", "tax": "2", "total": "52"},
+        "L4": {"subtotal": "70", "discount": "0", "taxable": "70", "tax": "4", "total": "74"}
+      },
+      "order": {"subtotal": "160", "discount_total": "0", "tax_total": "8", "grand_total": "168"},
+      "refunds": []
+    },
+    "worked": [
+      "tax = price x 500 / 10000 = price / 20",
+      "L1: 10 / 20 = 0.5, half, even neighbour 0, tax 0, total 10",
+      "L2: 30 / 20 = 1.5, half, even neighbour 2, tax 2, total 32",
+      "L3: 50 / 20 = 2.5, half, even neighbour 2, tax 2, total 52",
+      "L4: 70 / 20 = 3.5, half, even neighbour 4, tax 4, total 74",
+      "order: subtotal 10 + 30 + 50 + 70 = 160; tax 0 + 2 + 2 + 4 = 8; grand total 10 + 32 + 52 + 74 = 168"
+    ]
+  },
+  {
+    "id": "v17", "categories": ["tax_exclusive", "half_even", "percentage_discount", "discount_reduces_taxable"], "description": "banker's rounding on both a percentage discount (10.5) and the tax (9.5)",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_even", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "105", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": 1000, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "105", "discount": "10", "taxable": "95", "tax": "10", "total": "105"}},
+      "order": {"subtotal": "105", "discount_total": "10", "tax_total": "10", "grand_total": "105"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 subtotal = 105",
+      "L1 discount = 105 x 1000 / 10000 = 10.5, exact half, 10 is even, discount 10",
+      "L1 taxable = 105 - 10 = 95",
+      "L1 tax = 95 x 1000 / 10000 = 9.5, exact half, 10 is the even neighbour, tax 10",
+      "L1 total = 95 + 10 = 105",
+      "order: subtotal 105, discount 10, tax 10, grand total 105"
+    ]
+  },
+  {
+    "id": "v18", "categories": ["zero_decimal", "tax_exclusive"], "description": "JPY exclusive tax, exact result",
+    "currency": "JPY", "exponent": 0, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1980", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "1980", "discount": "0", "taxable": "1980", "tax": "198", "total": "2178"}},
+      "order": {"subtotal": "1980", "discount_total": "0", "tax_total": "198", "grand_total": "2178"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 tax = 1980 x 1000 / 10000 = 198; total = 1980 + 198 = 2178",
+      "order: subtotal 1980, discount 0, tax 198, grand total 2178"
+    ]
+  },
+  {
+    "id": "v19", "categories": ["zero_decimal", "tax_inclusive", "keep_gross"], "description": "JPY inclusive prices at 8 percent",
+    "currency": "JPY", "exponent": 0, "rounding_mode": "half_up", "inclusive_policy": "keep_gross",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 800, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "2500", "qty": 1, "rate_bp": 800, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L3", "kind": "item", "unit_price_minor": "480", "qty": 3, "rate_bp": 800, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "1000", "discount": "0", "taxable": "1000", "tax": "74", "total": "1000"},
+        "L2": {"subtotal": "2500", "discount": "0", "taxable": "2500", "tax": "185", "total": "2500"},
+        "L3": {"subtotal": "1440", "discount": "0", "taxable": "1440", "tax": "107", "total": "1440"}
+      },
+      "order": {"subtotal": "4940", "discount_total": "0", "tax_total": "366", "grand_total": "4940"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 tax = 1000 x 800 / 10800 = 800000 / 10800 = 74.07, rounds to 74",
+      "L2 tax = 2500 x 800 / 10800 = 2000000 / 10800 = 185.185, rounds to 185",
+      "L3 subtotal = 480 x 3 = 1440; tax = 1440 x 800 / 10800 = 1152000 / 10800 = 106.67, rounds to 107",
+      "order: subtotal 1000 + 2500 + 1440 = 4940; tax 74 + 185 + 107 = 366; grand total 4940"
+    ]
+  },
+  {
+    "id": "v20", "categories": ["zero_decimal", "tax_exclusive"], "description": "KRW exclusive tax on two lines",
+    "currency": "KRW", "exponent": 0, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "12900", "qty": 2, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "3500", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "25800", "discount": "0", "taxable": "25800", "tax": "2580", "total": "28380"},
+        "L2": {"subtotal": "3500", "discount": "0", "taxable": "3500", "tax": "350", "total": "3850"}
+      },
+      "order": {"subtotal": "29300", "discount_total": "0", "tax_total": "2930", "grand_total": "32230"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 subtotal = 12900 x 2 = 25800; tax = 25800 x 1000 / 10000 = 2580; total = 28380",
+      "L2 tax = 3500 x 1000 / 10000 = 350; total = 3850",
+      "order: subtotal 29300; tax 2930; grand total 28380 + 3850 = 32230"
+    ]
+  },
+  {
+    "id": "v21", "categories": ["zero_decimal", "fixed_discount_leftover", "discount_reduces_taxable", "tax_exclusive"], "description": "JPY fixed discount of 100 over three equal lines, one leftover unit goes to the first line",
+    "currency": "JPY", "exponent": 0, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L3", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": "100", "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "1000", "discount": "34", "taxable": "966", "tax": "97", "total": "1063"},
+        "L2": {"subtotal": "1000", "discount": "33", "taxable": "967", "tax": "97", "total": "1064"},
+        "L3": {"subtotal": "1000", "discount": "33", "taxable": "967", "tax": "97", "total": "1064"}
+      },
+      "order": {"subtotal": "3000", "discount_total": "100", "tax_total": "291", "grand_total": "3191"},
+      "refunds": []
+    },
+    "worked": [
+      "S = 3000, D = 100 (not above S)",
+      "floor shares: 100 x 1000 / 3000 = 33.33 -> 33 each; sum 99; leftover 1; each exact remainder = 100000 - 33 x 3000 = 1000 (a tie), so the leftover goes to the lowest index L1",
+      "discounts: L1 34, L2 33, L3 33 (sum 100)",
+      "taxable: L1 966, L2 967, L3 967",
+      "tax: 966 x 1000 / 10000 = 96.6 -> 97; 967 -> 96.7 -> 97; 967 -> 97",
+      "totals: 966 + 97 = 1063; 967 + 97 = 1064; 1064",
+      "order: subtotal 3000, discount 100, tax 291, grand total 1063 + 1064 + 1064 = 3191"
+    ]
+  },
+  {
+    "id": "v22", "categories": ["zero_decimal", "zero_rate"], "description": "JPY lines with a zero rate",
+    "currency": "JPY", "exponent": 0, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "5000", "qty": 1, "rate_bp": 0, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "120", "qty": 5, "rate_bp": 0, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "5000", "discount": "0", "taxable": "5000", "tax": "0", "total": "5000"},
+        "L2": {"subtotal": "600", "discount": "0", "taxable": "600", "tax": "0", "total": "600"}
+      },
+      "order": {"subtotal": "5600", "discount_total": "0", "tax_total": "0", "grand_total": "5600"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 subtotal 5000, tax 0, total 5000",
+      "L2 subtotal = 120 x 5 = 600, tax 0, total 600",
+      "order: subtotal 5600, discount 0, tax 0, grand total 5600"
+    ]
+  },
+  {
+    "id": "v23", "categories": ["three_decimal", "tax_exclusive"], "description": "KWD exclusive tax, fraction .25 rounds down",
+    "currency": "KWD", "exponent": 3, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "12345", "qty": 1, "rate_bp": 500, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "12345", "discount": "0", "taxable": "12345", "tax": "617", "total": "12962"}},
+      "order": {"subtotal": "12345", "discount_total": "0", "tax_total": "617", "grand_total": "12962"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 tax = 12345 x 500 / 10000 = 6172500 / 10000 = 617.25, rounds to 617",
+      "L1 total = 12345 + 617 = 12962",
+      "order: subtotal 12345, discount 0, tax 617, grand total 12962"
+    ]
+  },
+  {
+    "id": "v24", "categories": ["three_decimal", "tax_inclusive", "keep_gross"], "description": "BHD inclusive prices at 10 percent",
+    "currency": "BHD", "exponent": 3, "rounding_mode": "half_up", "inclusive_policy": "keep_gross",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "7750", "qty": 2, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "333", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "15500", "discount": "0", "taxable": "15500", "tax": "1409", "total": "15500"},
+        "L2": {"subtotal": "333", "discount": "0", "taxable": "333", "tax": "30", "total": "333"}
+      },
+      "order": {"subtotal": "15833", "discount_total": "0", "tax_total": "1439", "grand_total": "15833"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 subtotal = 7750 x 2 = 15500; tax = 15500 x 1000 / 11000 = 1409.09, rounds to 1409 (11000 x 1409 = 15499000, remainder 1000)",
+      "L2 tax = 333 x 1000 / 11000 = 30.27, rounds to 30",
+      "order: subtotal 15500 + 333 = 15833; tax 1409 + 30 = 1439; grand total 15833"
+    ]
+  },
+  {
+    "id": "v25", "categories": ["three_decimal", "per_line_rounding", "tax_exclusive"], "description": "OMR three lines of 5 (0.005), 10 percent tax: each half rounds up, whole cart rounds to 2",
+    "currency": "OMR", "exponent": 3, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "5", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "5", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L3", "kind": "item", "unit_price_minor": "5", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "5", "discount": "0", "taxable": "5", "tax": "1", "total": "6"},
+        "L2": {"subtotal": "5", "discount": "0", "taxable": "5", "tax": "1", "total": "6"},
+        "L3": {"subtotal": "5", "discount": "0", "taxable": "5", "tax": "1", "total": "6"}
+      },
+      "order": {"subtotal": "15", "discount_total": "0", "tax_total": "3", "grand_total": "18"},
+      "refunds": []
+    },
+    "worked": [
+      "each line tax = 5 x 1000 / 10000 = 0.5, rounds up to 1; total 6",
+      "order: subtotal 15, discount 0, tax 3, grand total 18 (whole cart 1.5 would round to 2)"
+    ]
+  },
+  {
+    "id": "v26", "categories": ["three_decimal", "percentage_discount", "discount_reduces_taxable", "tax_exclusive"], "description": "KWD 15 percent discount with an exact half, then 5 percent tax on the reduced amount",
+    "currency": "KWD", "exponent": 3, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "24990", "qty": 1, "rate_bp": 500, "origin_rate_bp": null, "discount_pct_bp": 1500, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "24990", "discount": "3749", "taxable": "21241", "tax": "1062", "total": "22303"}},
+      "order": {"subtotal": "24990", "discount_total": "3749", "tax_total": "1062", "grand_total": "22303"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 discount = 24990 x 1500 / 10000 = 37485000 / 10000 = 3748.5, exact half rounds up to 3749",
+      "L1 taxable = 24990 - 3749 = 21241",
+      "L1 tax = 21241 x 500 / 10000 = 10620500 / 10000 = 1062.05, rounds to 1062",
+      "L1 total = 21241 + 1062 = 22303",
+      "order: subtotal 24990, discount 3749, tax 1062, grand total 22303"
+    ]
+  },
+  {
+    "id": "v27", "categories": ["three_decimal", "fixed_discount_leftover", "discount_reduces_taxable", "tax_exclusive"], "description": "KWD fixed discount 1000 over three lines, two leftover units go to the two largest remainders",
+    "currency": "KWD", "exponent": 3, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1500", "qty": 2, "rate_bp": 600, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 600, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L3", "kind": "item", "unit_price_minor": "333", "qty": 1, "rate_bp": 600, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": "1000", "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "3000", "discount": "692", "taxable": "2308", "tax": "138", "total": "2446"},
+        "L2": {"subtotal": "1000", "discount": "231", "taxable": "769", "tax": "46", "total": "815"},
+        "L3": {"subtotal": "333", "discount": "77", "taxable": "256", "tax": "15", "total": "271"}
+      },
+      "order": {"subtotal": "4333", "discount_total": "1000", "tax_total": "199", "grand_total": "3532"},
+      "refunds": []
+    },
+    "worked": [
+      "subtotals: L1 = 1500 x 2 = 3000, L2 = 1000, L3 = 333; S = 4333; D = 1000",
+      "L1: 1000 x 3000 = 3000000; 3000000 / 4333 = 692.35, floor 692, remainder 3000000 - 692 x 4333 = 3000000 - 2998436 = 1564",
+      "L2: 1000 x 1000 = 1000000; floor 230 (230 x 4333 = 996590), remainder 3410",
+      "L3: 1000 x 333 = 333000; floor 76 (76 x 4333 = 329308), remainder 3692",
+      "floors sum 692 + 230 + 76 = 998; leftover 2; largest remainders: L3 (3692), then L2 (3410); L1 (1564) gets none",
+      "discounts: L1 692, L2 231, L3 77 (sum 1000)",
+      "taxable: 3000 - 692 = 2308; 1000 - 231 = 769; 333 - 77 = 256",
+      "tax: 2308 x 600 / 10000 = 138.48 -> 138; 769 x 600 / 10000 = 46.14 -> 46; 256 x 600 / 10000 = 15.36 -> 15",
+      "totals: 2308 + 138 = 2446; 769 + 46 = 815; 256 + 15 = 271",
+      "order: subtotal 4333, discount 1000, tax 138 + 46 + 15 = 199, grand total 2446 + 815 + 271 = 3532 (3333 + 199 = 3532)"
+    ]
+  },
+  {
+    "id": "v28", "categories": ["fixed_discount_leftover", "discount_reduces_taxable", "tax_exclusive"], "description": "a discount of one minor unit over three equal lines goes to the first line",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L3", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": "1", "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "1000", "discount": "1", "taxable": "999", "tax": "100", "total": "1099"},
+        "L2": {"subtotal": "1000", "discount": "0", "taxable": "1000", "tax": "100", "total": "1100"},
+        "L3": {"subtotal": "1000", "discount": "0", "taxable": "1000", "tax": "100", "total": "1100"}
+      },
+      "order": {"subtotal": "3000", "discount_total": "1", "tax_total": "300", "grand_total": "3299"},
+      "refunds": []
+    },
+    "worked": [
+      "S = 3000, D = 1; each floor = 1 x 1000 / 3000 = 0; leftover 1; every remainder is 1000 (tie), lowest index L1 gets it",
+      "discounts: L1 1, L2 0, L3 0",
+      "taxable: 999, 1000, 1000",
+      "tax: 999 x 1000 / 10000 = 99.9 -> 100; 100; 100",
+      "totals: 999 + 100 = 1099; 1100; 1100",
+      "order: subtotal 3000, discount 1, tax 300, grand total 1099 + 1100 + 1100 = 3299"
+    ]
+  },
+  {
+    "id": "v29", "categories": ["discount_reduces_taxable", "tax_exclusive"], "description": "a fixed discount above the targeted subtotal is capped at the subtotal",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "2000", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "1500", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": "5000", "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "2000", "discount": "2000", "taxable": "0", "tax": "0", "total": "0"},
+        "L2": {"subtotal": "1500", "discount": "1500", "taxable": "0", "tax": "0", "total": "0"}
+      },
+      "order": {"subtotal": "3500", "discount_total": "3500", "tax_total": "0", "grand_total": "0"},
+      "refunds": []
+    },
+    "worked": [
+      "S = 2000 + 1500 = 3500; D = 5000 is above S, so D is capped to 3500",
+      "L1 share = 3500 x 2000 / 3500 = 2000 exactly; L2 share = 3500 x 1500 / 3500 = 1500 exactly; no leftover",
+      "taxable 0 for both, tax 0, totals 0",
+      "order: subtotal 3500, discount 3500, tax 0, grand total 0"
+    ]
+  },
+  {
+    "id": "v30", "categories": ["fixed_discount_leftover", "discount_reduces_taxable", "tax_exclusive"], "description": "a tie between two equal remainders goes to the lower line index",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "100", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "100", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": "3", "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "100", "discount": "2", "taxable": "98", "tax": "10", "total": "108"},
+        "L2": {"subtotal": "100", "discount": "1", "taxable": "99", "tax": "10", "total": "109"}
+      },
+      "order": {"subtotal": "200", "discount_total": "3", "tax_total": "20", "grand_total": "217"},
+      "refunds": []
+    },
+    "worked": [
+      "S = 200, D = 3; each: 3 x 100 = 300; 300 / 200 = 1.5, floor 1, remainder 100 (a tie)",
+      "floors sum 2; leftover 1 goes to L1 (lower index); discounts L1 2, L2 1",
+      "taxable: 98, 99; tax: 98 x 1000 / 10000 = 9.8 -> 10; 9.9 -> 10",
+      "totals: 98 + 10 = 108; 99 + 10 = 109",
+      "order: subtotal 200, discount 3, tax 20, grand total 217"
+    ]
+  },
+  {
+    "id": "v31", "categories": ["fixed_discount_leftover", "taxed_shipping", "discount_reduces_taxable", "tax_exclusive"], "description": "fixed discount 1001 over two items; the shipping line is not targeted and keeps its full amount",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "2500", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "2500", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "S1", "kind": "shipping", "unit_price_minor": "800", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": "1001", "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "2500", "discount": "501", "taxable": "1999", "tax": "200", "total": "2199"},
+        "L2": {"subtotal": "2500", "discount": "500", "taxable": "2000", "tax": "200", "total": "2200"},
+        "S1": {"subtotal": "800", "discount": "0", "taxable": "800", "tax": "80", "total": "880"}
+      },
+      "order": {"subtotal": "5800", "discount_total": "1001", "tax_total": "480", "grand_total": "5279"},
+      "refunds": []
+    },
+    "worked": [
+      "targeted lines are the items only: S = 2500 + 2500 = 5000; D = 1001",
+      "each item: 1001 x 2500 = 2502500; / 5000 = 500.5; floor 500, remainder 2500 (tie)",
+      "floors sum 1000; leftover 1 goes to L1; discounts L1 501, L2 500; S1 0",
+      "taxable: 2500 - 501 = 1999; 2500 - 500 = 2000; 800",
+      "tax: 1999 x 1000 / 10000 = 199.9 -> 200; 2000 -> 200; 800 -> 80",
+      "totals: 1999 + 200 = 2199; 2200; 880",
+      "order: subtotal 5800, discount 1001, tax 480, grand total 2199 + 2200 + 880 = 5279 (5800 - 1001 + 480 = 5279)"
+    ]
+  },
+  {
+    "id": "v32", "categories": ["tax_inclusive", "fixed_discount_leftover", "discount_reduces_taxable", "keep_gross"], "description": "EUR inclusive prices, fixed discount 701 with one leftover to the larger remainder",
+    "currency": "EUR", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": "keep_gross",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "3000", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": "701", "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "1000", "discount": "175", "taxable": "825", "tax": "138", "total": "825"},
+        "L2": {"subtotal": "3000", "discount": "526", "taxable": "2474", "tax": "412", "total": "2474"}
+      },
+      "order": {"subtotal": "4000", "discount_total": "701", "tax_total": "550", "grand_total": "3299"},
+      "refunds": []
+    },
+    "worked": [
+      "S = 4000, D = 701",
+      "L1: 701 x 1000 = 701000; / 4000 = 175.25, floor 175, remainder 701000 - 700000 = 1000",
+      "L2: 701 x 3000 = 2103000; / 4000 = 525.75, floor 525, remainder 2103000 - 2100000 = 3000",
+      "floors sum 700; leftover 1 goes to the larger remainder L2; discounts L1 175, L2 526 (sum 701)",
+      "taxable (gross): 1000 - 175 = 825; 3000 - 526 = 2474",
+      "inclusive tax: 825 x 2000 / 12000 = 137.5 exact half, rounds up to 138; 2474 / 6 = 412.33 -> 412",
+      "totals equal taxable: 825; 2474",
+      "order: subtotal 4000, discount 701, tax 138 + 412 = 550, grand total 825 + 2474 = 3299"
+    ]
+  },
+  {
+    "id": "v33", "categories": ["percentage_discount", "discount_reduces_taxable", "tax_exclusive"], "description": "10 percent line discount on one line, none on the other, 8.25 percent tax",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "4999", "qty": 1, "rate_bp": 825, "origin_rate_bp": null, "discount_pct_bp": 1000, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "1500", "qty": 2, "rate_bp": 825, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "4999", "discount": "500", "taxable": "4499", "tax": "371", "total": "4870"},
+        "L2": {"subtotal": "3000", "discount": "0", "taxable": "3000", "tax": "248", "total": "3248"}
+      },
+      "order": {"subtotal": "7999", "discount_total": "500", "tax_total": "619", "grand_total": "8118"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 discount = 4999 x 1000 / 10000 = 499.9, rounds to 500; taxable = 4999 - 500 = 4499",
+      "L1 tax = 4499 x 825 / 10000 = 3711675 / 10000 = 371.1675, rounds to 371; total = 4499 + 371 = 4870",
+      "L2 subtotal = 1500 x 2 = 3000; tax = 3000 x 825 / 10000 = 247.5, exact half rounds up to 248; total = 3248",
+      "order: subtotal 4999 + 3000 = 7999; discount 500; tax 371 + 248 = 619; grand total 4870 + 3248 = 8118"
+    ]
+  },
+  {
+    "id": "v34", "categories": ["percentage_discount", "discount_reduces_taxable", "tax_exclusive"], "description": "a percentage above 100 percent is capped at the subtotal; a 50 percent discount with an exact half",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1200", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": 12000, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "999", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": 5000, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "1200", "discount": "1200", "taxable": "0", "tax": "0", "total": "0"},
+        "L2": {"subtotal": "999", "discount": "500", "taxable": "499", "tax": "50", "total": "549"}
+      },
+      "order": {"subtotal": "2199", "discount_total": "1700", "tax_total": "50", "grand_total": "549"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 discount = 1200 x 12000 / 10000 = 1440, capped at the subtotal 1200; taxable 0; tax 0; total 0",
+      "L2 discount = 999 x 5000 / 10000 = 499.5, exact half rounds up to 500; taxable = 499",
+      "L2 tax = 499 x 1000 / 10000 = 49.9, rounds to 50; total = 499 + 50 = 549",
+      "order: subtotal 2199, discount 1200 + 500 = 1700, tax 50, grand total 549"
+    ]
+  },
+  {
+    "id": "v35", "categories": ["percentage_discount", "tax_inclusive", "discount_reduces_taxable", "keep_gross"], "description": "EUR inclusive price with 20 percent discount, tax taken from the reduced gross",
+    "currency": "EUR", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": "keep_gross",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "5990", "qty": 1, "rate_bp": 1900, "origin_rate_bp": null, "discount_pct_bp": 2000, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "5990", "discount": "1198", "taxable": "4792", "tax": "765", "total": "4792"}},
+      "order": {"subtotal": "5990", "discount_total": "1198", "tax_total": "765", "grand_total": "4792"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 discount = 5990 x 2000 / 10000 = 1198 exactly; taxable = 5990 - 1198 = 4792",
+      "L1 tax = 4792 x 1900 / 11900 = 9104800 / 11900 = 765.11, rounds to 765 (11900 x 765 = 9103500, remainder 1300)",
+      "L1 total = taxable gross = 4792",
+      "order: subtotal 5990, discount 1198, tax 765, grand total 4792"
+    ]
+  },
+  {
+    "id": "v36", "categories": ["zero_decimal", "percentage_discount", "discount_reduces_taxable", "tax_exclusive"], "description": "JPY 7.5 percent discount on a quantity of three, then 10 percent tax",
+    "currency": "JPY", "exponent": 0, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "3990", "qty": 3, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": 750, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "11970", "discount": "898", "taxable": "11072", "tax": "1107", "total": "12179"}},
+      "order": {"subtotal": "11970", "discount_total": "898", "tax_total": "1107", "grand_total": "12179"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 subtotal = 3990 x 3 = 11970",
+      "L1 discount = 11970 x 750 / 10000 = 8977500 / 10000 = 897.75, rounds to 898",
+      "L1 taxable = 11970 - 898 = 11072",
+      "L1 tax = 11072 x 1000 / 10000 = 1107.2, rounds to 1107; total = 11072 + 1107 = 12179",
+      "order: subtotal 11970, discount 898, tax 1107, grand total 12179"
+    ]
+  },
+  {
+    "id": "v37", "categories": ["keep_gross", "tax_inclusive"], "description": "inclusive price set for 19 percent, destination rate 21 percent, keep_gross",
+    "currency": "EUR", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": "keep_gross",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "11900", "qty": 1, "rate_bp": 2100, "origin_rate_bp": 1900, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "11900", "discount": "0", "taxable": "11900", "tax": "2065", "total": "11900"}},
+      "order": {"subtotal": "11900", "discount_total": "0", "tax_total": "2065", "grand_total": "11900"},
+      "refunds": []
+    },
+    "worked": [
+      "keep_gross ignores the origin rate: the customer still pays the gross 11900",
+      "tax at the destination rate from the gross = 11900 x 2100 / 12100 = 24990000 / 12100 = 2065.29, rounds to 2065 (12100 x 2065 = 24986500, remainder 3500)",
+      "L1 total = 11900",
+      "order: subtotal 11900, discount 0, tax 2065, grand total 11900"
+    ]
+  },
+  {
+    "id": "v38", "categories": ["keep_gross", "tax_inclusive"], "description": "inclusive price set for 19 percent, destination rate 7 percent, keep_gross; fraction just above a half",
+    "currency": "EUR", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": "keep_gross",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "11900", "qty": 1, "rate_bp": 700, "origin_rate_bp": 1900, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "11900", "discount": "0", "taxable": "11900", "tax": "779", "total": "11900"}},
+      "order": {"subtotal": "11900", "discount_total": "0", "tax_total": "779", "grand_total": "11900"},
+      "refunds": []
+    },
+    "worked": [
+      "tax at the destination rate from the gross = 11900 x 700 / 10700 = 8330000 / 10700 = 778.50..., (10700 x 778 = 8324600, remainder 5400, 5400 / 10700 = 0.5047 which is above a half) rounds to 779",
+      "L1 total = 11900",
+      "order: subtotal 11900, discount 0, tax 779, grand total 11900"
+    ]
+  },
+  {
+    "id": "v39", "categories": ["keep_gross", "tax_inclusive", "percentage_discount", "discount_reduces_taxable"], "description": "keep_gross with quantity three and a 10 percent discount",
+    "currency": "EUR", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": "keep_gross",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "3500", "qty": 3, "rate_bp": 500, "origin_rate_bp": 2000, "discount_pct_bp": 1000, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "10500", "discount": "1050", "taxable": "9450", "tax": "450", "total": "9450"}},
+      "order": {"subtotal": "10500", "discount_total": "1050", "tax_total": "450", "grand_total": "9450"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 subtotal = 3500 x 3 = 10500; discount = 10500 x 1000 / 10000 = 1050; taxable = 9450",
+      "tax at the destination rate from the gross = 9450 x 500 / 10500 = 4725000 / 10500 = 450 exactly",
+      "L1 total = 9450",
+      "order: subtotal 10500, discount 1050, tax 450, grand total 9450"
+    ]
+  },
+  {
+    "id": "v40", "categories": ["keep_net", "tax_inclusive"], "description": "keep_net, price set for 19 percent, destination rate 21 percent: the net is kept, the customer pays more",
+    "currency": "EUR", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": "keep_net",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "11900", "qty": 1, "rate_bp": 2100, "origin_rate_bp": 1900, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "11900", "discount": "0", "taxable": "11900", "tax": "2100", "total": "12100"}},
+      "order": {"subtotal": "11900", "discount_total": "0", "tax_total": "2100", "grand_total": "12100"},
+      "refunds": []
+    },
+    "worked": [
+      "taxable = 11900 (gross at the origin rate)",
+      "origin tax = 11900 x 1900 / 11900 = 1900 exactly; net = 11900 - 1900 = 10000",
+      "tax at the destination rate on the net = 10000 x 2100 / 10000 = 2100",
+      "L1 total = net + tax = 10000 + 2100 = 12100",
+      "order: subtotal 11900, discount 0, tax 2100, grand total 12100"
+    ]
+  },
+  {
+    "id": "v41", "categories": ["keep_net", "tax_inclusive"], "description": "keep_net, price set for 19 percent, destination rate 7 percent: the customer pays less",
+    "currency": "EUR", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": "keep_net",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "11900", "qty": 1, "rate_bp": 700, "origin_rate_bp": 1900, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "11900", "discount": "0", "taxable": "11900", "tax": "700", "total": "10700"}},
+      "order": {"subtotal": "11900", "discount_total": "0", "tax_total": "700", "grand_total": "10700"},
+      "refunds": []
+    },
+    "worked": [
+      "origin tax = 1900 (as in the previous vector); net = 10000",
+      "tax at the destination rate on the net = 10000 x 700 / 10000 = 700",
+      "L1 total = 10000 + 700 = 10700",
+      "order: subtotal 11900, discount 0, tax 700, grand total 10700"
+    ]
+  },
+  {
+    "id": "v42", "categories": ["keep_net", "tax_inclusive"], "description": "keep_net with an exact half in the origin tax and a fraction in the destination tax",
+    "currency": "EUR", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": "keep_net",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "2499", "qty": 1, "rate_bp": 800, "origin_rate_bp": 2000, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "2499", "discount": "0", "taxable": "2499", "tax": "167", "total": "2249"}},
+      "order": {"subtotal": "2499", "discount_total": "0", "tax_total": "167", "grand_total": "2249"},
+      "refunds": []
+    },
+    "worked": [
+      "taxable = 2499",
+      "origin tax = 2499 x 2000 / 12000 = 2499 / 6 = 416.5, exact half rounds up to 417; net = 2499 - 417 = 2082",
+      "tax at the destination rate on the net = 2082 x 800 / 10000 = 1665600 / 10000 = 166.56, rounds to 167",
+      "L1 total = 2082 + 167 = 2249",
+      "order: subtotal 2499, discount 0, tax 167, grand total 2249"
+    ]
+  },
+  {
+    "id": "v43", "categories": ["keep_net", "tax_inclusive", "zero_decimal"], "description": "JPY keep_net on a quantity of three",
+    "currency": "JPY", "exponent": 0, "rounding_mode": "half_up", "inclusive_policy": "keep_net",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1980", "qty": 3, "rate_bp": 800, "origin_rate_bp": 1000, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "5940", "discount": "0", "taxable": "5940", "tax": "432", "total": "5832"}},
+      "order": {"subtotal": "5940", "discount_total": "0", "tax_total": "432", "grand_total": "5832"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 subtotal = 1980 x 3 = 5940; taxable = 5940",
+      "origin tax = 5940 x 1000 / 11000 = 540 exactly; net = 5940 - 540 = 5400",
+      "tax at the destination rate on the net = 5400 x 800 / 10000 = 432",
+      "L1 total = 5400 + 432 = 5832",
+      "order: subtotal 5940, discount 0, tax 432, grand total 5832"
+    ]
+  },
+  {
+    "id": "v44", "categories": ["keep_net", "tax_inclusive", "percentage_discount", "discount_reduces_taxable"], "description": "keep_net with a 10 percent discount: the discount reduces the gross first",
+    "currency": "EUR", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": "keep_net",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "5000", "qty": 2, "rate_bp": 1900, "origin_rate_bp": 2000, "discount_pct_bp": 1000, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "10000", "discount": "1000", "taxable": "9000", "tax": "1425", "total": "8925"}},
+      "order": {"subtotal": "10000", "discount_total": "1000", "tax_total": "1425", "grand_total": "8925"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 subtotal = 5000 x 2 = 10000; discount = 10000 x 1000 / 10000 = 1000; taxable = 9000",
+      "origin tax = 9000 x 2000 / 12000 = 1500 exactly; net = 9000 - 1500 = 7500",
+      "tax at the destination rate on the net = 7500 x 1900 / 10000 = 1425",
+      "L1 total = 7500 + 1425 = 8925",
+      "order: subtotal 10000, discount 1000, tax 1425, grand total 8925"
+    ]
+  },
+  {
+    "id": "v45", "categories": ["partial_refund", "percentage_discount", "discount_reduces_taxable", "tax_exclusive"], "description": "refund two of three units of a discounted line",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "2000", "qty": 3, "rate_bp": 825, "origin_rate_bp": null, "discount_pct_bp": 1000, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [{"L1": 2}],
+    "expected": {
+      "lines": {"L1": {"subtotal": "6000", "discount": "600", "taxable": "5400", "tax": "446", "total": "5846"}},
+      "order": {"subtotal": "6000", "discount_total": "600", "tax_total": "446", "grand_total": "5846"},
+      "refunds": [{"lines": {"L1": {"total": "3897", "tax": "297"}}, "total": "3897", "tax": "297"}]
+    },
+    "worked": [
+      "L1 subtotal = 2000 x 3 = 6000; discount = 6000 x 1000 / 10000 = 600; taxable = 5400",
+      "L1 tax = 5400 x 825 / 10000 = 4455000 / 10000 = 445.5, exact half rounds up to 446; total = 5400 + 446 = 5846",
+      "refund event 1: R = 2 of Q = 3; cumulative total = 5846 x 2 / 3 = 11692 / 3 = 3897.33, rounds to 3897; cumulative tax = 446 x 2 / 3 = 892 / 3 = 297.33, rounds to 297",
+      "event 1 pays 3897 total and 297 tax (no earlier event)",
+      "order: subtotal 6000, discount 600, tax 446, grand total 5846"
+    ]
+  },
+  {
+    "id": "v46", "categories": ["partial_refund", "tax_exclusive"], "description": "refund one of three units, exact thirds",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1999", "qty": 3, "rate_bp": 825, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [{"L1": 1}],
+    "expected": {
+      "lines": {"L1": {"subtotal": "5997", "discount": "0", "taxable": "5997", "tax": "495", "total": "6492"}},
+      "order": {"subtotal": "5997", "discount_total": "0", "tax_total": "495", "grand_total": "6492"},
+      "refunds": [{"lines": {"L1": {"total": "2164", "tax": "165"}}, "total": "2164", "tax": "165"}]
+    },
+    "worked": [
+      "L1 subtotal = 1999 x 3 = 5997; tax = 5997 x 825 / 10000 = 4947525 / 10000 = 494.7525, rounds to 495; total = 5997 + 495 = 6492",
+      "refund event 1: R = 1 of Q = 3; cumulative total = 6492 / 3 = 2164 exactly; cumulative tax = 495 / 3 = 165 exactly",
+      "event 1 pays 2164 total and 165 tax",
+      "order: subtotal 5997, discount 0, tax 495, grand total 6492"
+    ]
+  },
+  {
+    "id": "v47", "categories": ["multi_event_refund", "partial_refund", "tax_exclusive"], "description": "three single-unit refunds that sum exactly to a total that does not divide by three",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1000", "qty": 3, "rate_bp": 825, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [{"L1": 1}, {"L1": 1}, {"L1": 1}],
+    "expected": {
+      "lines": {"L1": {"subtotal": "3000", "discount": "0", "taxable": "3000", "tax": "248", "total": "3248"}},
+      "order": {"subtotal": "3000", "discount_total": "0", "tax_total": "248", "grand_total": "3248"},
+      "refunds": [
+        {"lines": {"L1": {"total": "1083", "tax": "83"}}, "total": "1083", "tax": "83"},
+        {"lines": {"L1": {"total": "1082", "tax": "82"}}, "total": "1082", "tax": "82"},
+        {"lines": {"L1": {"total": "1083", "tax": "83"}}, "total": "1083", "tax": "83"}
+      ]
+    },
+    "worked": [
+      "L1 subtotal 3000; tax = 3000 x 825 / 10000 = 247.5, exact half rounds up to 248; total = 3248",
+      "cumulative R = 1: total = 3248 / 3 = 1082.67 -> 1083; tax = 248 / 3 = 82.67 -> 83; event 1 pays 1083 and 83",
+      "cumulative R = 2: total = 6496 / 3 = 2165.33 -> 2165; tax = 496 / 3 = 165.33 -> 165; event 2 pays 2165 - 1083 = 1082 and 165 - 83 = 82",
+      "cumulative R = 3: total 3248, tax 248; event 3 pays 3248 - 2165 = 1083 and 248 - 165 = 83",
+      "sums: 1083 + 1082 + 1083 = 3248 and 83 + 82 + 83 = 248, equal to the line total and tax",
+      "order: subtotal 3000, discount 0, tax 248, grand total 3248"
+    ]
+  },
+  {
+    "id": "v48", "categories": ["multi_event_refund", "partial_refund", "tax_exclusive"], "description": "two lines refunded across three events with mixed quantities",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1000", "qty": 3, "rate_bp": 825, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "799", "qty": 2, "rate_bp": 825, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [{"L1": 2, "L2": 1}, {"L1": 1}, {"L2": 1}],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "3000", "discount": "0", "taxable": "3000", "tax": "248", "total": "3248"},
+        "L2": {"subtotal": "1598", "discount": "0", "taxable": "1598", "tax": "132", "total": "1730"}
+      },
+      "order": {"subtotal": "4598", "discount_total": "0", "tax_total": "380", "grand_total": "4978"},
+      "refunds": [
+        {"lines": {"L1": {"total": "2165", "tax": "165"}, "L2": {"total": "865", "tax": "66"}}, "total": "3030", "tax": "231"},
+        {"lines": {"L1": {"total": "1083", "tax": "83"}}, "total": "1083", "tax": "83"},
+        {"lines": {"L2": {"total": "865", "tax": "66"}}, "total": "865", "tax": "66"}
+      ]
+    },
+    "worked": [
+      "L1 as in the previous vector: total 3248, tax 248",
+      "L2 subtotal = 799 x 2 = 1598; tax = 1598 x 825 / 10000 = 1318350 / 10000 = 131.835, rounds to 132; total = 1730",
+      "event 1: L1 R = 2: total 6496 / 3 = 2165.33 -> 2165, tax 496 / 3 = 165.33 -> 165; L2 R = 1: total 1730 / 2 = 865 exactly, tax 132 / 2 = 66 exactly; event total 2165 + 865 = 3030, event tax 165 + 66 = 231",
+      "event 2: L1 R = 3: total 3248, tax 248; pays 3248 - 2165 = 1083 and 248 - 165 = 83",
+      "event 3: L2 R = 2: total 1730, tax 132; pays 1730 - 865 = 865 and 132 - 66 = 66",
+      "sums: totals 3030 + 1083 + 865 = 4978 = 3248 + 1730; tax 231 + 83 + 66 = 380 = 248 + 132",
+      "order: subtotal 3000 + 1598 = 4598, discount 0, tax 380, grand total 4978 (4598 + 380)"
+    ]
+  },
+  {
+    "id": "v49", "categories": ["half_even", "partial_refund", "multi_event_refund", "tax_exclusive"], "description": "refund of half a line whose total is odd, banker's rounding",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_even", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1000", "qty": 2, "rate_bp": 825, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [{"L1": 1}, {"L1": 1}],
+    "expected": {
+      "lines": {"L1": {"subtotal": "2000", "discount": "0", "taxable": "2000", "tax": "165", "total": "2165"}},
+      "order": {"subtotal": "2000", "discount_total": "0", "tax_total": "165", "grand_total": "2165"},
+      "refunds": [
+        {"lines": {"L1": {"total": "1082", "tax": "82"}}, "total": "1082", "tax": "82"},
+        {"lines": {"L1": {"total": "1083", "tax": "83"}}, "total": "1083", "tax": "83"}
+      ]
+    },
+    "worked": [
+      "L1 subtotal = 1000 x 2 = 2000; tax = 2000 x 825 / 10000 = 165 exactly; total = 2165",
+      "event 1: R = 1 of 2: total 2165 / 2 = 1082.5 exact half, even neighbour 1082; tax 165 / 2 = 82.5 exact half, even neighbour 82; pays 1082 and 82",
+      "event 2: R = 2: total 2165, tax 165; pays 2165 - 1082 = 1083 and 165 - 82 = 83",
+      "sums: 1082 + 1083 = 2165; 82 + 83 = 165",
+      "order: subtotal 2000, discount 0, tax 165, grand total 2165"
+    ]
+  },
+  {
+    "id": "v50", "categories": ["partial_refund", "multi_event_refund", "tax_exclusive"], "description": "the same refund with half_up rounding: the larger part is paid first",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1000", "qty": 2, "rate_bp": 825, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [{"L1": 1}, {"L1": 1}],
+    "expected": {
+      "lines": {"L1": {"subtotal": "2000", "discount": "0", "taxable": "2000", "tax": "165", "total": "2165"}},
+      "order": {"subtotal": "2000", "discount_total": "0", "tax_total": "165", "grand_total": "2165"},
+      "refunds": [
+        {"lines": {"L1": {"total": "1083", "tax": "83"}}, "total": "1083", "tax": "83"},
+        {"lines": {"L1": {"total": "1082", "tax": "82"}}, "total": "1082", "tax": "82"}
+      ]
+    },
+    "worked": [
+      "L1 subtotal 2000; tax 165; total 2165 (as in the previous vector)",
+      "event 1: R = 1 of 2: total 2165 / 2 = 1082.5 exact half rounds up to 1083; tax 82.5 rounds up to 83; pays 1083 and 83",
+      "event 2: R = 2: total 2165, tax 165; pays 2165 - 1083 = 1082 and 165 - 83 = 82",
+      "sums: 1083 + 1082 = 2165; 83 + 82 = 165",
+      "order: subtotal 2000, discount 0, tax 165, grand total 2165"
+    ]
+  },
+  {
+    "id": "v51", "categories": ["zero_decimal", "multi_event_refund", "partial_refund", "tax_exclusive"], "description": "JPY three single-unit refunds on an uneven total",
+    "currency": "JPY", "exponent": 0, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "777", "qty": 3, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [{"L1": 1}, {"L1": 1}, {"L1": 1}],
+    "expected": {
+      "lines": {"L1": {"subtotal": "2331", "discount": "0", "taxable": "2331", "tax": "233", "total": "2564"}},
+      "order": {"subtotal": "2331", "discount_total": "0", "tax_total": "233", "grand_total": "2564"},
+      "refunds": [
+        {"lines": {"L1": {"total": "855", "tax": "78"}}, "total": "855", "tax": "78"},
+        {"lines": {"L1": {"total": "854", "tax": "77"}}, "total": "854", "tax": "77"},
+        {"lines": {"L1": {"total": "855", "tax": "78"}}, "total": "855", "tax": "78"}
+      ]
+    },
+    "worked": [
+      "L1 subtotal = 777 x 3 = 2331; tax = 2331 x 1000 / 10000 = 233.1, rounds to 233; total = 2564",
+      "R = 1: total 2564 / 3 = 854.67 -> 855; tax 233 / 3 = 77.67 -> 78; event 1 pays 855 and 78",
+      "R = 2: total 5128 / 3 = 1709.33 -> 1709; tax 466 / 3 = 155.33 -> 155; event 2 pays 1709 - 855 = 854 and 155 - 78 = 77",
+      "R = 3: total 2564, tax 233; event 3 pays 2564 - 1709 = 855 and 233 - 155 = 78",
+      "sums: 855 + 854 + 855 = 2564; 78 + 77 + 78 = 233",
+      "order: subtotal 2331, discount 0, tax 233, grand total 2564"
+    ]
+  },
+  {
+    "id": "v52", "categories": ["three_decimal", "partial_refund", "multi_event_refund", "tax_exclusive"], "description": "KWD refund of one unit, then the remaining two",
+    "currency": "KWD", "exponent": 3, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "3333", "qty": 3, "rate_bp": 500, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [{"L1": 1}, {"L1": 2}],
+    "expected": {
+      "lines": {"L1": {"subtotal": "9999", "discount": "0", "taxable": "9999", "tax": "500", "total": "10499"}},
+      "order": {"subtotal": "9999", "discount_total": "0", "tax_total": "500", "grand_total": "10499"},
+      "refunds": [
+        {"lines": {"L1": {"total": "3500", "tax": "167"}}, "total": "3500", "tax": "167"},
+        {"lines": {"L1": {"total": "6999", "tax": "333"}}, "total": "6999", "tax": "333"}
+      ]
+    },
+    "worked": [
+      "L1 subtotal = 3333 x 3 = 9999; tax = 9999 x 500 / 10000 = 499.95, rounds to 500; total = 10499",
+      "event 1: R = 1: total 10499 / 3 = 3499.67 -> 3500; tax 500 / 3 = 166.67 -> 167; pays 3500 and 167",
+      "event 2: R = 3: total 10499, tax 500; pays 10499 - 3500 = 6999 and 500 - 167 = 333",
+      "sums: 3500 + 6999 = 10499; 167 + 333 = 500",
+      "order: subtotal 9999, discount 0, tax 500, grand total 10499"
+    ]
+  },
+  {
+    "id": "v53", "categories": ["partial_refund", "multi_event_refund", "tax_inclusive", "per_line_rounding", "keep_gross"], "description": "inclusive lines refunded one line first, then two lines together",
+    "currency": "EUR", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": "keep_gross",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L3", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [{"L1": 1}, {"L2": 1, "L3": 1}],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "1000", "discount": "0", "taxable": "1000", "tax": "167", "total": "1000"},
+        "L2": {"subtotal": "1000", "discount": "0", "taxable": "1000", "tax": "167", "total": "1000"},
+        "L3": {"subtotal": "1000", "discount": "0", "taxable": "1000", "tax": "167", "total": "1000"}
+      },
+      "order": {"subtotal": "3000", "discount_total": "0", "tax_total": "501", "grand_total": "3000"},
+      "refunds": [
+        {"lines": {"L1": {"total": "1000", "tax": "167"}}, "total": "1000", "tax": "167"},
+        {"lines": {"L2": {"total": "1000", "tax": "167"}, "L3": {"total": "1000", "tax": "167"}}, "total": "2000", "tax": "334"}
+      ]
+    },
+    "worked": [
+      "each line: tax = 1000 x 2000 / 12000 = 166.67 -> 167; total 1000 (as in the per-line vector)",
+      "event 1: L1 R = 1 of 1: cumulative total 1000, tax 167; pays 1000 and 167",
+      "event 2: L2 and L3 each R = 1 of 1: each pays 1000 and 167; event total 2000, event tax 334",
+      "sums: refunded total 1000 + 2000 = 3000, refunded tax 167 + 334 = 501, equal to the order",
+      "order: subtotal 3000, discount 0, tax 501, grand total 3000"
+    ]
+  },
+  {
+    "id": "v54", "categories": ["free_shipping", "partial_refund", "multi_event_refund", "tax_exclusive"], "description": "refund of the free shipping line pays zero, item refunded in two events",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1500", "qty": 2, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "S1", "kind": "shipping", "unit_price_minor": "700", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": true}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [{"L1": 1}, {"S1": 1}, {"L1": 1}],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "3000", "discount": "0", "taxable": "3000", "tax": "300", "total": "3300"},
+        "S1": {"subtotal": "700", "discount": "700", "taxable": "0", "tax": "0", "total": "0"}
+      },
+      "order": {"subtotal": "3700", "discount_total": "700", "tax_total": "300", "grand_total": "3300"},
+      "refunds": [
+        {"lines": {"L1": {"total": "1650", "tax": "150"}}, "total": "1650", "tax": "150"},
+        {"lines": {"S1": {"total": "0", "tax": "0"}}, "total": "0", "tax": "0"},
+        {"lines": {"L1": {"total": "1650", "tax": "150"}}, "total": "1650", "tax": "150"}
+      ]
+    },
+    "worked": [
+      "L1 subtotal 3000; tax 300; total 3300. S1 subtotal 700, free: discount 700, taxable 0, tax 0, total 0",
+      "event 1: L1 R = 1 of 2: total 3300 / 2 = 1650 exactly; tax 300 / 2 = 150 exactly; pays 1650 and 150",
+      "event 2: S1 R = 1 of 1: total 0, tax 0; pays 0 and 0",
+      "event 3: L1 R = 2: total 3300, tax 300; pays 3300 - 1650 = 1650 and 300 - 150 = 150",
+      "sums: 1650 + 0 + 1650 = 3300 = grand total; tax 150 + 0 + 150 = 300",
+      "order: subtotal 3700, discount 700, tax 300, grand total 3300"
+    ]
+  },
+  {
+    "id": "v55", "categories": ["half_even", "three_decimal", "tax_exclusive"], "description": "OMR exclusive tax of exactly 1.5, 2.5 and 3.5 with banker's rounding",
+    "currency": "OMR", "exponent": 3, "rounding_mode": "half_even", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "15", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "25", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L3", "kind": "item", "unit_price_minor": "35", "qty": 1, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "15", "discount": "0", "taxable": "15", "tax": "2", "total": "17"},
+        "L2": {"subtotal": "25", "discount": "0", "taxable": "25", "tax": "2", "total": "27"},
+        "L3": {"subtotal": "35", "discount": "0", "taxable": "35", "tax": "4", "total": "39"}
+      },
+      "order": {"subtotal": "75", "discount_total": "0", "tax_total": "8", "grand_total": "83"},
+      "refunds": []
+    },
+    "worked": [
+      "tax = price x 1000 / 10000 = price / 10",
+      "L1: 15 / 10 = 1.5, half, even neighbour 2, total 17",
+      "L2: 25 / 10 = 2.5, half, even neighbour 2, total 27",
+      "L3: 35 / 10 = 3.5, half, even neighbour 4, total 39",
+      "order: subtotal 75, discount 0, tax 2 + 2 + 4 = 8, grand total 17 + 27 + 39 = 83"
+    ]
+  },
+  {
+    "id": "v56", "categories": ["above_2_53", "tax_exclusive"], "description": "amount far above 2^53 minor units (10^17 each), quantity three",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "100000000000000000", "qty": 3, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "300000000000000000", "discount": "0", "taxable": "300000000000000000", "tax": "30000000000000000", "total": "330000000000000000"}},
+      "order": {"subtotal": "300000000000000000", "discount_total": "0", "tax_total": "30000000000000000", "grand_total": "330000000000000000"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 subtotal = 10^17 x 3 = 3 x 10^17 = 300000000000000000",
+      "L1 tax = 3 x 10^17 x 1000 / 10000 = 3 x 10^16 = 30000000000000000",
+      "L1 total = 3 x 10^17 + 3 x 10^16 = 3.3 x 10^17 = 330000000000000000",
+      "order: subtotal 300000000000000000, discount 0, tax 30000000000000000, grand total 330000000000000000"
+    ]
+  },
+  {
+    "id": "v57", "categories": ["above_2_53", "tax_exclusive"], "description": "unit price 2^53 + 1 (an odd number a JavaScript number cannot hold), quantity two, 5 percent tax",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "9007199254740993", "qty": 2, "rate_bp": 500, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "18014398509481986", "discount": "0", "taxable": "18014398509481986", "tax": "900719925474099", "total": "18915118434956085"}},
+      "order": {"subtotal": "18014398509481986", "discount_total": "0", "tax_total": "900719925474099", "grand_total": "18915118434956085"},
+      "refunds": []
+    },
+    "worked": [
+      "unit price 9007199254740993 = 2^53 + 1",
+      "L1 subtotal = 9007199254740993 x 2 = 18014398509481986",
+      "L1 tax = 18014398509481986 x 500 / 10000 = 18014398509481986 / 20 = 900719925474099.3 (20 x 900719925474099 = 18014398509481980, remainder 6), rounds to 900719925474099",
+      "L1 total = 18014398509481986 + 900719925474099 = 18915118434956085",
+      "order: subtotal 18014398509481986, discount 0, tax 900719925474099, grand total 18915118434956085"
+    ]
+  },
+  {
+    "id": "v58", "categories": ["above_2_53", "tax_inclusive", "keep_gross"], "description": "inclusive price above 2^53, tax is one sixth rounded down",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": "keep_gross",
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "12345678901234567", "qty": 1, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {"L1": {"subtotal": "12345678901234567", "discount": "0", "taxable": "12345678901234567", "tax": "2057613150205761", "total": "12345678901234567"}},
+      "order": {"subtotal": "12345678901234567", "discount_total": "0", "tax_total": "2057613150205761", "grand_total": "12345678901234567"},
+      "refunds": []
+    },
+    "worked": [
+      "L1 inclusive tax = 12345678901234567 x 2000 / 12000 = 12345678901234567 / 6",
+      "6 x 2057613150205761 = 12345678901234566, remainder 1, so the quotient is 2057613150205761.1667, rounds to 2057613150205761",
+      "L1 total = taxable gross = 12345678901234567",
+      "order: subtotal 12345678901234567, discount 0, tax 2057613150205761, grand total 12345678901234567"
+    ]
+  },
+  {
+    "id": "v59", "categories": ["above_2_53", "partial_refund", "multi_event_refund", "tax_exclusive"], "description": "refund arithmetic above 2^53: one unit, then the other two",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "9007199254740993", "qty": 3, "rate_bp": 1000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [{"L1": 1}, {"L1": 2}],
+    "expected": {
+      "lines": {"L1": {"subtotal": "27021597764222979", "discount": "0", "taxable": "27021597764222979", "tax": "2702159776422298", "total": "29723757540645277"}},
+      "order": {"subtotal": "27021597764222979", "discount_total": "0", "tax_total": "2702159776422298", "grand_total": "29723757540645277"},
+      "refunds": [
+        {"lines": {"L1": {"total": "9907919180215092", "tax": "900719925474099"}}, "total": "9907919180215092", "tax": "900719925474099"},
+        {"lines": {"L1": {"total": "19815838360430185", "tax": "1801439850948199"}}, "total": "19815838360430185", "tax": "1801439850948199"}
+      ]
+    },
+    "worked": [
+      "L1 subtotal = 9007199254740993 x 3 = 27021597764222979",
+      "L1 tax = 27021597764222979 x 1000 / 10000 = 2702159776422297.9, rounds to 2702159776422298",
+      "L1 total = 27021597764222979 + 2702159776422298 = 29723757540645277",
+      "event 1: R = 1 of 3: total 29723757540645277 / 3 = 9907919180215092.33 (3 x 9907919180215092 = 29723757540645276, remainder 1), rounds to 9907919180215092; tax 2702159776422298 / 3 = 900719925474099.33 (3 x 900719925474099 = 2702159776422297, remainder 1), rounds to 900719925474099",
+      "event 2: R = 3: total 29723757540645277, tax 2702159776422298; pays 29723757540645277 - 9907919180215092 = 19815838360430185 and 2702159776422298 - 900719925474099 = 1801439850948199",
+      "sums: 9907919180215092 + 19815838360430185 = 29723757540645277; 900719925474099 + 1801439850948199 = 2702159776422298",
+      "order: subtotal 27021597764222979, discount 0, tax 2702159776422298, grand total 29723757540645277"
+    ]
+  },
+  {
+    "id": "v60", "categories": ["zero_rate", "fixed_discount_leftover", "discount_reduces_taxable", "tax_exclusive"], "description": "zero rate with a fixed discount of 101 over two lines, leftover to the larger remainder",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "333", "qty": 1, "rate_bp": 0, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "667", "qty": 1, "rate_bp": 0, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": "101", "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "333", "discount": "34", "taxable": "299", "tax": "0", "total": "299"},
+        "L2": {"subtotal": "667", "discount": "67", "taxable": "600", "tax": "0", "total": "600"}
+      },
+      "order": {"subtotal": "1000", "discount_total": "101", "tax_total": "0", "grand_total": "899"},
+      "refunds": []
+    },
+    "worked": [
+      "S = 333 + 667 = 1000; D = 101",
+      "L1: 101 x 333 = 33633; / 1000 = 33.633, floor 33, remainder 633",
+      "L2: 101 x 667 = 67367; / 1000 = 67.367, floor 67, remainder 367",
+      "floors sum 100; leftover 1 goes to the larger remainder L1 (633 against 367); discounts L1 34, L2 67",
+      "taxable: 333 - 34 = 299; 667 - 67 = 600; tax 0; totals 299 and 600",
+      "order: subtotal 1000, discount 101, tax 0, grand total 899"
+    ]
+  },
+  {
+    "id": "v61", "categories": ["multiple_rates", "zero_rate", "tax_exclusive"], "description": "three item lines at 0, 5 and 20 percent",
+    "currency": "USD", "exponent": 2, "rounding_mode": "half_up", "inclusive_policy": null,
+    "lines": [
+      {"id": "L1", "kind": "item", "unit_price_minor": "1000", "qty": 1, "rate_bp": 0, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L2", "kind": "item", "unit_price_minor": "2000", "qty": 1, "rate_bp": 500, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false},
+      {"id": "L3", "kind": "item", "unit_price_minor": "1555", "qty": 2, "rate_bp": 2000, "origin_rate_bp": null, "discount_pct_bp": null, "free_shipping": false}
+    ],
+    "order_discount_fixed_minor": null, "refund_events": [],
+    "expected": {
+      "lines": {
+        "L1": {"subtotal": "1000", "discount": "0", "taxable": "1000", "tax": "0", "total": "1000"},
+        "L2": {"subtotal": "2000", "discount": "0", "taxable": "2000", "tax": "100", "total": "2100"},
+        "L3": {"subtotal": "3110", "discount": "0", "taxable": "3110", "tax": "622", "total": "3732"}
+      },
+      "order": {"subtotal": "6110", "discount_total": "0", "tax_total": "722", "grand_total": "6832"},
+      "refunds": []
+    },
+    "worked": [
+      "L1: tax 0, total 1000",
+      "L2: tax = 2000 x 500 / 10000 = 100; total 2100",
+      "L3 subtotal = 1555 x 2 = 3110; tax = 3110 x 2000 / 10000 = 622; total = 3732",
+      "order: subtotal 1000 + 2000 + 3110 = 6110; tax 0 + 100 + 622 = 722; grand total 1000 + 2100 + 3732 = 6832"
+    ]
+  }
+]

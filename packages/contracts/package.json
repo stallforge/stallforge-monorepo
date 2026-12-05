@@ -30,7 +30,11 @@
     },
     "./manifest/sdk-range": {
       "default": "./src/manifest/sdk-range.mjs"
-    }
+    },
+    "./money": {
+      "default": "./src/money/reference.mjs"
+    },
+    "./schemas/money.schema.json": "./schemas/money.schema.json"
   },
   "files": [
     "src",

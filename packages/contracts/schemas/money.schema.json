@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:money:0",
+  "title": "Money and cart wire formats",
+  "$defs": {
+    "minor_units": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$"
+    },
+    "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+    "basis_points": { "type": "integer", "minimum": 0, "maximum": 100000 },
+    "money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount", "currency"],
+      "properties": {
+        "amount": { "$ref": "#/$defs/minor_units" },
+        "currency": { "$ref": "#/$defs/currency" }
+      }
+    },
+    "cart_line": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "unit_price_minor", "qty", "rate_bp"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$" },
+        "kind": { "type": "string", "enum": ["item", "shipping"] },
+        "unit_price_minor": { "$ref": "#/$defs/minor_units" },
+        "qty": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "rate_bp": { "$ref": "#/$defs/basis_points" },
+        "origin_rate_bp": { "anyOf": [{ "$ref": "#/$defs/basis_points" }, { "type": "null" }] },
+        "discount_pct_bp": { "anyOf": [{ "$ref": "#/$defs/basis_points" }, { "type": "null" }] },
+        "free_shipping": { "type": "boolean" }
+      }
+    },
+    "cart_input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["currency", "lines"],
+      "properties": {
+        "currency": { "$ref": "#/$defs/currency" },
+        "exponent": { "type": "integer", "minimum": 0, "maximum": 4 },
+        "rounding_mode": { "type": "string", "enum": ["half_up", "half_even"] },
+        "inclusive_policy": { "anyOf": [{ "type": "string", "enum": ["keep_gross", "keep_net"] }, { "type": "null" }] },
+        "lines": { "type": "array", "minItems": 1, "maxItems": 500, "items": { "$ref": "#/$defs/cart_line" } },
+        "order_discount_fixed_minor": { "anyOf": [{ "$ref": "#/$defs/minor_units" }, { "type": "null" }] },
+        "refund_events": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "propertyNames": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$" },
+            "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 1000000 }
+          }
+        }
+      }
+    }
+  }
+}
