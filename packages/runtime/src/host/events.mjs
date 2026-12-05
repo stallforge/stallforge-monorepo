@@ -13,6 +13,20 @@ const HANDLER_RE = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/;
 export const MAX_DEPTH = 4;
 const depth = new AsyncLocalStorage();
 
+/**
+ * @param {{
+ *   call: Function,
+ *   manifestOf: Function,
+ *   isActive: Function,
+ *   claimants: Function,
+ *   log: any,
+ *   clock?: () => Date,
+ *   catalog?: any,
+ *   keep?: number,
+ *   outbox?: null | { append: Function },
+ *   scope?: (plugin?: string) => { tenant: string | null, store: string | null },
+ * }} options
+ */
 export function createEvents({
   call,
   manifestOf,
@@ -22,11 +36,15 @@ export function createEvents({
   clock = () => new Date(),
   catalog = eventCatalog,
   keep = 500,
+  outbox = null,
+  scope = (_plugin) => ({ tenant: null, store: null }),
 }) {
   const ajv = new Ajv2020({ strict: true, allErrors: false });
   const schemas = new Map(catalog.events.map((event) => [event.name, ajv.compile(event.payload_schema)]));
   const subs = [];
   const emitted = [];
+  /** @type {null | { append: Function }} */
+  let boundOutbox = outbox;
 
   function subscribe(plugin, name, handler) {
     if (typeof name !== 'string' || !EVENT_RE.test(name)) throw bad('event name is not valid', 'bad_event');
@@ -39,7 +57,7 @@ export function createEvents({
     return null;
   }
 
-  async function fanOut(envelope) {
+  async function deliver(envelope, { skip = new Set() } = {}) {
     const targets = new Map();
     for (const sub of subs)
       if (sub.event === envelope.name && isActive(sub.plugin))
@@ -49,24 +67,34 @@ export function createEvents({
       if (schemas.has(envelope.name) || (manifestOf(plugin)?.events?.subscribes ?? []).includes(envelope.name))
         targets.set(plugin, { handler: 'handleEvent', input: envelope });
     }
-    let delivered = 0;
+    const delivered = [];
+    const failed = [];
     for (const [plugin, target] of targets) {
+      if (skip.has(plugin)) continue;
       try {
         await call(plugin, target.handler, structuredClone(target.input));
-        delivered += 1;
+        delivered.push(plugin);
       } catch (error) {
+        const err = /** @type {{ code?: string }} */ (error);
+        const code = err?.code ?? 'handler_failed';
+        failed.push({ plugin, code });
         log.warn('event_delivery_failed', {
           plugin,
           event: envelope.name,
           handler: target.handler,
-          code: error?.code ?? 'handler_failed',
+          code,
         });
       }
     }
-    return { delivered };
+    return { delivered, failed };
   }
 
-  async function emit(source, name, payload = null) {
+  async function fanOut(envelope) {
+    const result = await deliver(envelope);
+    return { delivered: result.delivered.length };
+  }
+
+  async function emit(source, name, payload = null, options = {}) {
     if (typeof name !== 'string' || !EVENT_RE.test(name)) throw bad('event name is not valid', 'bad_event');
     checkShape(payload);
     const validate = schemas.get(name);
@@ -78,14 +106,26 @@ export function createEvents({
         errors,
       });
     }
+    emitted.push({ source, name, payload: structuredClone(payload) });
+    if (emitted.length > keep) emitted.splice(0, emitted.length - keep);
+
+    if (boundOutbox !== null) {
+      const eventId = await boundOutbox.append(options.tx ?? null, {
+        name,
+        payload,
+        source,
+        scope: options.scope ?? scope(source),
+        entity: options.entity,
+      });
+      return { delivered: 0, queued: true, event_id: eventId };
+    }
+
     const level = depth.getStore() ?? 0;
     if (level >= MAX_DEPTH)
       throw new HostError('conflict', `events emitted from event handlers nest deeper than ${MAX_DEPTH}`, {
         reason: 'event_depth',
         event: name,
       });
-    emitted.push({ source, name, payload: structuredClone(payload) });
-    if (emitted.length > keep) emitted.splice(0, emitted.length - keep);
     const envelope = { name, payload: structuredClone(payload), source, emitted_at: clock().toISOString() };
     return depth.run(level + 1, () => fanOut(envelope));
   }
@@ -93,6 +133,10 @@ export function createEvents({
   return {
     subscribe,
     emit,
+    deliver,
+    setOutbox(next) {
+      boundOutbox = next;
+    },
     drop(plugin) {
       for (let i = subs.length - 1; i >= 0; i -= 1) if (subs[i].plugin === plugin) subs.splice(i, 1);
     },
