@@ -1,0 +1,96 @@
+{
+  "instance": [
+    {
+      "table": "boot_record",
+      "reason": "instance-level boot identity and provider pointer"
+    },
+    {
+      "table": "secrets",
+      "reason": "instance-level secret vault rows for the host"
+    },
+    {
+      "table": "settings",
+      "reason": "settings may be platform or scoped; columns stay nullable"
+    },
+    {
+      "table": "audit_log",
+      "reason": "system events have no scope; commerce entries set columns"
+    },
+    {
+      "table": "identities",
+      "reason": "instance-level identity registry before tenancy binds"
+    },
+    {
+      "table": "credentials",
+      "reason": "instance-level credential material for identities"
+    },
+    {
+      "table": "sessions",
+      "reason": "instance-level session store for authentication"
+    },
+    {
+      "table": "auth_tokens",
+      "reason": "instance-level auth token ledger"
+    },
+    {
+      "table": "outbox_messages",
+      "reason": "instance-level outbox until commerce scoped outbox lands"
+    },
+    {
+      "table": "actors",
+      "reason": "instance-level actor directory for RBAC"
+    },
+    {
+      "table": "roles",
+      "reason": "instance-level role definitions"
+    },
+    {
+      "table": "role_policies",
+      "reason": "instance-level role to policy links"
+    },
+    {
+      "table": "policy_registry",
+      "reason": "instance-level policy declarations"
+    },
+    {
+      "table": "assignments",
+      "reason": "assignments may be platform or scoped; columns nullable"
+    },
+    {
+      "table": "api_keys",
+      "reason": "api keys may be platform or scoped; columns nullable"
+    },
+    {
+      "table": "rbac_state",
+      "reason": "instance-level RBAC revision marker"
+    },
+    {
+      "table": "plugin_registry",
+      "reason": "instance-level plugin install registry"
+    },
+    {
+      "table": "plugin_approvals",
+      "reason": "instance-level plugin approval records"
+    },
+    {
+      "table": "plugin_declarations",
+      "reason": "instance-level plugin table declarations"
+    },
+    {
+      "table": "setup_token",
+      "reason": "instance-level one-time setup token"
+    },
+    {
+      "table": "instance_stage",
+      "reason": "instance-level stage marker for setup"
+    },
+    {
+      "table": "tenants",
+      "reason": "the scope registry itself is not row-scoped"
+    },
+    {
+      "table": "stores",
+      "reason": "the scope registry itself is not row-scoped"
+    }
+  ]
+}
