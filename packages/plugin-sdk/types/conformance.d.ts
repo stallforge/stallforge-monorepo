@@ -29,12 +29,14 @@ export interface TestkitCreateOptions {
 }
 export interface TestkitHost {
   load(dir: string): Promise<{ name: string | null; state: string; code: string | null; errors: string[] }>;
+  unload(name: string): Promise<{ state: string; errors: string[] }>;
   close(): Promise<void>;
   callRoute(
     plugin: string,
     request: unknown,
   ): Promise<{ status: number; body: unknown; headers?: Record<string, string> }>;
   callHandler(plugin: string, handler: string, input: unknown): Promise<unknown>;
+  setSetting(plugin: string, key: string, value: string | number | boolean): void;
   emitted(): Array<{ source: string; name: string; payload: unknown }>;
 }
 export interface TestkitAdapter {

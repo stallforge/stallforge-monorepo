@@ -139,9 +139,9 @@ export async function runHostCases(suite) {
 }
 
 // Loads the plugin folder into a fresh host, runs body, and always unloads. Throws when the plugin does not load.
-async function withPlugin(dir, { afterLoad, scanProfile }, body) {
+async function withPlugin(dir, { afterLoad, scanProfile, allowRelative }, body) {
   const fixture = createFixture();
-  const loaded = await loadPlugin({ dir, ...fixture, scanProfile });
+  const loaded = await loadPlugin({ dir, ...fixture, scanProfile, allowRelative });
   if (loaded.state !== 'active') throw new Error(`the plugin did not load: ${loaded.errors.join('; ')}`);
   try {
     if (afterLoad) await afterLoad(loaded, fixture);
@@ -216,9 +216,9 @@ function checkInputDefaults(inputDefaults) {
 }
 
 // The handler shape and the cases, against a plugin folder. Every case starts from a fresh load.
-export async function runPluginCases(suite, dir, { afterLoad, inputDefaults, scanProfile } = {}) {
+export async function runPluginCases(suite, dir, { afterLoad, inputDefaults, scanProfile, allowRelative } = {}) {
   checkInputDefaults(inputDefaults);
-  const load = { afterLoad, scanProfile };
+  const load = { afterLoad, scanProfile, allowRelative };
   if (suite.handlers === null || !suite.shape) {
     return [
       {

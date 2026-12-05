@@ -19,6 +19,8 @@ export interface SuiteOptions {
   // Merged under each case input after the shape check; a key the case sets is never replaced.
   inputDefaults?: Record<string, unknown>;
   scanProfile?: string;
+  // Core plugins may stay multi-file in source; published community bundles stay one file.
+  allowRelative?: boolean;
 }
 export declare function defineSuite(slot: string): Suite;
 export declare function runHostCases(suite: Suite): Promise<CaseResult[]>;
