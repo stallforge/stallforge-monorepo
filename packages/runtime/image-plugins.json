@@ -3,7 +3,7 @@
   "plugins": [
     {
       "name": "database-postgres",
-      "sha256": "a3023e53b5525e5feeacd68b8c766de20a424c46c51902ec61a5b362a6d89bab"
+      "sha256": "cf9da7e9720922a139944d2001c1d3e82f2f8439e8fa6bff1f0e909452664445"
     }
   ]
 }

@@ -1,0 +1,68 @@
+{
+  "manifest_version": 0,
+  "name": "catalog",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "catalog",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": ["data:own", "settings:read"],
+  "settings": [
+    {
+      "key": "default_status",
+      "type": "string",
+      "label": "Default product status",
+      "default": "draft"
+    }
+  ],
+  "policies": [{ "resource": "catalog", "operations": ["read", "write"] }],
+  "tables": [
+    {
+      "name": "products",
+      "columns": [
+        { "name": "title", "type": "text" },
+        { "name": "handle", "type": "text" },
+        { "name": "status", "type": "text" },
+        { "name": "price_min_minor", "type": "money", "nullable": true },
+        { "name": "available", "type": "boolean" }
+      ],
+      "unique": [["handle"]],
+      "indexes": [{ "columns": ["status"] }, { "columns": ["title"] }]
+    },
+    {
+      "name": "variants",
+      "columns": [
+        { "name": "product_id", "type": "text" },
+        { "name": "sku", "type": "text" },
+        { "name": "requires_shipping", "type": "boolean" },
+        { "name": "tax_class", "type": "text" },
+        { "name": "weight_grams", "type": "integer" }
+      ],
+      "unique": [["sku"]],
+      "indexes": [{ "columns": ["product_id"] }]
+    }
+  ],
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/products",
+      "handler": "createProduct",
+      "policy": "catalog:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/products",
+      "handler": "listProducts",
+      "policy": "catalog:read"
+    },
+    {
+      "method": "GET",
+      "path": "/products/:id",
+      "handler": "getProduct",
+      "policy": "catalog:read"
+    }
+  ],
+  "services": [{ "name": "get_variants", "handler": "getVariants" }]
+}

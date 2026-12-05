@@ -31,7 +31,7 @@
     "test:import-boundary": "node tools/check-boundaries.mjs && node tools/check-deps.mjs && node ../../scripts/check-plugin-imports.mjs --root ../..",
     "test:soak": "node tools/outbox-soak.mjs --seconds 10 --writers 2 --scopes 2",
     "test:load": "node --test test/readpath/read-path.test.mjs",
-    "test:e2e": "node --test test/kernel/process.test.mjs",
+    "test:e2e": "node --test test/kernel/process.test.mjs \"test/e2e/*.e2e.test.mjs\"",
     "test:crash": "node --test test/cutover/crash.test.mjs",
     "test:crash:long": "CUTOVER_LONG=1 node --test test/cutover/crash.test.mjs",
     "test:pg": "node tools/run-pg-tests.mjs",

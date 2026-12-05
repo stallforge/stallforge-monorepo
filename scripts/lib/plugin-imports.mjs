@@ -24,6 +24,8 @@ function walk(dir, out = []) {
 function isAllowed(specifier) {
   if (specifier.startsWith('.')) return true;
   if (specifier === SDK || specifier.startsWith(`${SDK}/`)) return true;
+  // Package "imports" map aliases that resolve to the SDK (keeps brand literals out of source).
+  if (specifier === '#sdk' || specifier.startsWith('#sdk/')) return true;
   return false;
 }
 
