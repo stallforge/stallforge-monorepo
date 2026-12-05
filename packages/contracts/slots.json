@@ -7,9 +7,20 @@
       "interface": "IDatabaseProvider",
       "mode": "exclusive",
       "scope": null,
-      "contract_version": "0.2.0",
+      "contract_version": "0.3.0",
       "status": "experimental",
-      "handlers": ["ping", "migrate", "execute"],
+      "handlers": [
+        "ping",
+        "test_connection",
+        "query",
+        "begin",
+        "tx_query",
+        "commit",
+        "rollback",
+        "execute",
+        "migrate",
+        "close"
+      ],
       "built_in_default": "SQLite for the system store; PostgreSQL plugin for commerce data",
       "implementations": []
     },

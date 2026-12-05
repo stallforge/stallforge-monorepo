@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkShape, listShapes } from '../src/slot-shapes/index.mjs';
+import { checkShape, compileShape, listShapes } from '../src/slot-shapes/index.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const registry = JSON.parse(fs.readFileSync(path.join(root, 'slots.json'), 'utf8'));
@@ -37,8 +37,8 @@ test('payment keeps its eight handlers, its version, its three events and the ha
   );
   assert.deepEqual(payment.events, ['payment.status_changed', 'payment.refunded', 'payment.dispute_opened']);
   assert.deepEqual(payment.hand_cases, ['handleWebhook']);
-  for (const slot of registry.slots)
-    assert.equal(slot.contract_version, slot.name === 'payment' ? '0.1.0' : '0.2.0', slot.name);
+  const versions = { payment: '0.1.0', database: '0.3.0' };
+  for (const slot of registry.slots) assert.equal(slot.contract_version, versions[slot.name] ?? '0.2.0', slot.name);
   for (const shape of listShapes()) if (shape.slot !== 'payment') assert.equal(shape.hand_cases, undefined, shape.slot);
 });
 
@@ -49,4 +49,80 @@ test('once nothing is pending: no slot has handlers null and the strict sync che
   const run = spawnSync('node', ['tools/slot-shapes-sync.mjs', '--check'], { cwd: root, encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(listShapes().length, 20);
+});
+
+test('the database shape is at 0.3.0 with ten handlers in a fixed order and stays experimental', () => {
+  const shape = listShapes().find((item) => item.slot === 'database');
+  const slot = registry.slots.find((item) => item.name === 'database');
+  const names = [
+    'ping',
+    'test_connection',
+    'query',
+    'begin',
+    'tx_query',
+    'commit',
+    'rollback',
+    'execute',
+    'migrate',
+    'close',
+  ];
+  assert.equal(shape.contract_version, '0.3.0');
+  assert.equal(slot.contract_version, '0.3.0');
+  assert.equal(slot.status, 'experimental');
+  assert.deepEqual(
+    shape.handlers.map((handler) => handler.name),
+    names,
+  );
+  assert.deepEqual(slot.handlers, names);
+});
+
+test('the database cases cover adjust, one-row queries, both ends of a transaction and the unverified connection rule', () => {
+  const shape = listShapes().find((item) => item.slot === 'database');
+  const ids = shape.cases.map((item) => item.id);
+  for (const id of [
+    'ping',
+    'insert-and-get',
+    'an-unknown-row-is-not-found',
+    'adjust-respects-its-guards',
+    'query-reads-one-row',
+    'a-transaction-can-be-rolled-back',
+    'a-transaction-can-be-committed',
+    'an-unverified-connection-needs-the-acknowledgement',
+    'test-connection-passes-for-a-working-database',
+  ])
+    assert.ok(ids.includes(id), id);
+  const execute = shape.handlers.find((handler) => handler.name === 'execute');
+  assert.equal(execute.input.operation, 'enum:get,list,insert,insert_if_absent,update,delete,batch,adjust');
+});
+
+test('database inputs refuse unknown keys, a bad tls mode, a bad query mode and a bad isolation level', () => {
+  const shape = listShapes().find((item) => item.slot === 'database');
+  const compiled = compileShape(shape);
+  const connection = {
+    runtime_url: 'postgresql://app_runtime@db.invalid/shop',
+    pooled: false,
+    tls_mode: 'verify-full',
+  };
+  assert.deepEqual(compiled.handler('test_connection').inputProblems({ connection }), []);
+  assert.notDeepEqual(
+    compiled.handler('test_connection').inputProblems({ connection: { ...connection, extra: 1 } }),
+    [],
+  );
+  assert.notDeepEqual(
+    compiled.handler('test_connection').inputProblems({ connection: { ...connection, tls_mode: 'off' } }),
+    [],
+  );
+  assert.notDeepEqual(compiled.handler('query').inputProblems({ sql: 'SELECT 1', mode: 'many' }), []);
+  assert.deepEqual(
+    compiled.handler('query').inputProblems({ sql: 'SELECT 1', mode: 'one', params: [1, 'a', null] }),
+    [],
+  );
+  assert.notDeepEqual(compiled.handler('query').inputProblems({ sql: 'SELECT 1', mode: 'one', timeout_ms: 0 }), []);
+  assert.deepEqual(
+    compiled.handler('begin').inputProblems({ scope: { tenant_id: 't1', store_id: null }, isolation: 'serializable' }),
+    [],
+  );
+  assert.notDeepEqual(compiled.handler('begin').inputProblems({ isolation: 'dirty' }), []);
+  assert.deepEqual(compiled.handler('close').inputProblems({}), []);
+  assert.notDeepEqual(compiled.handler('close').inputProblems({ tx: 'x' }), []);
 });
