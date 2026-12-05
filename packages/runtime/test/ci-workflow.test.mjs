@@ -14,7 +14,7 @@ const pkg = JSON.parse(read(pkgRoot, 'package.json'));
 test('both Node versions run on the unit job and every runtime check script is named', () => {
   assert.ok(ci.includes('"26.13.0"') && ci.includes('"24.15.0"'));
   assert.ok(!ci.includes('continue-on-error') && !/if:\s*false/.test(ci));
-  for (const name of ['check:deps', 'check:routes', 'check:sqlite-api']) {
+  for (const name of ['check:deps', 'check:routes', 'check:boundaries', 'check:sqlite-api']) {
     assert.equal(typeof pkg.scripts[name], 'string', name);
     assert.ok(ci.includes(`npm run ${name}`), name);
   }

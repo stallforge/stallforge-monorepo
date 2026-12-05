@@ -11,6 +11,7 @@ The kernel and the container image. Not published to npm.
 - `npm run plan-ids:check`
 - `npm run check:deps`
 - `npm run check:routes`
+- `npm run check:boundaries`
 - `npm run check:sqlite-api`
 
 Shared brand and plan-number checks live at the monorepo root.

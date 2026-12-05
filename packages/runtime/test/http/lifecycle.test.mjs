@@ -79,6 +79,10 @@ test('real server drains an in-flight request then closes', async () => {
   const gate = new Promise((resolve) => {
     release = resolve;
   });
+  let entered;
+  const enteredGate = new Promise((resolve) => {
+    entered = resolve;
+  });
   layer.register(
     defineRoute({
       method: 'GET',
@@ -86,6 +90,7 @@ test('real server drains an in-flight request then closes', async () => {
       stages: STAGES,
       policy: { public: true, reason: 'webhook: slow drain fixture for tests' },
       handler: async () => {
+        entered();
         await gate;
         return { body: { ok: true } };
       },
@@ -95,7 +100,8 @@ test('real server drains an in-flight request then closes', async () => {
   life.markReady();
   try {
     const pending = fetch(`http://127.0.0.1:${port}/t/slow`);
-    await new Promise((r) => setTimeout(r, 20));
+    await enteredGate;
+    assert.ok(life.inFlight() >= 1);
     const shutting = life.shutdown('test');
     release();
     const response = await pending;
