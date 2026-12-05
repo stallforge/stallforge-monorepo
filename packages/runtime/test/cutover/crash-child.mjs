@@ -56,8 +56,8 @@ for (const kind of ['session', 'counter', 'lockout', 'audit', 'tick']) {
           await gated.run(`UPDATE sessions SET last_seen_at = ? WHERE id = 'sess-1'`, [new Date().toISOString()]);
         } else {
           await gated.run(
-            `INSERT INTO lock_leases (name, owner, token, expires_at) VALUES (?, 'child', ?, ?)
-             ON CONFLICT(name) DO UPDATE SET token = excluded.token, expires_at = excluded.expires_at`,
+            `INSERT INTO lock_leases (tenant_id, store_id, name, owner, token, expires_at) VALUES ('platform', 'platform', ?, 'child', ?, ?)
+             ON CONFLICT(tenant_id, store_id, name) DO UPDATE SET token = excluded.token, expires_at = excluded.expires_at`,
             [kind, id, '2099-01-01T00:00:00.000Z'],
           );
         }

@@ -7,8 +7,23 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createRun } from '../../../../scripts/lib/test-resources.mjs';
 import { createProviderStore } from '../../src/database/provider.mjs';
+
+const monorepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
+const pgSlotRun = createRun({ name: 'pgslot', logRoot: path.join(monorepoRoot, '.test-logs') });
+export const shortRunId = pgSlotRun.runId.split('-').at(-1);
+export const pgTestRun = pgSlotRun;
+
+/** Scratch and template databases must use a controlled prefix; never drop arbitrary names. */
+const ALLOWED_DB = /^(?:sft_[0-9a-f]{8}_[a-z0-9_]+|conf_slot_[0-9]{1,2}|conf_tpl_[0-9]{1,2})$/;
+export function assertDroppableDatabaseName(name) {
+  if (!ALLOWED_DB.test(name)) {
+    throw new Error(`refusing to drop a database without a test naming pattern: ${name}`);
+  }
+  return name;
+}
 
 const bundle = process.env.PG_PLUGIN_BUNDLE ?? '';
 const adminUrl = process.env.PG_TEST_URL ?? '';
@@ -90,15 +105,37 @@ const describe = (url, pooled) => ({ runtime_url: url, owner_url: url, pooled, t
  * Pass `{ name }` to use a fixed database name (template builds).
  */
 export async function scratchDatabase(slot, { template, name: fixedName } = {}) {
-  const name = fixedName ?? `rt_${randomBytes(6).toString('hex')}`;
+  const name = assertDroppableDatabaseName(fixedName ?? `sft_${shortRunId}_${randomBytes(4).toString('hex')}`);
   const admin = describe(adminUrl, false);
   const sql = (text) => slot.call('query', { connection: admin, role: 'owner', sql: text, params: [], mode: 'run' });
-  if (template) {
-    await sql(`CREATE DATABASE "${name}" TEMPLATE "${template}"`);
-    clonedDatabases += 1;
-  } else {
-    await sql(`CREATE DATABASE "${name}"`);
-    createdDatabases += 1;
+  const resourceId = `db-${name}`;
+  pgSlotRun.register({
+    kind: 'database',
+    id: resourceId,
+    name,
+    cleanup: async () => {
+      const cleaner = await openSlot().catch(() => null);
+      if (!cleaner) return;
+      try {
+        await dropDatabase(cleaner, name);
+      } catch {
+        /* best-effort sweep */
+      } finally {
+        await cleaner.close().catch(() => {});
+      }
+    },
+  });
+  try {
+    if (template) {
+      await sql(`CREATE DATABASE "${name}" TEMPLATE "${template}"`);
+      clonedDatabases += 1;
+    } else {
+      await sql(`CREATE DATABASE "${name}"`);
+      createdDatabases += 1;
+    }
+  } catch (error) {
+    pgSlotRun.unregister(resourceId);
+    throw error;
   }
   return {
     name,
@@ -108,18 +145,21 @@ export async function scratchDatabase(slot, { template, name: fixedName } = {}) 
       // End this slot's pools first so FORCE is rarely needed (avoids 57P01 on live clients).
       await slot.call('close', {}).catch(() => {});
       await dropDatabase(slot, name);
+      pgSlotRun.unregister(resourceId);
     },
   };
 }
 
 /** Plain DROP first; forced DROP only when sessions remain. */
 export async function dropDatabase(slot, name) {
+  assertDroppableDatabaseName(name);
   const admin = describe(adminUrl, false);
   const sql = (text) => slot.call('query', { connection: admin, role: 'owner', sql: text, params: [], mode: 'run' });
   const soft = await sql(`DROP DATABASE IF EXISTS "${name}"`)
     .then(() => true)
     .catch(() => false);
   if (!soft) await sql(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`).catch(() => {});
+  pgSlotRun.unregister(`db-${name}`);
   return soft;
 }
 

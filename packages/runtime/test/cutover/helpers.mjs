@@ -233,9 +233,10 @@ export async function seedSystemStore(dir, { audit = 2_000, keyring = testKeyrin
        VALUES ('jq-1', 'tenant-a', 'store-a', 'default', '{}', 'd1', 0, ?, NULL, ?)`,
       [at, at],
     );
-    await tx.run(`INSERT INTO lock_leases (name, owner, token, expires_at) VALUES ('lock-1', 'seed', 'tok', ?)`, [
-      '2027-01-01T00:00:00.000Z',
-    ]);
+    await tx.run(
+      `INSERT INTO lock_leases (tenant_id, store_id, name, owner, token, expires_at) VALUES ('platform', 'platform', 'lock-1', 'seed', 'tok', ?)`,
+      ['2027-01-01T00:00:00.000Z'],
+    );
     await tx.run(
       `INSERT INTO cache_invalidations (id, cache_key, kind, origin, created_at)
        VALUES ('ci-1', 'k1', 'key', 'seed', ?)`,

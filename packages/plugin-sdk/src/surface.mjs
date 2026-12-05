@@ -86,7 +86,10 @@ export const SDK_SURFACE = Object.freeze([
     'host-contract',
     'HOST_LIMITS, resolveLimits(partial), INSTANCE_METHODS, assertAdapter(adapter), assertInstance(instance), lowerHeaders(headers), matchRoute(template, path), normalizeRouteRequest(request), normalizeRouteAnswer(answer), errorAnswer(error), createGuard(options)',
   ),
-  subpath('conformance', 'CONFORMANCE_GROUPS, runHostConformance(adapter, options), createTestkitAdapter()'),
+  subpath(
+    'conformance',
+    'CONFORMANCE_GROUPS, runHostConformance(adapter, { skip, only, onlyCases }), createTestkitAdapter()',
+  ),
   subpath('scan', 'scan(source, options), formatFinding(finding, fileName), SCAN_RULES, SDK_PACKAGE'),
   subpath(
     'slot-suites',

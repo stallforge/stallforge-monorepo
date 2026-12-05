@@ -1,14 +1,15 @@
-// Host conformance on PostgreSQL vs SQLite: same case ids and outcomes; pgEnv gate; broken adapter.
+// Host conformance controls that stay outside the parallel group runners:
+// pgEnv naming, and the audit-hiding negative control (one case via onlyCases).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CONFORMANCE_GROUPS, runHostConformance } from '#sdk/conformance';
-import { createKernelAdapter } from './conformance/kernel-adapter.mjs';
+import { runHostConformance } from '#sdk/conformance';
 import { createPgKernelAdapter } from './conformance/pg-kernel-adapter.mjs';
 import { pgEnv } from './support/pg-env.mjs';
 
-const key = (item) => `${item.group}/${item.id}`;
-const failures = (report) =>
-  report.results.filter((item) => item.status === 'fail').map((item) => `${key(item)}: ${item.message}`);
+function logTiming(label, ms, extra = '') {
+  const line = `conformance-timing ${label} ${ms}ms${extra ? ` ${extra}` : ''}`;
+  console.log(line);
+}
 
 test('pgEnv reports not run with variable names only when unset', () => {
   const previous = {
@@ -38,87 +39,24 @@ test('pgEnv reports not run with variable names only when unset', () => {
   }
 });
 
-test('tracer: one conformance group runs end to end on the postgres adapter', { timeout: 600_000 }, async (t) => {
+test('negative control: a postgres adapter that hides audit rows fails the denied-and-audited case', {
+  timeout: 600000,
+}, async (t) => {
   const env = pgEnv();
   if (!env.ok) {
     t.skip(env.reason);
     return;
   }
-  // Fresh cutover avoids a leftover slot template from an earlier killed run.
-  const previousFresh = process.env.CONFORMANCE_FRESH;
-  process.env.CONFORMANCE_FRESH = '1';
-  try {
-    const adapter = createPgKernelAdapter();
-    if (adapter.notRun) {
-      t.skip(adapter.notRun);
-      return;
-    }
-    const report = await runHostConformance(adapter, { only: ['capabilities'] });
-    assert.deepEqual(failures(report), []);
-    assert.equal(report.ok, true);
-    assert.ok(report.results.length > 0);
-    assert.ok(report.results.every((item) => item.group === 'capabilities'));
-  } finally {
-    if (previousFresh === undefined) delete process.env.CONFORMANCE_FRESH;
-    else process.env.CONFORMANCE_FRESH = previousFresh;
-  }
-});
-
-test('all groups on postgres match the sqlite kernel case ids and outcomes', { timeout: 1_800_000 }, async (t) => {
-  const env = pgEnv();
-  if (!env.ok) {
-    t.skip(env.reason);
-    return;
-  }
-  // One group at a time keeps peak memory down (a single all-groups pass was killed by the OS).
-  const postgresResults = [];
-  for (const group of CONFORMANCE_GROUPS) {
-    const pgAdapter = createPgKernelAdapter();
-    if (pgAdapter.notRun) {
-      t.skip(pgAdapter.notRun);
-      return;
-    }
-    const report = await runHostConformance(pgAdapter, { only: [group] });
-    assert.deepEqual(failures(report), [], `postgres failures in ${group}`);
-    postgresResults.push(...report.results);
-    process.stdout.write(`conformance-pg group ${group}: ${report.results.length} cases\n`);
-  }
-  const sqlite = await runHostConformance(createKernelAdapter());
-  assert.deepEqual(failures(sqlite), []);
-  assert.deepEqual(postgresResults.map(key), sqlite.results.map(key), 'the hosts ran different cases');
-  assert.deepEqual(
-    postgresResults.map((item) => item.status),
-    sqlite.results.map((item) => item.status),
-  );
-  const seen = new Set(postgresResults.map((item) => item.group));
-  for (const group of CONFORMANCE_GROUPS) assert.ok(seen.has(group), `no case ran for the group ${group}`);
-  const skipped = postgresResults
-    .filter((item) => item.status === 'skipped')
-    .map((item) => `${key(item)}: ${item.message}`);
-  for (const item of postgresResults) {
-    if (item.status === 'skipped')
-      assert.ok(item.message.trim().length >= 5, `${key(item)} was skipped without a reason`);
-  }
-  assert.deepEqual(skipped, []);
-  process.stdout.write(`conformance-pg: ${postgresResults.length} cases; skipped ${skipped.length}\n`);
-});
-
-test('negative control: a postgres adapter that hides audit rows fails', { timeout: 600_000 }, async (t) => {
-  const env = pgEnv();
-  if (!env.ok) {
-    t.skip(env.reason);
-    return;
-  }
+  const started = Date.now();
   const base = createPgKernelAdapter();
-  if (base.notRun) {
-    t.skip(base.notRun);
-    return;
-  }
   const broken = {
     name: 'kernel-postgres-without-audit',
     create: async (options) => ({ ...(await base.create(options)), audit: () => [] }),
   };
-  const report = await runHostConformance(broken, { only: ['capabilities'] });
+  const report = await runHostConformance(broken, { onlyCases: 'denied-and-audited' });
+  logTiming('negative-control/denied-and-audited', Date.now() - started);
   assert.equal(report.ok, false);
-  assert.ok(report.results.some((item) => item.status === 'fail' && item.id.includes('denied-and-audited')));
+  assert.equal(report.results.length, 1);
+  assert.equal(report.results[0].status, 'fail');
+  assert.ok(report.results[0].id.includes('denied-and-audited'));
 });

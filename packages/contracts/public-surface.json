@@ -739,7 +739,7 @@
     {
       "id": "sdk:subpath.conformance",
       "kind": "subpath",
-      "signature": "CONFORMANCE_GROUPS, runHostConformance(adapter, options), createTestkitAdapter()",
+      "signature": "CONFORMANCE_GROUPS, runHostConformance(adapter, { skip, only, onlyCases }), createTestkitAdapter()",
       "stability": "experimental",
       "signature_hash": "c266fb2ceb2c4b163440b9810e13cb346a307cba8e331518570c38c2be87ef87"
     },

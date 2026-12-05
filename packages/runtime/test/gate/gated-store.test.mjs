@@ -56,12 +56,12 @@ test('gated store on postgres refuses cutover writes', { skip: skipPg }, async (
   await assert.rejects(
     () =>
       store.run(
-        `INSERT INTO lock_leases (name, owner, token, expires_at) VALUES ('g1', 't', 'tok', '2027-01-01T00:00:00.000Z')`,
+        `INSERT INTO lock_leases (tenant_id, store_id, name, owner, token, expires_at) VALUES ('platform', 'platform', 'g1', 't', 'tok', '2027-01-01T00:00:00.000Z')`,
       ),
     (error) => error instanceof HttpError,
   );
   release();
   await store.run(
-    `INSERT INTO lock_leases (name, owner, token, expires_at) VALUES ('g1', 't', 'tok', '2027-01-01T00:00:00.000Z')`,
+    `INSERT INTO lock_leases (tenant_id, store_id, name, owner, token, expires_at) VALUES ('platform', 'platform', 'g1', 't', 'tok', '2027-01-01T00:00:00.000Z')`,
   );
 });
