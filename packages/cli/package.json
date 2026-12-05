@@ -1,0 +1,25 @@
+{
+  "name": "@stallforge/cli",
+  "version": "0.2.0",
+  "description": "Command line for local development and plugin workflows",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "files": [
+    "src"
+  ],
+  "bin": {
+    "stallforge": "./src/cli.mjs"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "lint": "biome check --error-on-warnings .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/**/*.test.mjs\""
+  }
+}

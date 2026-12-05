@@ -3,6 +3,10 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+/**
+ * @param {string} variable
+ * @param {number} fallback
+ */
 function cap(variable, fallback) {
   const raw = process.env[variable];
   if (!raw) return fallback;
@@ -11,6 +15,9 @@ function cap(variable, fallback) {
   return value;
 }
 
+/**
+ * @param {{ name: string, logRoot?: string }} options
+ */
 export function createRun({ name, logRoot = '.test-logs' }) {
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name ?? ''))
     throw new Error('run name must be lowercase letters, digits and single dashes');
@@ -19,12 +26,19 @@ export function createRun({ name, logRoot = '.test-logs' }) {
   const namePrefix = `sft-${runId}-`;
   const logDir = resolve(logRoot, runId);
   const logFile = join(logDir, 'run.log');
+  /** @type {{ container: number, suite: number }} */
   const limits = { container: cap('STALLFORGE_TEST_MAX_CONTAINERS', 2), suite: cap('STALLFORGE_TEST_MAX_SUITES', 4) };
+  /** @type {Map<string, { kind: string, id: string, name: string, cleanup: () => unknown }>} */
   const live = new Map();
   let created = 0;
   let removed = 0;
   mkdirSync(logDir, { recursive: true });
 
+  /**
+   * @param {string} level
+   * @param {string} message
+   * @param {Record<string, unknown>} [fields]
+   */
   function log(level, message, fields) {
     const extra = fields === undefined ? '' : ` ${JSON.stringify(fields)}`;
     const line = `${new Date().toISOString()} ${String(level).toUpperCase()} [${runId}] ${message}${extra}\n`;
@@ -33,20 +47,31 @@ export function createRun({ name, logRoot = '.test-logs' }) {
   }
 
   // Register BEFORE creating the resource, with its planned name; cleanup must tolerate a resource never created.
+  /**
+   * @param {{ kind: string, id: string, name: string, cleanup: () => unknown }} resource
+   */
   function register({ kind, id, name: resourceName, cleanup }) {
     if (typeof cleanup !== 'function') throw new Error('register needs a cleanup function');
     if (live.has(id)) throw new Error(`resource ${id} is already registered`);
     const inUse = [...live.values()].filter((resource) => resource.kind === kind).length;
-    if (limits[kind] !== undefined && inUse >= limits[kind]) throw new Error(`${kind} cap reached (${limits[kind]})`);
+    if (kind in limits && inUse >= limits[/** @type {'container' | 'suite'} */ (kind)]) {
+      throw new Error(`${kind} cap reached (${limits[/** @type {'container' | 'suite'} */ (kind)]})`);
+    }
     live.set(id, { kind, id, name: resourceName, cleanup });
     created += 1;
     log('info', 'resource registered', { kind, id, name: resourceName });
   }
 
+  /** @param {string} id */
   function unregister(id) {
     if (live.delete(id)) removed += 1;
   }
 
+  /**
+   * @param {string} what
+   * @param {number} timeoutMs
+   * @param {() => unknown} fn
+   */
   async function wait(what, timeoutMs, fn) {
     log('info', `waiting for ${what}`, { timeoutMs });
     const deadline = Date.now() + timeoutMs;
@@ -88,19 +113,21 @@ export function createRun({ name, logRoot = '.test-logs' }) {
   }
 
   function installSignalHandlers() {
-    const handlers = [
-      ['SIGINT', 130],
-      ['SIGTERM', 143],
-    ].map(([signal, code]) => {
-      const handler = async () => {
-        log('warn', `received ${signal}, cleaning up`);
-        await cleanupAll();
-        summary();
-        process.exit(code);
-      };
-      process.once(signal, handler);
-      return [signal, handler];
-    });
+    /** @type {Array<[NodeJS.Signals, () => void]>} */
+    const handlers = [/** @type {const} */ (['SIGINT', 130]), /** @type {const} */ (['SIGTERM', 143])].map(
+      ([signal, code]) => {
+        const handler = () => {
+          void (async () => {
+            log('warn', `received ${signal}, cleaning up`);
+            await cleanupAll();
+            summary();
+            process.exit(code);
+          })();
+        };
+        process.once(signal, handler);
+        return /** @type {[NodeJS.Signals, () => void]} */ ([signal, handler]);
+      },
+    );
     return () => {
       for (const [signal, handler] of handlers) process.off(signal, handler);
     };
