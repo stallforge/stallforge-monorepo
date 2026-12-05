@@ -1,0 +1,18 @@
+{
+  "manifest_version": 0,
+  "name": "tax-manual",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "tax",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": [],
+  "slots": [
+    {
+      "slot": "tax",
+      "mode": "exclusive",
+      "scope_value": "main"
+    }
+  ]
+}
