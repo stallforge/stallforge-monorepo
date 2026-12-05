@@ -39,6 +39,10 @@ The built-in `payment-manual` provider authorizes without calling an external ga
 
 See [Concepts](concepts.md) for service and slot calls, attempt rows, and money helpers.
 
+## Catalog reads
+
+Product fields, the four defined entities, list filters and sorts, and the `price.changed` / `stock.changed` handlers are documented in [Catalog plugin](plugins/catalog.md).
+
 ## About the name
 
 Stallforge is a placeholder product name until the owner confirms it is final.
