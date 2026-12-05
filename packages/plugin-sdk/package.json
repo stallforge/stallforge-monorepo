@@ -1,14 +1,27 @@
 {
   "name": "@stallforge/plugin-sdk",
   "version": "0.4.0",
-  "description": "The versioned extension API that plugins import",
+  "description": "SDK v0 for plugins, with a fake host and an always-serialize loopback transport",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
     "node": ">=24.15.0"
   },
+  "exports": {
+    ".": {
+      "types": "./types/sdk.d.ts",
+      "default": "./src/index.mjs"
+    },
+    "./testkit": "./src/testkit.mjs",
+    "./package.json": "./package.json"
+  },
+  "imports": {
+    "#contracts/*": "@stallforge/contracts/*",
+    "#sdk-types": "./types/sdk.d.ts"
+  },
   "files": [
-    "src"
+    "src",
+    "types"
   ],
   "publishConfig": {
     "access": "public",
@@ -17,6 +30,10 @@
   "scripts": {
     "lint": "biome check --error-on-warnings .",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test \"test/**/*.test.mjs\""
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "brand:check": "node ../../scripts/brand-check.mjs --root ../.."
+  },
+  "dependencies": {
+    "@stallforge/contracts": "0.4.0"
   }
 }

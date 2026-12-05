@@ -1,0 +1,111 @@
+import type {
+  BatchInput,
+  BatchResult,
+  DeleteInput,
+  GetInput,
+  InsertIfAbsentInput,
+  InsertIfAbsentResult,
+  InsertInput,
+  ListInput,
+  ListResult,
+  PlainError,
+  Row,
+  UpdateInput,
+} from '#contracts/types/data-api';
+import type { PluginManifest } from '#contracts/types/manifest';
+
+export type { PlainError, PluginManifest };
+
+export type Plain = null | boolean | number | string | Plain[] | { [key: string]: Plain };
+
+export interface DataArea {
+  get(input: GetInput): Promise<Row>;
+  list(input: ListInput): Promise<ListResult>;
+  insert(input: InsertInput): Promise<Row>;
+  insert_if_absent(input: InsertIfAbsentInput): Promise<InsertIfAbsentResult>;
+  update(input: UpdateInput): Promise<Row>;
+  delete(input: DeleteInput): Promise<{ deleted: true }>;
+  batch(input: BatchInput): Promise<BatchResult>;
+}
+
+export interface EventsArea {
+  emit(name: string, payload?: Plain): Promise<{ delivered: number }>;
+  on(name: string, handler: string): Promise<null>;
+}
+
+export type JobSchedule = { cron: string } | { every_ms: number };
+export interface JobsArea {
+  register(id: string, schedule: JobSchedule): Promise<null>;
+  cancel(id: string): Promise<null>;
+}
+
+export interface SettingsArea {
+  get(key: string): Promise<string | number | boolean | null>;
+}
+
+export interface FetchInit {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  headers?: Record<string, string>;
+  body?: string;
+  timeout_ms?: number;
+  response?: 'text' | 'json';
+}
+export interface FetchResult {
+  status: number;
+  headers: Record<string, string>;
+  body_text: string;
+  json?: Plain;
+}
+export interface NetworkArea {
+  fetch(url: string, init?: FetchInit): Promise<FetchResult>;
+}
+
+export type DataBytes = { data_text: string; data_base64?: never } | { data_base64: string; data_text?: never };
+export interface CryptoArea {
+  hmac(input: DataBytes & { secret: string; encoding?: 'hex' | 'base64' }): Promise<string>;
+  random_bytes(input: { length: number }): Promise<string>;
+  sha256(input: DataBytes): Promise<string>;
+  compare(input: { a: string; b: string }): Promise<boolean>;
+}
+
+export interface AuditArea {
+  record(input: { action: string; target?: string; details?: Plain }): Promise<{ recorded: true }>;
+}
+
+export interface I18nArea {
+  translate(key: string, options?: { locale?: string; vars?: Record<string, string | number> }): Promise<string>;
+}
+
+export interface Sdk {
+  readonly data: DataArea;
+  readonly events: EventsArea;
+  readonly jobs: JobsArea;
+  readonly settings: SettingsArea;
+  readonly network: NetworkArea;
+  readonly crypto: CryptoArea;
+  readonly audit: AuditArea;
+  readonly i18n: I18nArea;
+}
+
+export interface PluginContext {
+  readonly sdk: Sdk;
+  readonly plugin: { readonly name: string; readonly version: string };
+}
+
+export interface PluginModule {
+  activate(ctx: PluginContext): Promise<void>;
+  dispose?(): Promise<void>;
+}
+
+export type Handler = (input: Record<string, Plain>, ctx: PluginContext) => Promise<Plain>;
+export type Handlers = Record<string, Handler>;
+
+export interface WebhookRequest {
+  headers: Record<string, string>;
+  body_text: string;
+  body_base64: string;
+}
+export interface WebhookResponse {
+  status: number;
+  body_text: string;
+}
