@@ -4,7 +4,20 @@ on:
 permissions:
   contents: read
 jobs:
+  # Publish only from main after a promotion PR. Never from active-dev.
+  guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require main branch
+        run: |
+          echo "ref=${GITHUB_REF}"
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::error::Release must be dispatched on main (got ${GITHUB_REF}). Promote active-dev via PR first."
+            exit 1
+          fi
   verify:
+    needs: guard
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
