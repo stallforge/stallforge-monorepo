@@ -203,6 +203,12 @@
       "category": "payment",
       "meaning": "The plugin lacks a setting it needs."
     },
-    { "code": "card_declined", "status": 402, "category": "payment", "meaning": "The payment method was declined." }
+    { "code": "card_declined", "status": 402, "category": "payment", "meaning": "The payment method was declined." },
+    {
+      "code": "not_supported",
+      "status": 501,
+      "category": "payment",
+      "meaning": "The provider does not support this operation."
+    }
   ]
 }

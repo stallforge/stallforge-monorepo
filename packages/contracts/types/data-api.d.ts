@@ -40,7 +40,8 @@ export type ErrorCode =
   | 'unknown_currency'
   | 'refund_rejected'
   | 'not_configured'
-  | 'card_declined';
+  | 'card_declined'
+  | 'not_supported';
 
 export interface PlainError {
   code: ErrorCode;

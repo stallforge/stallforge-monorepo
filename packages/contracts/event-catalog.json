@@ -15,7 +15,16 @@
           "session_id": { "type": "string", "minLength": 1, "maxLength": 200 },
           "status": {
             "type": "string",
-            "enum": ["created", "requires_action", "authorized", "captured", "declined", "canceled", "refunded"]
+            "enum": [
+              "created",
+              "requires_action",
+              "pending",
+              "authorized",
+              "captured",
+              "declined",
+              "canceled",
+              "refunded"
+            ]
           }
         }
       }

@@ -362,7 +362,8 @@
                 "unknown_currency",
                 "refund_rejected",
                 "not_configured",
-                "card_declined"
+                "card_declined",
+                "not_supported"
               ]
             },
             "message": { "type": "string", "maxLength": 2000 },
