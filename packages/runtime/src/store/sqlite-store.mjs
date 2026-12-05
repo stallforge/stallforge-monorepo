@@ -14,12 +14,16 @@ const context = new AsyncLocalStorage();
 function checkParams(params) {
   if (!Array.isArray(params)) throw new StoreError('store_misuse', 'parameters must be an array');
   params.forEach((value, index) => {
-    const ok = value === null || ['string', 'number', 'bigint'].includes(typeof value) || value instanceof Uint8Array;
+    const ok =
+      value === null ||
+      (typeof value === 'number' && Number.isFinite(value)) ||
+      ['string', 'bigint'].includes(typeof value) ||
+      value instanceof Uint8Array;
     if (!ok) {
       const kind = value === undefined ? 'undefined' : typeof value;
       throw new StoreError(
         'store_misuse',
-        `parameter ${index + 1} is ${kind}; pass null, text, a number, a bigint or bytes`,
+        `parameter ${index + 1} is ${kind}; pass null, text, a finite number, a bigint or bytes`,
       );
     }
   });
@@ -137,15 +141,14 @@ export async function openSystemStore({ dataDir, filePath, busyTimeoutMs = 5000,
     (name) =>
     (...args) => {
       if (insideTransaction()) {
-        throw new StoreError(
-          'store_misuse',
-          `store.${name} was called inside a transaction; use the transaction handle`,
+        return Promise.reject(
+          new StoreError('store_misuse', `store.${name} was called inside a transaction; use the transaction handle`),
         );
       }
       return lane(() => direct[name](...args));
     };
 
-  async function transaction(fn) {
+  async function transaction(fn, _options = {}) {
     if (insideTransaction()) {
       throw new StoreError('store_misuse', 'nested transactions are not supported; pass the transaction handle down');
     }

@@ -8,6 +8,7 @@ import { chainAuthenticators } from '../auth/authenticate.mjs';
 import { createRateLimiter } from '../auth/rate-limit.mjs';
 import { createAuthService } from '../auth/service.mjs';
 import { derivePaths, loadConfig } from '../config/index.mjs';
+import { createActiveStore } from '../database/active.mjs';
 import { routes as coreRoutes } from '../http/core.routes.mjs';
 import { createRouteLayer } from '../http/layer.mjs';
 import { createLifecycle } from '../http/lifecycle.mjs';
@@ -23,6 +24,7 @@ import { routes as setupRoutes } from '../setup/setup.routes.mjs';
 import { createStageState } from '../setup/stage.mjs';
 import { prepareSystemStore, readBootRecord } from '../store/index.mjs';
 import { checkBootRecord, tokenMatcher } from './boot-checks.mjs';
+import { defaultImagePinsFile, readImagePins } from './image-pins.mjs';
 import { createKernelLoader } from './loader-adapter.mjs';
 import { assertLoader } from './plugin-seam.mjs';
 import { registerRoutes } from './stage-routes.mjs';
@@ -68,10 +70,25 @@ export async function createKernel(options = {}) {
       generated: firstInstall && config.masterKey === null,
     });
 
-    const { store, applied, bootRecord } = await prepareSystemStore({
+    const pinsFile = options.imagePinsFile ?? defaultImagePinsFile();
+    const pinsRead = options.imagePins !== undefined ? null : readImagePins(pinsFile);
+    let imagePins = options.imagePins !== undefined ? options.imagePins : null;
+    if (options.imagePins === undefined && pinsRead !== null) {
+      if (pinsRead.problems.length > 0) logger.warn('image_pins_invalid', { problems: pinsRead.problems });
+      imagePins = pinsRead.pins;
+    }
+
+    const {
+      store: sqliteStore,
+      applied,
+      bootRecord,
+    } = await prepareSystemStore({
       dataDir: config.paths.dataDir,
       onHookError: (error) => logger.warn('after_commit_hook_failed', { error }),
     });
+    // Modules hold the active store. The cutover retargets it by generation; the SQLite store stays the boot anchor.
+    const active = createActiveStore(sqliteStore, { generation: bootRecord.generation });
+    const store = active.store;
     lifecycle.addShutdownHook('store', () => store.close());
     checkBootRecord(bootRecord);
     logger.info('boot_record', {
@@ -117,8 +134,8 @@ export async function createKernel(options = {}) {
       return { ok: true };
     });
     readiness.add('boot-record', async () => {
-      const current = await readBootRecord(store);
-      return { ok: current?.state === 'active' && current.generation === bootRecord.generation };
+      const current = await readBootRecord(sqliteStore);
+      return { ok: current?.state === 'active' && current.generation === active.control.current().generation };
     });
 
     // Refused requests of signed-in actors are audited, bounded per actor; anonymous probing writes nothing.
@@ -166,6 +183,7 @@ export async function createKernel(options = {}) {
         stage: { current: stage.current },
         env,
         imageDir,
+        imagePins,
       }),
     );
     readiness.add('plugins', async () => ({
@@ -222,6 +240,8 @@ export async function createKernel(options = {}) {
       config,
       logger,
       store,
+      storeControl: active.control,
+      sqliteStore,
       audit,
       rbac,
       auth,
