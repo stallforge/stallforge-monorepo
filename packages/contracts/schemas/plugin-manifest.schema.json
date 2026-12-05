@@ -7,13 +7,32 @@
   "additionalProperties": false,
   "required": ["manifest_version", "name", "version", "license", "type", "sdk", "capabilities"],
   "properties": {
-    "manifest_version": { "const": 0 },
-    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$" },
-    "version": { "$ref": "#/$defs/semver" },
-    "license": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[A-Za-z0-9.+() -]+$" },
-    "type": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
-    "sdk": { "$ref": "#/$defs/range" },
-    "entry": { "$ref": "#/$defs/relative_path" },
+    "manifest_version": {
+      "const": 0
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,62}$"
+    },
+    "version": {
+      "$ref": "#/$defs/semver"
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[A-Za-z0-9.+() -]+$"
+    },
+    "type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,39}$"
+    },
+    "sdk": {
+      "$ref": "#/$defs/range"
+    },
+    "entry": {
+      "$ref": "#/$defs/relative_path"
+    },
     "required": {
       "type": "boolean",
       "description": "True for a core plugin that cannot be disabled or removed. Default false."
@@ -47,7 +66,10 @@
           "minItems": 1,
           "maxItems": 50,
           "uniqueItems": true,
-          "items": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$" }
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$"
+          }
         }
       }
     },
@@ -55,7 +77,10 @@
       "type": "array",
       "uniqueItems": true,
       "maxItems": 100,
-      "items": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{0,60}$" }
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9.-]{0,60}$"
+      }
     },
     "slots": {
       "type": "array",
@@ -65,9 +90,18 @@
         "additionalProperties": false,
         "required": ["slot", "mode"],
         "properties": {
-          "slot": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$" },
-          "mode": { "type": "string", "enum": ["exclusive", "multi", "fan-out"] },
-          "scope_value": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,40}$" }
+          "slot": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,40}$"
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["exclusive", "multi", "fan-out"]
+          },
+          "scope_value": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,40}$"
+          }
         }
       }
     },
@@ -79,8 +113,13 @@
         "additionalProperties": false,
         "required": ["plugin", "range"],
         "properties": {
-          "plugin": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$" },
-          "range": { "$ref": "#/$defs/range" }
+          "plugin": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          "range": {
+            "$ref": "#/$defs/range"
+          }
         }
       }
     },
@@ -92,42 +131,148 @@
         "additionalProperties": false,
         "required": ["key", "type"],
         "properties": {
-          "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$" },
-          "type": { "type": "string", "enum": ["string", "number", "boolean", "enum", "secret"] },
-          "label": { "type": "string", "minLength": 1, "maxLength": 120 },
-          "required": { "type": "boolean" },
-          "env": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" },
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,40}$"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["string", "number", "boolean", "enum", "secret"]
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "env": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+          },
           "values": {
             "type": "array",
             "minItems": 1,
             "maxItems": 50,
             "uniqueItems": true,
-            "items": { "type": "string", "minLength": 1, "maxLength": 80 }
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
           },
           "default": {
-            "anyOf": [{ "type": "string", "maxLength": 2000 }, { "type": "number" }, { "type": "boolean" }]
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
           }
         },
         "allOf": [
           {
-            "if": { "type": "object", "required": ["type"], "properties": { "type": { "const": "secret" } } },
-            "then": { "type": "object", "properties": { "default": false, "values": false } }
+            "if": {
+              "type": "object",
+              "required": ["type"],
+              "properties": {
+                "type": {
+                  "const": "secret"
+                }
+              }
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "default": false,
+                "values": false
+              }
+            }
           },
           {
-            "if": { "type": "object", "required": ["type"], "properties": { "type": { "const": "string" } } },
-            "then": { "type": "object", "properties": { "default": { "type": "string" }, "values": false } }
+            "if": {
+              "type": "object",
+              "required": ["type"],
+              "properties": {
+                "type": {
+                  "const": "string"
+                }
+              }
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "default": {
+                  "type": "string"
+                },
+                "values": false
+              }
+            }
           },
           {
-            "if": { "type": "object", "required": ["type"], "properties": { "type": { "const": "number" } } },
-            "then": { "type": "object", "properties": { "default": { "type": "number" }, "values": false } }
+            "if": {
+              "type": "object",
+              "required": ["type"],
+              "properties": {
+                "type": {
+                  "const": "number"
+                }
+              }
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "default": {
+                  "type": "number"
+                },
+                "values": false
+              }
+            }
           },
           {
-            "if": { "type": "object", "required": ["type"], "properties": { "type": { "const": "boolean" } } },
-            "then": { "type": "object", "properties": { "default": { "type": "boolean" }, "values": false } }
+            "if": {
+              "type": "object",
+              "required": ["type"],
+              "properties": {
+                "type": {
+                  "const": "boolean"
+                }
+              }
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "default": {
+                  "type": "boolean"
+                },
+                "values": false
+              }
+            }
           },
           {
-            "if": { "type": "object", "required": ["type"], "properties": { "type": { "const": "enum" } } },
-            "then": { "type": "object", "required": ["values"], "properties": { "values": true } }
+            "if": {
+              "type": "object",
+              "required": ["type"],
+              "properties": {
+                "type": {
+                  "const": "enum"
+                }
+              }
+            },
+            "then": {
+              "type": "object",
+              "required": ["values"],
+              "properties": {
+                "values": true
+              }
+            }
           }
         ]
       }
@@ -140,13 +285,19 @@
         "additionalProperties": false,
         "required": ["resource", "operations"],
         "properties": {
-          "resource": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$" },
+          "resource": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,40}$"
+          },
           "operations": {
             "type": "array",
             "minItems": 1,
             "maxItems": 20,
             "uniqueItems": true,
-            "items": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,30}$" }
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,30}$"
+            }
           }
         }
       }
@@ -154,7 +305,9 @@
     "tables": {
       "type": "array",
       "maxItems": 50,
-      "items": { "$ref": "#/$defs/table" }
+      "items": {
+        "$ref": "#/$defs/table"
+      }
     },
     "routes": {
       "type": "array",
@@ -164,10 +317,19 @@
         "additionalProperties": false,
         "required": ["method", "path", "handler", "policy"],
         "properties": {
-          "method": { "type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
-          "path": { "$ref": "#/$defs/route_path" },
-          "handler": { "$ref": "#/$defs/handler" },
-          "policy": { "$ref": "#/$defs/policy" }
+          "method": {
+            "type": "string",
+            "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]
+          },
+          "path": {
+            "$ref": "#/$defs/route_path"
+          },
+          "handler": {
+            "$ref": "#/$defs/handler"
+          },
+          "policy": {
+            "$ref": "#/$defs/policy"
+          }
         }
       }
     },
@@ -179,17 +341,29 @@
         "additionalProperties": false,
         "required": ["id", "attach_to", "file"],
         "properties": {
-          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$" },
-          "attach_to": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,60}$" },
-          "file": { "$ref": "#/$defs/relative_path" },
-          "permission": { "$ref": "#/$defs/policy" }
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,40}$"
+          },
+          "attach_to": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{0,60}$"
+          },
+          "file": {
+            "$ref": "#/$defs/relative_path"
+          },
+          "permission": {
+            "$ref": "#/$defs/policy"
+          }
         }
       }
     },
     "admin": {
       "type": "array",
       "maxItems": 50,
-      "items": { "$ref": "#/$defs/relative_path" }
+      "items": {
+        "$ref": "#/$defs/relative_path"
+      }
     },
     "actions": {
       "type": "array",
@@ -199,11 +373,26 @@
         "additionalProperties": false,
         "required": ["id", "label", "route", "permission"],
         "properties": {
-          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$" },
-          "label": { "type": "string", "minLength": 1, "maxLength": 120 },
-          "scope": { "type": "string", "enum": ["settings", "screen", "global"] },
-          "route": { "type": "string", "pattern": "^(GET|POST|PUT|PATCH|DELETE) /[A-Za-z0-9_/:.-]{0,200}$" },
-          "permission": { "$ref": "#/$defs/policy" }
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,40}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "scope": {
+            "type": "string",
+            "enum": ["settings", "screen", "global"]
+          },
+          "route": {
+            "type": "string",
+            "pattern": "^(GET|POST|PUT|PATCH|DELETE) /[A-Za-z0-9_/:.-]{0,200}$"
+          },
+          "permission": {
+            "$ref": "#/$defs/policy"
+          }
         }
       }
     },
@@ -215,20 +404,27 @@
           "type": "array",
           "uniqueItems": true,
           "maxItems": 100,
-          "items": { "$ref": "#/$defs/event_name" }
+          "items": {
+            "$ref": "#/$defs/event_name"
+          }
         },
         "emits": {
           "type": "array",
           "uniqueItems": true,
           "maxItems": 100,
-          "items": { "$ref": "#/$defs/event_name" }
+          "items": {
+            "$ref": "#/$defs/event_name"
+          }
         }
       }
     },
     "states": {
       "type": "object",
       "maxProperties": 20,
-      "propertyNames": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,40}$" },
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]{0,40}$"
+      },
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
@@ -237,7 +433,9 @@
             "type": "array",
             "uniqueItems": true,
             "maxItems": 50,
-            "items": { "$ref": "#/$defs/state_name" }
+            "items": {
+              "$ref": "#/$defs/state_name"
+            }
           },
           "transitions": {
             "type": "array",
@@ -247,8 +445,12 @@
               "additionalProperties": false,
               "required": ["from", "to"],
               "properties": {
-                "from": { "$ref": "#/$defs/state_name" },
-                "to": { "$ref": "#/$defs/state_name" }
+                "from": {
+                  "$ref": "#/$defs/state_name"
+                },
+                "to": {
+                  "$ref": "#/$defs/state_name"
+                }
               }
             }
           }
@@ -258,8 +460,13 @@
     "translations": {
       "type": "object",
       "maxProperties": 100,
-      "propertyNames": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$" },
-      "additionalProperties": { "$ref": "#/$defs/relative_path" }
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/relative_path"
+      }
     },
     "webhooks": {
       "type": "array",
@@ -269,8 +476,13 @@
         "additionalProperties": false,
         "required": ["name", "handler"],
         "properties": {
-          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$" },
-          "handler": { "$ref": "#/$defs/handler" }
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,40}$"
+          },
+          "handler": {
+            "$ref": "#/$defs/handler"
+          }
         }
       }
     },
@@ -282,26 +494,75 @@
         "additionalProperties": false,
         "required": ["id", "handler"],
         "properties": {
-          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$" },
-          "handler": { "$ref": "#/$defs/handler" },
-          "cron": { "type": "string", "minLength": 9, "maxLength": 60, "pattern": "^[^ ]+( [^ ]+){4}$" },
-          "every_ms": { "type": "integer", "minimum": 1000, "maximum": 86400000 }
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,40}$"
+          },
+          "handler": {
+            "$ref": "#/$defs/handler"
+          },
+          "cron": {
+            "type": "string",
+            "minLength": 9,
+            "maxLength": 60,
+            "pattern": "^[^ ]+( [^ ]+){4}$"
+          },
+          "every_ms": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 86400000
+          }
         },
         "oneOf": [
-          { "type": "object", "required": ["cron"], "properties": { "cron": true } },
-          { "type": "object", "required": ["every_ms"], "properties": { "every_ms": true } }
+          {
+            "type": "object",
+            "required": ["cron"],
+            "properties": {
+              "cron": true
+            }
+          },
+          {
+            "type": "object",
+            "required": ["every_ms"],
+            "properties": {
+              "every_ms": true
+            }
+          }
         ]
       }
+    },
+    "lock_timeout_ms": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 30000,
+      "description": "How long a migration waits for a table lock, in milliseconds. Default 5000."
+    },
+    "statement_timeout_ms": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 120000,
+      "description": "How long one migration statement may run, in milliseconds. Default 30000."
     }
   },
   "allOf": [
     {
-      "if": { "type": "object", "required": ["network"], "properties": { "network": true } },
+      "if": {
+        "type": "object",
+        "required": ["network"],
+        "properties": {
+          "network": true
+        }
+      },
       "then": {
         "type": "object",
         "required": ["capabilities"],
         "properties": {
-          "capabilities": { "type": "array", "contains": { "const": "network:fetch" } }
+          "capabilities": {
+            "type": "array",
+            "contains": {
+              "const": "network:fetch"
+            }
+          }
         }
       }
     }
@@ -345,14 +606,20 @@
       "type": "array",
       "minItems": 1,
       "maxItems": 8,
-      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$" }
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,40}$"
+      }
     },
     "table": {
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "columns"],
       "properties": {
-        "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$" },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,40}$"
+        },
         "columns": {
           "type": "array",
           "minItems": 1,
@@ -362,19 +629,26 @@
             "additionalProperties": false,
             "required": ["name", "type"],
             "properties": {
-              "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$" },
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,40}$"
+              },
               "type": {
                 "type": "string",
                 "enum": ["text", "integer", "bigint_string", "boolean", "timestamp_iso", "json", "money"]
               },
-              "nullable": { "type": "boolean" }
+              "nullable": {
+                "type": "boolean"
+              }
             }
           }
         },
         "unique": {
           "type": "array",
           "maxItems": 10,
-          "items": { "$ref": "#/$defs/column_name_list" }
+          "items": {
+            "$ref": "#/$defs/column_name_list"
+          }
         },
         "indexes": {
           "type": "array",
@@ -384,8 +658,13 @@
             "additionalProperties": false,
             "required": ["columns"],
             "properties": {
-              "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,60}$" },
-              "columns": { "$ref": "#/$defs/column_name_list" }
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,60}$"
+              },
+              "columns": {
+                "$ref": "#/$defs/column_name_list"
+              }
             }
           }
         }

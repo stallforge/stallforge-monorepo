@@ -95,6 +95,8 @@ export interface PluginManifest {
   readonly required?: boolean;
   readonly capabilities: Capability[];
   readonly network?: { domains: string[] };
+  readonly lock_timeout_ms?: number;
+  readonly statement_timeout_ms?: number;
   readonly features?: string[];
   readonly slots?: SlotClaim[];
   readonly dependencies?: Dependency[];

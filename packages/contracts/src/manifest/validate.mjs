@@ -7,6 +7,11 @@ const readJson = (relative) => JSON.parse(fs.readFileSync(new URL(relative, impo
 
 export const MANIFEST_SCHEMA = readJson('../../schemas/plugin-manifest.schema.json');
 export const SLOTS = readJson('../../slots.json');
+// Migration timeouts a manifest may set; the host applies the default when the manifest does not.
+export const MIGRATION_TIMEOUTS = Object.freeze({
+  lock: Object.freeze({ default: 5000, min: 100, max: 30000 }),
+  statement: Object.freeze({ default: 30000, min: 1000, max: 120000 }),
+});
 // Columns the host adds to every plugin table. A plugin never declares them and never passes a scope.
 export const HOST_COLUMNS = Object.freeze(['id', 'tenant_id', 'store_id', 'version', 'created_at', 'updated_at']);
 
@@ -155,6 +160,8 @@ export function normalizeManifest(manifest) {
   return {
     ...structuredClone(manifest),
     required: manifest.required === true,
+    lock_timeout_ms: manifest.lock_timeout_ms ?? MIGRATION_TIMEOUTS.lock.default,
+    statement_timeout_ms: manifest.statement_timeout_ms ?? MIGRATION_TIMEOUTS.statement.default,
     features: manifest.features ? [...manifest.features] : [],
     slots: structuredClone(manifest.slots ?? []),
     dependencies: structuredClone(manifest.dependencies ?? []),
