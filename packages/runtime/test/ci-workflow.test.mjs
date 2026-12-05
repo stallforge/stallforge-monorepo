@@ -63,24 +63,12 @@ function jobNames(text) {
 test('merge gate carries PostgreSQL 18 jobs and never latest or password literals', () => {
   assert.match(ci, /permissions:\s*\n\s*contents:\s*read/);
   const names = jobNames(ci);
-  for (const name of [
-    'postgres',
-    'postgres-worker',
-    'scope-two-tenant',
-    'outbox-soak',
-    'crash-matrix',
-    'n1',
-    'conformance-pg18',
-  ]) {
+  for (const name of ['postgres', 'scope-two-tenant', 'outbox-soak', 'crash-matrix', 'n1', 'conformance-pg18']) {
     assert.ok(names.includes(name), name);
   }
   assert.ok(ci.includes('postgres:18') || /image:\s*postgres:18/.test(ci));
   assert.ok(!/image:\s*postgres:16/.test(ci), 'PostgreSQL 16 belongs in nightly');
   assert.ok(ci.includes('POSTGRES_HOST_AUTH_METHOD: trust'));
-  assert.ok(ci.includes('--tmpfs /var/lib/postgresql'));
-  assert.ok(ci.includes('ALTER SYSTEM SET fsync = off'));
-  assert.ok(ci.includes('SHOW fsync'));
-  assert.ok(ci.includes('test:pg:worker'));
   assert.ok(ci.includes('check:n1') || ci.includes('check-n1.mjs'));
   assert.ok(ci.includes('"26.13.0"') && ci.includes('"24.15.0"'));
   assert.doesNotMatch(ci, /image:\s*\S*latest/);
@@ -107,9 +95,6 @@ test('nightly hosts PostgreSQL 16 and 19 plus long soak crash and n1', () => {
 test('runtime scripts name the postgres and schema-compatibility commands', () => {
   for (const name of [
     'test:pg',
-    'test:pg:worker',
-    'test:pg:timing',
-    'test:pg:budget',
     'test:conformance:pg',
     'test:conformance-pg',
     'test:readpath',

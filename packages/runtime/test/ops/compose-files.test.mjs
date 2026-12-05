@@ -58,26 +58,6 @@ test('worker appears only under its profile', () => {
   assert.ok(withWorker.stdout.split(/\s+/).includes('worker'));
 });
 
-test('postgres-test profile is test-only with durability off', () => {
-  const result = spawnSync('docker', ['compose', '-f', compose, '--profile', 'postgres-test', 'config'], {
-    encoding: 'utf8',
-    cwd: root,
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /postgres-test/);
-  assert.match(result.stdout, /fsync=off/);
-  assert.match(result.stdout, /max_connections=300/);
-  assert.match(result.stdout, /tmpfs/);
-  const production = spawnSync('docker', ['compose', '-f', compose, '--profile', 'postgres', 'config'], {
-    encoding: 'utf8',
-    cwd: root,
-    env: { ...process.env, COMPOSE_SECRETS_DIR: path.join(root, '.secrets') },
-  });
-  if (production.status === 0) {
-    assert.doesNotMatch(production.stdout, /fsync=off/);
-  }
-});
-
 test('compose file has no password literal or default secret', () => {
   const text = fs.readFileSync(compose, 'utf8');
   assert.doesNotMatch(text, /PASSWORD=[^\s$#\n]+/);

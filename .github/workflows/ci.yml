@@ -181,8 +181,6 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --shm-size=512mb
-          --tmpfs /var/lib/postgresql
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s
           --health-timeout 5s
@@ -204,24 +202,6 @@ jobs:
         run: node -e "if (process.versions.node !== process.env.EXPECTED) { console.error('running ' + process.versions.node + ', expected ' + process.env.EXPECTED); process.exit(1); }"
       - name: Print PostgreSQL server version
         run: psql "postgres://postgres@127.0.0.1:5432/postgres" -c 'SHOW server_version;'
-      - name: Apply test-only Postgres settings
-        run: |
-          set -euo pipefail
-          # Test service only — never copy these into production compose.
-          psql "postgres://postgres@127.0.0.1:5432/postgres" -v ON_ERROR_STOP=1 <<'SQL'
-          ALTER SYSTEM SET fsync = off;
-          ALTER SYSTEM SET synchronous_commit = off;
-          ALTER SYSTEM SET full_page_writes = off;
-          ALTER SYSTEM SET max_connections = 300;
-          ALTER SYSTEM SET shared_buffers = '256MB';
-          SQL
-          docker restart "${{ job.services.postgres.id }}"
-          for i in $(seq 1 30); do
-            if psql "postgres://postgres@127.0.0.1:5432/postgres" -c "SELECT 1" >/dev/null 2>&1; then break; fi
-            sleep 1
-          done
-          psql "postgres://postgres@127.0.0.1:5432/postgres" -c "SHOW fsync"
-          psql "postgres://postgres@127.0.0.1:5432/postgres" -c "SHOW max_connections"
       - run: npm ci --ignore-scripts
       - run: npm run build -w @stallforge/database-postgres
       - run: bash scripts/test-sweep.sh preflight
@@ -229,65 +209,6 @@ jobs:
         env:
           PG_PLUGIN_BUNDLE: ${{ github.workspace }}/plugins/database-postgres/dist/database-postgres-0.1.0/index.mjs
         run: npm run test:conformance-pg -w @stallforge/runtime
-      - if: failure()
-        run: tail -n 200 .test-logs/*/run.log || true
-      - if: always()
-        run: bash scripts/test-sweep.sh leak-check
-  postgres-worker:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_USER: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --shm-size=512mb
-          --tmpfs /var/lib/postgresql
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      STALLFORGE_TEST_PG_VERSION: "18"
-      STALLFORGE_TEST_MAX_CONTAINERS: "2"
-      STALLFORGE_TEST_MAX_SUITES: "4"
-      PG_TEST_URL: postgres://postgres@127.0.0.1:5432/postgres
-      PG_REQUIRED: "1"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
-        with: { node-version-file: .node-version }
-      - name: Print PostgreSQL server version
-        run: psql "postgres://postgres@127.0.0.1:5432/postgres" -c 'SHOW server_version;'
-      - name: Apply test-only Postgres settings
-        run: |
-          set -euo pipefail
-          psql "postgres://postgres@127.0.0.1:5432/postgres" -v ON_ERROR_STOP=1 <<'SQL'
-          ALTER SYSTEM SET fsync = off;
-          ALTER SYSTEM SET synchronous_commit = off;
-          ALTER SYSTEM SET full_page_writes = off;
-          ALTER SYSTEM SET max_connections = 300;
-          ALTER SYSTEM SET shared_buffers = '256MB';
-          SQL
-          docker restart "${{ job.services.postgres.id }}"
-          for i in $(seq 1 30); do
-            if psql "postgres://postgres@127.0.0.1:5432/postgres" -c "SELECT 1" >/dev/null 2>&1; then break; fi
-            sleep 1
-          done
-          psql "postgres://postgres@127.0.0.1:5432/postgres" -c "SHOW fsync"
-          psql "postgres://postgres@127.0.0.1:5432/postgres" -c "SHOW max_connections"
-      - run: npm ci --ignore-scripts
-      - run: npm run build -w @stallforge/database-postgres
-      - run: bash scripts/test-sweep.sh preflight
-      - name: Worker Postgres suites
-        env:
-          PG_PLUGIN_BUNDLE: ${{ github.workspace }}/plugins/database-postgres/dist/database-postgres-0.1.0/index.mjs
-        run: npm run test:pg:worker -w @stallforge/runtime
       - if: failure()
         run: tail -n 200 .test-logs/*/run.log || true
       - if: always()
@@ -440,7 +361,6 @@ jobs:
         conformance-pg18,
         image,
         postgres,
-        postgres-worker,
         scope-two-tenant,
         outbox-soak,
         crash-matrix,

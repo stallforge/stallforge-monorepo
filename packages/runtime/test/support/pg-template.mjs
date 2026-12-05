@@ -3,15 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { after } from 'node:test';
 import kitchenSink from '#contracts/fixtures/plugins/kitchen-sink/plugin.json' with { type: 'json' };
 import { createPostgresDataBackend } from '../../src/data/postgres-backend.mjs';
-import {
-  assertDroppableDatabaseName,
-  dropDatabase,
-  noteCreatedDatabase,
-  openSlot,
-  pgTestRun,
-  scratchDatabase,
-  shortRunId,
-} from '../database/pg-slot.mjs';
+import { dropDatabase, noteCreatedDatabase, openSlot, scratchDatabase } from '../database/pg-slot.mjs';
 
 const PLUGIN = 'shop';
 const adminUrl = () => process.env.PG_TEST_URL ?? '';
@@ -46,8 +38,7 @@ const withDatabase = (url, name) => {
 const sanitizeKey = (key) =>
   String(key)
     .replace(/[^a-zA-Z0-9_]/g, '_')
-    .slice(0, 40)
-    .toLowerCase();
+    .slice(0, 40);
 
 export const cloneStatement = (name, templateName) => `CREATE DATABASE "${name}" TEMPLATE "${templateName}"`;
 
@@ -57,7 +48,7 @@ export async function sharedRuntimeRole() {
     return rolePromise;
   }
   rolePromise ??= (async () => {
-    const name = `sft_rt_${process.pid}_${randomBytes(4).toString('hex')}`;
+    const name = `rt_${process.pid}_${randomBytes(4).toString('hex')}`;
     const password = randomBytes(18).toString('base64url');
     const slot = await openSlot();
     try {
@@ -101,31 +92,9 @@ export async function ensureTemplate({ key, build }) {
     templates.set(
       key,
       (async () => {
-        const name = assertDroppableDatabaseName(`sft_${shortRunId}_tpl_${sanitizeKey(key)}`);
-        const resourceId = `db-${name}`;
-        pgTestRun.register({
-          kind: 'database',
-          id: resourceId,
-          name,
-          cleanup: async () => {
-            const cleaner = await openSlot().catch(() => null);
-            if (!cleaner) return;
-            try {
-              await dropDatabase(cleaner, name);
-            } catch {
-              /* best-effort */
-            } finally {
-              await cleaner.close().catch(() => {});
-            }
-          },
-        });
-        try {
-          await build(name);
-          ownTemplateNames.add(name);
-        } catch (error) {
-          pgTestRun.unregister(resourceId);
-          throw error;
-        }
+        const name = `rt_tpl_${process.pid}_${sanitizeKey(key)}`;
+        await build(name);
+        ownTemplateNames.add(name);
         return { name, external: false };
       })(),
     );
@@ -206,7 +175,6 @@ export async function dropProcessResources() {
     for (const name of [...ownTemplateNames]) {
       await dropDatabase(slot, name);
       ownTemplateNames.delete(name);
-      pgTestRun.unregister(`db-${name}`);
     }
     templates.clear();
     const role = rolePromise ? await rolePromise.catch(() => null) : null;

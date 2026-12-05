@@ -1,6 +1,5 @@
 node_modules/
 .test-logs/
-packages/runtime/test-results/
 packages/runtime/.image-context/
 .image-context/
 dist/
