@@ -5,6 +5,7 @@
 ### Added
 
 - System store on the SQLite module of Node, forward-only migration runner with checksums and a lock, and the boot record.
+- Password hashing, token hashing and signing, the master keyring and secret vault, secret import from the environment, the audit writer, and a settings repository.
 
 ## 0.1.0
 
