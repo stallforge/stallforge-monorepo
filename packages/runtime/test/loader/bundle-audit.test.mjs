@@ -48,15 +48,19 @@ test('a mismatched bundle hash is refused before import and a matching one loads
   assert.notEqual(changed.sha, bad.sha);
 });
 
-test('loader sources never spawn a package manager or install script', () => {
-  const root = path.join(ROOT, 'src/loader');
+test('loader, plugin-admin and swap never spawn a package manager or install script', () => {
+  const roots = ['src/loader', 'src/plugin-admin', 'src/http/swap.mjs'].map((rel) => path.join(ROOT, rel));
   const forbidden =
     /\b(?:child_process|spawnSync|execSync|npm\s+install|yarn\s+install|pnpm\s+install|bun\s+install)\b/;
-  const files = fs
-    .readdirSync(root, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.mjs'))
-    .map((entry) => path.join(root, entry.name));
-  assert.ok(files.length >= 10);
+  const files = [];
+  for (const root of roots) {
+    if (fs.statSync(root).isFile()) files.push(root);
+    else {
+      for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+        if (entry.isFile() && entry.name.endsWith('.mjs')) files.push(path.join(root, entry.name));
+      }
+    }
+  }
   for (const file of files) {
     const text = fs.readFileSync(file, 'utf8');
     assert.equal(forbidden.test(text), false, file);
