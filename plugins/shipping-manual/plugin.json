@@ -1,0 +1,52 @@
+{
+  "manifest_version": 0,
+  "name": "shipping-manual",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "fulfillment",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": ["data:own"],
+  "policies": [{ "resource": "shipping", "operations": ["write"] }],
+  "slots": [
+    {
+      "slot": "fulfillment",
+      "mode": "multi"
+    }
+  ],
+  "tables": [
+    {
+      "name": "options",
+      "columns": [
+        { "name": "label", "type": "text" },
+        { "name": "amount", "type": "money" },
+        { "name": "currency", "type": "text" },
+        { "name": "estimated_days", "type": "integer" },
+        { "name": "countries", "type": "json" },
+        { "name": "active", "type": "boolean" }
+      ],
+      "indexes": [{ "columns": ["active"] }]
+    },
+    {
+      "name": "shipments",
+      "columns": [
+        { "name": "order_id", "type": "text" },
+        { "name": "rate_id", "type": "text", "nullable": true },
+        { "name": "status", "type": "text" },
+        { "name": "tracking_number", "type": "text", "nullable": true },
+        { "name": "label_url", "type": "text", "nullable": true }
+      ],
+      "indexes": [{ "columns": ["order_id"] }, { "columns": ["status"] }]
+    }
+  ],
+  "routes": [
+    {
+      "method": "PUT",
+      "path": "/options",
+      "handler": "putOption",
+      "policy": "shipping:write",
+      "idempotency": "optional"
+    }
+  ]
+}
