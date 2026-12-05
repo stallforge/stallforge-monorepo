@@ -285,7 +285,7 @@ test('events: only declared events are accepted, handlers are called by name, a 
   const manifestB = baseManifest({
     name: 'sub-b',
     entry: 'index.mjs',
-    capabilities: ['events:subscribe', 'events:emit'],
+    capabilities: ['events:subscribe', 'events:emit', 'audit:write'],
     events: { subscribes: ['order.placed'], emits: ['thing.happened'] },
   });
   const a = await loadPlugin({
@@ -319,7 +319,7 @@ test('a handler that throws a code outside the closed list becomes handler_faile
         name: 'thrower',
         entry: 'index.mjs',
         events: { subscribes: ['order.placed'] },
-        capabilities: ['events:subscribe'],
+        capabilities: ['events:subscribe', 'audit:write'],
       }),
       files: { 'index.mjs': subscriber },
     }),

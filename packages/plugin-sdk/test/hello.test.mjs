@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { loadPlugin, unloadPlugin } from '../src/loader.mjs';
+import { sdkSatisfies } from '#contracts/src/manifest/sdk-range.mjs';
+import { loadPlugin, SDK_VERSION, unloadPlugin } from '../src/loader.mjs';
 import { createFixture } from '../src/testkit.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -11,10 +12,12 @@ const dir = path.join(here, '../fixtures/hello');
 const contractsFixture = path.join(here, '../../contracts/fixtures/plugins/hello/plugin.json');
 
 test('the hello manifest equals the contracts fixture', () => {
-  assert.deepEqual(
-    JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8')),
-    JSON.parse(fs.readFileSync(contractsFixture, 'utf8')),
-  );
+  const local = JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8'));
+  const shared = JSON.parse(fs.readFileSync(contractsFixture, 'utf8'));
+  assert.ok(sdkSatisfies(local.sdk, SDK_VERSION));
+  delete local.sdk;
+  delete shared.sdk;
+  assert.deepEqual(local, shared);
 });
 
 test('hello subscribes to ping and emits pong through the loopback transport', async () => {

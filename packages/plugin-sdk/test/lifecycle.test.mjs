@@ -122,6 +122,24 @@ test('the exclusive claim is checked before any plugin code runs', async () => {
   assert.equal(globalThis.__lifecycleImported, false);
 });
 
+test('a forbidden import is refused with precondition_failed before any slot claim', async () => {
+  const fixture = createFixture();
+  const holder = await load(fixture, claim('pg-one', 'database', 'exclusive'));
+  assert.equal(holder.state, 'active');
+  const refused = await load(
+    fixture,
+    { ...claim('pg-two', 'database', 'exclusive'), entry: 'index.mjs' },
+    {
+      'index.mjs': "import fs from 'node:fs';\nexport default { async activate() {} };",
+    },
+  );
+  assert.equal(refused.state, 'refused');
+  assert.equal(refused.code, 'precondition_failed');
+  assert.ok(refused.errors.every((item) => item.includes('pg-two')));
+  assert.equal(fixture.host.isAttached('pg-one'), true);
+  assert.equal(fixture.host.isAttached('pg-two'), false);
+});
+
 test('multi and fan-out slots accept several plugins, and a scoped exclusive slot is per scope value', async () => {
   const fixture = createFixture();
   for (const [slot, mode] of [
@@ -250,4 +268,31 @@ test('the host counts loaded versions and recommends a restart at 10', async () 
     assert.equal(fixture.host.restartRecommended(), n >= 10, `after ${n} loads`);
     await unloadPlugin(loaded, fixture.host);
   }
+});
+
+test('a plugin whose entry imports node:fs is refused before an exclusive slot claim', async () => {
+  const fixture = createFixture();
+  const holder = await load(
+    fixture,
+    baseManifest({
+      name: 'holder',
+      slots: [{ slot: 'database', mode: 'exclusive' }],
+    }),
+  );
+  assert.equal(holder.state, 'active', holder.errors.join('; '));
+  const refused = await load(
+    fixture,
+    baseManifest({
+      name: 'intruder',
+      entry: 'index.mjs',
+      slots: [{ slot: 'database', mode: 'exclusive' }],
+    }),
+    { 'index.mjs': "import fs from 'node:fs';\nexport default { async activate() {} };" },
+  );
+  assert.equal(refused.state, 'refused');
+  assert.equal(refused.code, 'precondition_failed');
+  assert.ok(refused.errors.some((item) => item.includes('intruder')));
+  assert.equal(fixture.host.isAttached('holder'), true);
+  assert.equal(fixture.host.isAttached('intruder'), false);
+  await unloadPlugin(holder, fixture.host);
 });

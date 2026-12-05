@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHost } from './host-fake.mjs';
+import { SDK_VERSION } from './loader.mjs';
 import { createLoopbackTransport } from './transport-loopback.mjs';
 
 export function createFixture(options = {}) {
@@ -17,7 +18,7 @@ export function baseManifest(extra = {}) {
     version: '0.1.0',
     license: 'Apache-2.0',
     type: 'example',
-    sdk: '^0.4.0',
+    sdk: `^${SDK_VERSION}`,
     capabilities: [],
     ...extra,
   };

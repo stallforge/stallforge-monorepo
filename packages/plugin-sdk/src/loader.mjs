@@ -1,5 +1,5 @@
-// Load and unload a plugin folder against a host. The manifest is validated and the sdk range is checked
-// before any plugin code is imported.
+// Load and unload a plugin folder against a host. The manifest is validated, the sdk range is checked and the
+// entry is scanned before any plugin code is imported.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -8,6 +8,7 @@ import { validateManifestText } from '#contracts/src/manifest/validate.mjs';
 import pkg from '../package.json' with { type: 'json' };
 import { buildFacade } from './facade.mjs';
 import { DISPOSE_TIMEOUT_MS } from './host-fake.mjs';
+import { formatFinding, scan } from './scan.mjs';
 import { createLoopbackTransport } from './transport-loopback.mjs';
 
 export const SDK_VERSION = pkg.version;
@@ -37,6 +38,26 @@ export async function loadPlugin({ dir, host, transport = createLoopbackTranspor
   if (!sdkSatisfies(manifest.sdk, SDK_VERSION))
     return refused([explainRange(manifest.sdk, SDK_VERSION)], 'sdk_range_not_supported');
   if (host.isAttached(manifest.name)) return refused([`plugin ${manifest.name} is already loaded`], 'conflict');
+
+  const entryPath = manifest.entry === undefined ? null : path.resolve(dir, manifest.entry);
+  if (entryPath !== null) {
+    const escaped = checkEntryPath(dir, manifest.entry);
+    if (escaped) return refused([escaped]);
+    let source = null;
+    try {
+      source = fs.readFileSync(entryPath, 'utf8');
+    } catch {
+      // the import below reports an unreadable entry
+    }
+    if (source !== null) {
+      const found = scan(source, { capabilities: manifest.capabilities });
+      if (!found.ok)
+        return refused(
+          found.errors.map((item) => `plugin ${manifest.name}: bundle scan: ${formatFinding(item, manifest.entry)}`),
+          'precondition_failed',
+        );
+    }
+  }
   try {
     host.claimSlots(manifest);
   } catch (error) {
@@ -45,13 +66,7 @@ export async function loadPlugin({ dir, host, transport = createLoopbackTranspor
 
   let mod = null;
   let handlers = {};
-  if (manifest.entry !== undefined) {
-    const escaped = checkEntryPath(dir, manifest.entry);
-    if (escaped) {
-      host.detachPlugin(manifest.name);
-      return refused([escaped]);
-    }
-    const entryPath = path.resolve(dir, manifest.entry);
+  if (entryPath !== null) {
     try {
       // A new query string gives a new module instance, so a new version never runs old code.
       importCounter += 1;
@@ -87,7 +102,8 @@ export async function loadPlugin({ dir, host, transport = createLoopbackTranspor
   host.attachPlugin({ manifest, handlers, ctx });
   if (mod) {
     try {
-      await mod.default.activate(ctx);
+      const activate = () => mod.default.activate(ctx);
+      await (host.guard ? host.guard.run(manifest.name, 'activate', activate) : activate());
     } catch (error) {
       host.detachPlugin(manifest.name);
       return refused([`activate failed: ${error?.message ?? error?.code ?? 'error'}`], 'handler_failed');
@@ -97,7 +113,11 @@ export async function loadPlugin({ dir, host, transport = createLoopbackTranspor
 }
 
 // Calls dispose and waits for it. A dispose that does not finish in time is cut off with dispose_timeout.
-export async function unloadPlugin(loaded, host, { timeoutMs = DISPOSE_TIMEOUT_MS } = {}) {
+export async function unloadPlugin(
+  loaded,
+  host,
+  { timeoutMs = host.guard?.limits.disposeMs ?? DISPOSE_TIMEOUT_MS } = {},
+) {
   const mod = loaded.plugin.module;
   const errors = [];
   if (typeof mod?.default?.dispose === 'function') {
