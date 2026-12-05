@@ -640,7 +640,17 @@ export function createHost({
               });
             }
           } else {
-            const holder = claims.get(key);
+            // Exclusive claims may carry a scope_value (tax is store-scoped). Lookup matches any
+            // claim for the slot name, the same way the runtime claimants() helper does.
+            let holder = claims.get(key);
+            if (!holder) {
+              for (const [claim, name] of claims) {
+                if (claim === slot || claim.startsWith(`${slot}|`)) {
+                  holder = name;
+                  break;
+                }
+              }
+            }
             if (providerName !== undefined && providerName !== holder) {
               throw new HostError('not_found', `plugin ${String(providerName)} does not claim slot ${slot}`, {
                 slot,

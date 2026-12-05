@@ -1,0 +1,33 @@
+{
+  "name": "@stallforge/cart",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Core cart plugin with a server-side snapshot service",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "files": [
+    "src",
+    "plugin.json",
+    "README.md"
+  ],
+  "imports": {
+    "#sdk": "@stallforge/plugin-sdk",
+    "#sdk/*": "@stallforge/plugin-sdk/*"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "lint": "biome check --error-on-warnings .",
+    "format": "biome check --write .",
+    "typecheck": "tsc -p tsconfig.json",
+    "brand:check": "node ../../scripts/brand-check.mjs --root ../..",
+    "plan-ids:check": "node ../../scripts/no-plan-ids.mjs --root ../.."
+  },
+  "devDependencies": {
+    "@stallforge/plugin-sdk": "0.4.0",
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2"
+  }
+}

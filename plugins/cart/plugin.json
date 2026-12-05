@@ -1,0 +1,66 @@
+{
+  "manifest_version": 0,
+  "name": "cart",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "cart",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": ["data:own", "slots:call", "plugins:call"],
+  "dependencies": [{ "plugin": "catalog", "range": "^0.1.0" }, { "plugin": "pricing", "range": "^0.1.0" }],
+  "policies": [{ "resource": "cart", "operations": ["read", "write"] }],
+  "tables": [
+    {
+      "name": "carts",
+      "columns": [
+        { "name": "currency", "type": "text" },
+        { "name": "country", "type": "text" },
+        { "name": "shipping_option_id", "type": "text", "nullable": true },
+        { "name": "shipping_provider", "type": "text", "nullable": true },
+        { "name": "email", "type": "text", "nullable": true }
+      ],
+      "indexes": [{ "columns": ["country"] }]
+    },
+    {
+      "name": "cart_lines",
+      "columns": [
+        { "name": "cart_id", "type": "text" },
+        { "name": "variant_id", "type": "text" },
+        { "name": "quantity", "type": "integer" }
+      ],
+      "unique": [["cart_id", "variant_id"]],
+      "indexes": [{ "columns": ["cart_id"] }]
+    }
+  ],
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/carts",
+      "handler": "createCart",
+      "policy": "cart:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/carts/:id",
+      "handler": "getCart",
+      "policy": "cart:read"
+    },
+    {
+      "method": "POST",
+      "path": "/carts/:id/lines",
+      "handler": "addLine",
+      "policy": "cart:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "PUT",
+      "path": "/carts/:id/shipping",
+      "handler": "putShipping",
+      "policy": "cart:write",
+      "idempotency": "optional"
+    }
+  ],
+  "services": [{ "name": "snapshot", "handler": "snapshot" }]
+}
