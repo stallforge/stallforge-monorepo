@@ -8,6 +8,11 @@ import { hostParts, putSecret, SECRET } from './helpers.mjs';
 const manifests = {
   alpha: { name: 'alpha', network: { domains: ['127.0.0.1'] }, settings: [{ key: 'api_secret', type: 'secret' }] },
   far: { name: 'far', network: { domains: ['10.1.2.3', 'rebound.example.test', 'ok.example.test'] }, settings: [] },
+  ints: {
+    name: 'ints',
+    network: { domains: ['127.0.0.1', 'localhost'], integer_amount_host: '127.0.0.1' },
+    settings: [],
+  },
 };
 const code = (fn) =>
   Promise.resolve()
@@ -100,6 +105,64 @@ test('undeclared domains, bad urls, methods, headers, bodies and timeouts are re
   ];
   for (const [url, init, wanted] of cases)
     assert.equal(await code(() => net.call('alpha', 'fetch', [url, init])), wanted, `${url} ${JSON.stringify(init)}`);
+  assert.equal(hits.count, 0);
+});
+
+test('the declared integer amount host receives an integer amount in a json body, sent unchanged', async (t) => {
+  const net = await area(t);
+  const received = [];
+  const { base } = await serve(t, (req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      received.push(Buffer.concat(chunks).toString('utf8'));
+      res.end('{"amount":29900}');
+    });
+  });
+  for (const body of [
+    '{"amount":29900,"currency":"INR"}',
+    '{"amount":0}',
+    '{"notes":{"amount":5}}',
+    '{"amount":"100"}',
+  ]) {
+    const out = await net.call('ints', 'fetch', [`${base}/v1/orders`, { method: 'POST', body }]);
+    assert.equal(out.status, 200, body);
+  }
+  assert.deepEqual(received, [
+    '{"amount":29900,"currency":"INR"}',
+    '{"amount":0}',
+    '{"notes":{"amount":5}}',
+    '{"amount":"100"}',
+  ]);
+  assert.equal(
+    await code(() => net.call('ints', 'fetch', [`${base}/v1/orders`, { response: 'json' }])),
+    'bad_response_json',
+    'answers keep the money rule',
+  );
+});
+
+test('the integer amount exception refuses floats, negatives, unsafe integers, other money fields and other hosts', async (t) => {
+  const net = await area(t);
+  const { base, hits } = await serve(t, (_req, res) => res.end('x'));
+  const other = base.replace('127.0.0.1', 'localhost');
+  const cases = [
+    ['ints', base, '{"amount":1.5}'],
+    ['ints', base, '{"amount":-1}'],
+    ['ints', base, '{"amount":9007199254740993}'],
+    ['ints', base, '{"price":5}'],
+    ['ints', base, '{"refund_amount":5}'],
+    ['ints', base, '{"total_minor":5}'],
+    ['ints', base, '{"amount":5,"created_at":5}'],
+    ['ints', other, '{"amount":5}'],
+    ['alpha', base, '{"amount":5}'],
+  ];
+  for (const [plugin, url, body] of cases) {
+    const failure = await net.call(plugin, 'fetch', [`${url}/`, { method: 'POST', body }]).then(
+      () => null,
+      (error) => error,
+    );
+    assert.equal(failure?.code, 'bad_input', `${plugin} ${url} ${body}`);
+  }
   assert.equal(hits.count, 0);
 });
 
