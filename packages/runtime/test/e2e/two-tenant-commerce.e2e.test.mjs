@@ -105,7 +105,21 @@ async function drainRelay(commerce) {
   }
 }
 
-async function runTenantRound(commerce, cfg, round) {
+/** A kernel clock the test moves by hand, so the rate limiter refills without real waiting. */
+function createManualClock(start = Date.now()) {
+  let now = start;
+  return {
+    clock: () => new Date(now),
+    advance: (ms) => {
+      now += ms;
+    },
+  };
+}
+
+/** Time the strict publishable limit needs to refill its one token, plus a margin. */
+const LIMIT_REFILL_MS = 1100;
+
+async function runTenantRound(commerce, cfg, round, manualClock) {
   const callStaff = makeTenantCall(commerce, cfg.secretToken);
   const callPublic = makeBrowserCall(commerce, { key: cfg.publishableKey, origin: cfg.origin });
   const region = round === 'parallel' ? 'US-CA' : 'US-NY';
@@ -273,6 +287,8 @@ async function runTenantRound(commerce, cfg, round) {
   });
   assert.equal(setShipRes.status, 200, `${cfg.label} ${round} cart shipping: ${await setShipRes.clone().text()}`);
 
+  // The strict checkout limit holds one token per second. Move the clock so the previous checkout's token is back.
+  manualClock.advance(LIMIT_REFILL_MS);
   const checkoutRes = await callPublic('POST', '/plugins/orders/store/checkout', {
     headers: { 'Idempotency-Key': checkoutKey },
     body: { cart_id: cart.id, payment: { provider: 'payment-manual', token: 'test' } },
@@ -281,8 +297,19 @@ async function runTenantRound(commerce, cfg, round) {
   const pubOrder = await checkoutRes.json();
   assert.equal(pubOrder.number, expectedOrderNumber);
 
+  // A second checkout inside the same second is refused: this pins the strict limit itself. Only the sequential
+  // round checks it, because in the parallel round the other tenant moves the shared clock at any moment.
+  if (round === 'sequential') {
+    const limitedRes = await callPublic('POST', '/plugins/orders/store/checkout', {
+      headers: { 'Idempotency-Key': checkoutKey },
+      body: { cart_id: cart.id, payment: { provider: 'payment-manual', token: 'test' } },
+    });
+    assert.equal(limitedRes.status, 429, `${cfg.label} ${round} checkout inside the same second`);
+    assert.equal(limitedRes.headers.get('retry-after'), '1');
+  }
+
   // Replay checkout with identical Idempotency-Key (after 1 req/sec publishable limit refills) must replay own order and keep CORS header.
-  await new Promise((resolve) => setTimeout(resolve, 1100));
+  manualClock.advance(LIMIT_REFILL_MS);
   const replayRes = await callPublic('POST', '/plugins/orders/store/checkout', {
     headers: { 'Idempotency-Key': checkoutKey },
     body: { cart_id: cart.id, payment: { provider: 'payment-manual', token: 'test' } },
@@ -389,7 +416,8 @@ test('two-tenant commerce: parallel and sequential core flows on PostgreSQL with
   skip: skipPg || !BUNDLE,
 }, async (t) => {
   const target = await freshTarget(t);
-  const commerce = await bootCommerce(t, { database: target });
+  const manualClock = createManualClock();
+  const commerce = await bootCommerce(t, { database: target, clock: manualClock.clock });
   assert.equal(commerce.h.kernel.stage.current(), 'commerce');
 
   const inspector = await target.openTarget();
@@ -569,13 +597,13 @@ test('two-tenant commerce: parallel and sequential core flows on PostgreSQL with
 
   // Run 1a: both tenants run simultaneously (parallel).
   const [parallelA, parallelB] = await Promise.all([
-    runTenantRound(commerce, tenantA, 'parallel'),
-    runTenantRound(commerce, tenantB, 'parallel'),
+    runTenantRound(commerce, tenantA, 'parallel', manualClock),
+    runTenantRound(commerce, tenantB, 'parallel', manualClock),
   ]);
 
   // Run 1b: both tenants run again one after the other (sequential).
-  const seqA = await runTenantRound(commerce, tenantA, 'sequential');
-  const seqB = await runTenantRound(commerce, tenantB, 'sequential');
+  const seqA = await runTenantRound(commerce, tenantA, 'sequential', manualClock);
+  const seqB = await runTenantRound(commerce, tenantB, 'sequential', manualClock);
 
   // Deliver all outbox events across both tenants and verify relay keeps scopes separate.
   await drainRelay(commerce);
@@ -606,7 +634,7 @@ test('two-tenant commerce: parallel and sequential core flows on PostgreSQL with
 
   assert.equal((await pubCallA('GET', `/plugins/catalog/store/products/${parallelB.product.id}`)).status, 404);
   assert.equal((await pubCallB('GET', `/plugins/catalog/store/products/${parallelA.product.id}`)).status, 404);
-  await new Promise((resolve) => setTimeout(resolve, 1100));
+  manualClock.advance(LIMIT_REFILL_MS);
   assert.equal(
     (
       await pubCallA('POST', '/plugins/orders/store/lookup', {
