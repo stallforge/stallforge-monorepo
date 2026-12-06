@@ -284,8 +284,7 @@ async function finalize(sdk: OrdersSdk, steps: ConvertSteps, attempt: Row, order
     });
   }
   if (row.emitted !== true) {
-    const fresh = await sdk.data.get({ table: 'orders', id: order.id });
-    await sdk.events.emit('order.placed', { order_id: order.id, number: String(fresh.number) });
+    await sdk.events.emit('order.placed', { order_id: order.id });
     row = await sdk.data.update({
       table: 'checkout_attempts',
       id: row.id,
