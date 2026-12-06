@@ -6,7 +6,7 @@ order: 50
 
 # Writing a payment plugin
 
-A payment plugin fills the `payment` slot. Checkout calls it through the payment contract (`packages/contracts/slot-shapes/payment.json`, version 0.2.0) and never talks to a provider itself. This guide walks through the contract one handler at a time, with the Razorpay plugin (`plugins/payment-razorpay`, described in [the Razorpay plugin page](./plugins/payment-razorpay.md)) as the worked example. Read it together with [Payment ledger](./payment-ledger.md), which explains how checkout records each payment step, and [Checkout under retries, webhooks and crashes](./checkout-races.md), which explains what checkout does when calls repeat or race.
+A payment plugin fills the `payment` slot. Checkout calls it through the payment contract (`packages/contracts/slot-shapes/payment.json`, version 0.3.0) and never talks to a provider itself. This guide walks through the contract one handler at a time, with the Razorpay plugin (`plugins/payment-razorpay`, described in [the Razorpay plugin page](./plugins/payment-razorpay.md)) as the worked example. Read it together with [Payment ledger](./payment-ledger.md), which explains how checkout records each payment step, and [Checkout under retries, webhooks and crashes](./checkout-races.md), which explains what checkout does when calls repeat or race.
 
 ## The manifest
 

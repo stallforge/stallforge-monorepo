@@ -79,6 +79,10 @@ Publishable routes, response allow-lists, embed and rate limits are documented i
 
 The local feed notification channel and the [Notification slot](slots/notification.md) store messages per store without external network calls.
 
+## Slots and verification
+
+The six core extension contracts cover [Database slot](slots/database.md), [Payment slot](slots/payment.md), [Fulfillment slot](slots/fulfillment.md), [Tax slot](slots/tax.md), [Notification slot](slots/notification.md), and [File storage slot](slots/file-storage.md). Contract suites, the slot coverage check, and the two-tenant PostgreSQL commerce verification run are documented in [Testing and verification](testing.md).
+
 ## About the name
 
 Stallforge is a placeholder product name until the owner confirms it is final.
