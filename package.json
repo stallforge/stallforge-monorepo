@@ -6,7 +6,8 @@
   "workspaces": [
     "packages/*",
     "plugins/*",
-    "templates/*"
+    "templates/*",
+    "docs"
   ],
   "engines": {
     "node": ">=24.15.0"
@@ -31,7 +32,9 @@
     "brand:check": "node scripts/brand-check.mjs --root .",
     "plan-ids:check": "node scripts/no-plan-ids.mjs --root .",
     "ts6:install": "npm --prefix tools/ts6 install --ignore-scripts",
-    "prepare": "husky"
+    "prepare": "husky",
+    "docs:dev": "npm run dev -w @stallforge/docs",
+    "docs:build": "npm run build -w @stallforge/docs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
