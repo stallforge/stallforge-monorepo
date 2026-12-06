@@ -4,6 +4,10 @@ Versions follow semantic versioning. Before 1.0 a minor version may break an int
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.4.0
+
 Guarded atomic adjust, the database slot shape 0.3.0, number series and shared data conformance cases.
 
 ### Added

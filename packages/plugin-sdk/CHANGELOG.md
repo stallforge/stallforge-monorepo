@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-The adjust operation, the numbers area, suite input defaults and the database-driver scan profile.
+Nothing yet.
+
+## 0.4.0
+
+The first monorepo version of the SDK, with the fake host, loopback transport and slot suites, the adjust operation, the numbers area, suite input defaults and the database-driver scan profile.
 
 ### Added
 
@@ -28,7 +32,3 @@ The adjust operation, the numbers area, suite input defaults and the database-dr
 ### Migration notes
 
 A database provider must export the ten handlers of the 0.3.0 database shape. Hosts that enumerate `METHODS` gain `data.adjust`, `numbers.allocate` and `numbers.void`. The default scan is unchanged; a host applies the `database-driver` profile only to a bundle it has pinned by hash. A plugin entry that imports a file, network, process or other module outside the allowed list, or uses process.env, eval, new Function or a direct fetch, or calls an sdk method whose capability the manifest does not declare, is refused at load; bundle every dependency into the single file and declare every capability. A plugin for any of the 19 slots is now judged by the cases of its shape; run the slot suite (`runSlotSuite`) before publishing.
-
-## 0.4.0
-
-- Initial monorepo package version for the SDK with the fake host, loopback transport and slot suites.

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.2.0
+
+The first monorepo version of the command line tool.
+
 ### Added
 
 - Create, dev, test, validate, publish and doctor commands.
@@ -10,12 +16,8 @@
 
 ### Migration notes
 
-- None yet.
+- None.
 
 ### Deprecated
 
 - Nothing.
-
-## 0.2.0
-
-- Initial monorepo package version for the CLI.
