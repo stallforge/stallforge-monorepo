@@ -617,3 +617,86 @@ test('a split that does not add up, or both payment forms, is bad_input before a
     assert.equal(host.emitted().filter((e) => e.name === 'payment.status_changed').length, 0);
   });
 });
+
+type LedgerAnswer = {
+  items: Array<{ id: string; kind: string; tender: number; provider: string; amount: string; status: string }>;
+  summary: {
+    total: { authorized: string; captured: string; refunded: string };
+    tenders: Array<{ tender: number; provider: string; captured: string; refunded: string }>;
+  };
+};
+
+const listPayments = async (host: Host, orderId: string) => {
+  const answer = await host.callRoute('orders', {
+    method: 'GET',
+    path: `/orders/${orderId}/payments`,
+    params: { id: orderId },
+    query: {},
+    headers: {},
+    body: null,
+  });
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  return answer.body as LedgerAnswer;
+};
+
+const refund = (host: Host, orderId: string, key: string, body: Record<string, unknown>) =>
+  host.callRoute('orders', {
+    method: 'POST',
+    path: `/orders/${orderId}/refund`,
+    params: { id: orderId },
+    query: {},
+    headers: { 'idempotency-key': key },
+    body,
+  });
+
+test('the payments route shows each tender; refunds follow payment_id or run from the last tender', async () => {
+  await withHost(
+    async (host) => {
+      const { cartId } = await seedCart(host, 'TENDER-REFUND', '1500', 1);
+      const placed = await checkoutTenders(host, cartId, 'tenders-refund', [
+        { provider: 'fake-payment', token: 'tok_ok', amount: '600' },
+        { provider: 'payment-manual', token: 'tok_ok' },
+      ]);
+      assert.equal(placed.status, 201, JSON.stringify(placed.body));
+      const order = placed.body as { id: string; total: string };
+
+      const ledger = await listPayments(host, order.id);
+      const auths = ledger.items.filter((row) => row.kind === 'authorization');
+      assert.deepEqual(auths.map((row) => [row.tender, row.provider, row.status]).sort(), [
+        [0, 'fake-payment', 'succeeded'],
+        [1, 'payment-manual', 'succeeded'],
+      ]);
+      assert.equal(ledger.summary.total.captured, order.total);
+      const manualShare = String(BigInt(order.total) - 600n);
+
+      const fakeAuth = auths.find((row) => row.provider === 'fake-payment');
+      const one = await refund(host, order.id, 'refund-one', { amount: '100', payment_id: fakeAuth?.id });
+      assert.equal(one.status, 200, JSON.stringify(one.body));
+
+      const over = await refund(host, order.id, 'refund-over', { amount: String(BigInt(order.total)) });
+      assert.equal((over.body as { error?: { code?: string } }).error?.code, 'bad_input');
+
+      const rest = await refund(host, order.id, 'refund-rest', { amount: manualShare });
+      assert.equal(rest.status, 200, JSON.stringify(rest.body));
+      const after = await listPayments(host, order.id);
+      assert.equal(after.summary.total.refunded, String(100n + BigInt(manualShare)));
+      assert.deepEqual(
+        after.summary.tenders.map((item) => [item.provider, item.refunded]),
+        [
+          ['fake-payment', '100'],
+          ['payment-manual', manualShare],
+        ],
+      );
+      const got = await host.callRoute('orders', {
+        method: 'GET',
+        path: `/orders/${order.id}`,
+        params: { id: order.id },
+        query: {},
+        headers: {},
+        body: null,
+      });
+      assert.equal((got.body as { payment_state: string }).payment_state, 'partially_refunded');
+    },
+    { secondProvider: true },
+  );
+});

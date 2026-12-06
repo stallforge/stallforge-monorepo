@@ -40,7 +40,7 @@ Every order update goes through one function, `applyOrderChange`. The change led
 
 ## Payment Ledger and Capture Timing
 
-Payments are a ledger of rows with `kind` (`authorization`, `capture`, `refund`, `void`), `provider`, `amount`, `status` and `provider_ref`. An order may hold rows from several providers. Only rows with status `succeeded` count toward totals; the sum of captures minus refunds never goes below zero, and a refund above the captured amount is `bad_input`.
+Payments are a ledger of rows with `kind` (`authorization`, `capture`, `refund`, `void`), `tender`, `provider`, `amount`, `status` and `provider_ref`. An order may hold rows from several providers, one tender each. Only rows with status `succeeded` count toward totals. For every tender, captured never exceeds authorized, refunded never exceeds captured, and a voided tender is never captured; an operation that would break this is `bad_input` before any provider is called.
 
 Store settings (changed through the host settings route):
 
@@ -49,11 +49,13 @@ Store settings (changed through the host settings route):
 | `mode` | `test`, `live` | `test` | Selects the order number series and sets `test_mode` on every payment `createSession` call. Switching modes does not change existing orders. |
 | `capture_mode` | `automatic`, `on_fulfillment`, `manual` | `automatic` | When money is captured. |
 
-- **automatic** — capture through the payment slot right after placement, using an idempotent key equal to the attempt id. On failure the order stays `open` / `authorized`, a failed capture row is written, and `payment.capture_failed` is emitted.
-- **manual** — wait for `POST /orders/:id/capture` (optional `amount` for a partial capture).
+- **automatic** — capture each tender through the payment slot right after placement, keyed by the attempt id and the tender. On failure the order stays `open` / `authorized`, a failed capture row is written, and `payment.capture_failed` is emitted.
+- **manual** — wait for `POST /orders/:id/capture` (optional `amount` for a partial capture, filled from the first tender to the last).
 - **on_fulfillment** — capture when the fulfillment dimension first reaches `fulfilled` or `shipped`.
 
-`POST /orders/:id/refund` (policy `orders:write`, idempotency required) calls the payment slot `refund` with `refund_key` equal to the Idempotency-Key, writes the ledger row, moves payment to `partially_refunded` or `refunded`, and records an audit entry. Provider payloads are never stored in the ledger.
+`POST /orders/:id/refund` (policy `orders:write`, idempotency required) takes `{ amount, payment_id? }`. With `payment_id` (any ledger row of the order) the refund stays on that row's tender; without it the amount is taken from the last tender back to the first. Each tender share calls the payment slot `refund` with `refund_key` equal to the Idempotency-Key plus `:` and the tender number, writes one ledger row per share, moves payment to `partially_refunded` or `refunded`, and records an audit entry. If a share fails, the shares already refunded stay and the same key is then `conflict`; send a new key for the rest. Provider payloads are never stored in the ledger.
+
+`GET /orders/:id/payments` (policy `orders:read`) returns the ledger rows as `items` and a `summary` with the authorized, captured, refunded and voided totals, overall and per tender, as minor-unit strings.
 
 ## Pending Orders and Payment Events
 

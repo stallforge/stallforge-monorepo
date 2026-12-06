@@ -46,7 +46,7 @@ export function defaultConvertSteps(sdk: OrdersSdk): ConvertSteps {
         provider: payment.provider,
         handler: 'createSession',
         input: sessionInput({
-          orderId: String(order.id),
+          orderId: tenderKey(attemptId, 0),
           amount: String(order.total),
           currency: String(order.currency),
           mode: order.is_test === true ? 'test' : 'live',

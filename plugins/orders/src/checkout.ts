@@ -8,8 +8,8 @@ import {
   placementPlan,
   readCaptureMode,
   readStoreMode,
-  summarize,
   tenderKey,
+  totalsOf,
 } from './payments.ts';
 import {
   authorizeTenders,
@@ -327,7 +327,7 @@ async function ensurePlaced(ctx: PluginContext, attempt: Row, attemptId: string,
   const states =
     plan.authorizationStatus === 'pending'
       ? plan.states
-      : { ...plan.states, payment_state: derivePaymentState(summarize(ledger as LedgerRow[])) };
+      : { ...plan.states, payment_state: derivePaymentState(totalsOf(ledger as LedgerRow[])) };
   const sdk = ctx.sdk as unknown as OrdersSdk;
 
   if (plan.extendHold) {

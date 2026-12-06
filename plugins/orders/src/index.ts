@@ -1,13 +1,15 @@
 import type { Plain, PluginContext, PluginModule } from '#sdk';
 import { asRecord, fail, handleCheckout, headersOf, onlyKeys, publicCheckoutBody, textOf } from './checkout.ts';
 import { convertDraft, createDraft, defaultConvertSteps, deleteDraft } from './draft.ts';
+import { summarize, tenderOf } from './ledger.ts';
 import { lookupOrder } from './lookup.ts';
 import { purgeTestOrders } from './numbering.ts';
 import { captureOnFulfillment, captureOrder, paymentEvent, refundOrder } from './payments.ts';
-import { actorOf, type OrdersSdk, parseTransitionBody, STATE_COLUMN, transitionOrder } from './transitions.ts';
+import { actorOf, listAll, type OrdersSdk, parseTransitionBody, STATE_COLUMN, transitionOrder } from './transitions.ts';
 
 export { handleCheckout, publicCheckoutBody, runCheckout, setKillAfter } from './checkout.ts';
 export { convertDraft, createDraft, defaultConvertSteps, deleteDraft } from './draft.ts';
+export { checkOperation, holdsInvariant, planCapture, planRefund, summarize, totalsOf } from './ledger.ts';
 export {
   allocateOrderNumber,
   pickMode,
@@ -120,19 +122,43 @@ export const handlers = {
     const params = asRecord(request?.params) ?? {};
     const orderId = textOf(params.id, 'id');
     const body = asRecord(request?.body) ?? {};
-    onlyKeys(body, ['amount'], 'body');
+    onlyKeys(body, ['amount', 'payment_id'], 'body');
     const headers = headersOf(request);
     const refundKey = headers['idempotency-key'];
     if (!refundKey) throw fail('idempotency_key_missing', 'This route needs an Idempotency-Key header.');
     const amount = textOf(body.amount, 'amount');
-    const result = await refundOrder(ctx.sdk as unknown as OrdersSdk, {
+    const sdk = ctx.sdk as unknown as OrdersSdk;
+    let tender: number | undefined;
+    if (body.payment_id !== undefined) {
+      const paymentId = textOf(body.payment_id, 'payment_id');
+      const rows = await listAll(sdk, { table: 'payments', where: { order_id: orderId } });
+      const chosen = rows.find((row) => row.id === paymentId);
+      if (!chosen) throw fail('not_found', `payment ${paymentId} is not on order ${orderId}`);
+      tender = tenderOf(chosen);
+    }
+    const result = await refundOrder(sdk, {
       orderId,
       amount,
       refundKey,
+      ...(tender === undefined ? {} : { tender }),
       actor: actorOf(request as Record<string, unknown>),
     });
     const order = await ctx.sdk.data.get({ table: 'orders', id: orderId });
     return { status: 200, body: { order: order as unknown as Plain, refund: result as unknown as Plain } };
+  },
+
+  async listPayments(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const params = asRecord(request?.params) ?? {};
+    const orderId = textOf(params.id, 'id');
+    const sdk = ctx.sdk as unknown as OrdersSdk;
+    try {
+      await sdk.data.get({ table: 'orders', id: orderId });
+    } catch (error) {
+      if ((error as { code?: string })?.code === 'not_found') throw fail('not_found', `order ${orderId} was not found`);
+      throw error;
+    }
+    const rows = await listAll(sdk, { table: 'payments', where: { order_id: orderId } });
+    return { status: 200, body: { items: rows as unknown as Plain, summary: summarize(rows) as unknown as Plain } };
   },
 
   /** Host service only — no route. Resolves a pending authorization from the provider. */

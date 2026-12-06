@@ -3,6 +3,16 @@
 // under a unique op_key, the provider is called, then the row and the order state move together.
 import type { Plain } from '#sdk';
 import {
+  derivePaymentState,
+  type LedgerRow,
+  type Part,
+  planCapture,
+  planRefund,
+  tenderOf,
+  tendersIn,
+  totalsOf,
+} from './ledger.ts';
+import {
   applyOrderChange,
   fail,
   listAll,
@@ -12,84 +22,13 @@ import {
   withFreshOrder,
 } from './transitions.ts';
 
-export type LedgerRow = {
-  kind?: unknown;
-  status?: unknown;
-  amount?: unknown;
-  op_key?: unknown;
-  id?: unknown;
-  [column: string]: unknown;
-};
-export type Totals = {
-  authorized: bigint;
-  captured: bigint;
-  refunded: bigint;
-  voided: bigint;
-  pendingRefunds: bigint;
-};
 export type CaptureMode = 'automatic' | 'on_fulfillment' | 'manual';
-
-const POSITIVE = /^[1-9][0-9]{0,18}$/;
+export type { LedgerRow, Totals } from './ledger.ts';
+export { derivePaymentState, summarize, tenderOf, totalsOf } from './ledger.ts';
 
 /** Provider-side key for one tender of one checkout attempt. */
 export function tenderKey(attemptId: string, tender: number): string {
   return `${attemptId}:${tender}`;
-}
-
-/** Ledger rows written before tenders existed belong to the first tender. */
-export function tenderOf(row: { [column: string]: unknown }): number {
-  return typeof row.tender === 'number' ? row.tender : 0;
-}
-
-/** Only rows whose status is `succeeded` count as money. */
-export function summarize(rows: LedgerRow[], options: { ignoreOpKey?: string } = {}): Totals {
-  const totals: Totals = { authorized: 0n, captured: 0n, refunded: 0n, voided: 0n, pendingRefunds: 0n };
-  for (const row of rows) {
-    const amount = BigInt(String(row.amount));
-    if (row.status === 'succeeded') {
-      if (row.kind === 'authorization') totals.authorized += amount;
-      else if (row.kind === 'capture') totals.captured += amount;
-      else if (row.kind === 'refund') totals.refunded += amount;
-      else if (row.kind === 'void') totals.voided += amount;
-    } else if (row.status === 'pending' && row.kind === 'refund' && row.op_key !== options.ignoreOpKey) {
-      totals.pendingRefunds += amount;
-    }
-  }
-  return totals;
-}
-
-export function derivePaymentState(t: Totals): string {
-  if (t.refunded > 0n) return t.refunded >= t.captured ? 'refunded' : 'partially_refunded';
-  if (t.captured > 0n) return t.captured >= t.authorized ? 'captured' : 'partially_captured';
-  if (t.voided > 0n && t.voided >= t.authorized) return 'voided';
-  return t.authorized > 0n ? 'authorized' : 'not_paid';
-}
-
-function positive(value: unknown, label: string): bigint {
-  if (typeof value !== 'string' || !POSITIVE.test(value)) {
-    throw fail('bad_input', `${label} must be a string of minor units above zero`);
-  }
-  return BigInt(value);
-}
-
-export function captureAmount(t: Totals, requested?: string): bigint {
-  const remaining = t.authorized - t.captured;
-  if (remaining <= 0n) throw fail('bad_input', 'nothing is left to capture');
-  if (requested === undefined) return remaining;
-  const amount = positive(requested, 'amount');
-  if (amount > remaining) {
-    throw fail('bad_input', 'capture is more than the authorized amount', { remaining: String(remaining) });
-  }
-  return amount;
-}
-
-export function refundAmount(t: Totals, requested: unknown): bigint {
-  const amount = positive(requested, 'amount');
-  const balance = t.captured - t.refunded - t.pendingRefunds;
-  if (amount > balance) {
-    throw fail('bad_input', 'refund is more than the captured amount left', { balance: String(balance) });
-  }
-  return amount;
 }
 
 export function sessionInput(input: {
@@ -120,91 +59,168 @@ export async function readStoreMode(sdk: Pick<OrdersSdk, 'settings'>): Promise<s
 
 export type CaptureResult = { captured: boolean; replayed?: boolean; amount?: string };
 
+/** Ledger key of one tender's share of an operation. */
+export function partKey(opKey: string, tender: number): string {
+  return `${opKey}:${tender}`;
+}
+
+type RunParts = {
+  orderId: string;
+  kind: 'capture' | 'refund';
+  opKey: string;
+  tender?: number;
+  /** Runs only when no row exists for this key; throws before any provider call. */
+  plan(rows: Row[], order: Row): Part[];
+  call(row: Row): Promise<void>;
+  actor: string;
+  now?: string;
+};
+
+type PartsResult = { amount: bigint; parts: Part[]; replayed: boolean };
+
+/**
+ * Claim one pending ledger row per tender share in one batch, call the provider per share in order,
+ * and move each row and the order payment state together. The same key replays or resumes.
+ */
+async function runParts(sdk: OrdersSdk, input: RunParts): Promise<PartsResult> {
+  const keysFor = (rows: Row[]) =>
+    (input.tender === undefined ? tendersIn(rows as LedgerRow[]) : [input.tender]).map((t) => partKey(input.opKey, t));
+  const mineOf = (rows: Row[]) => {
+    const keys = keysFor(rows);
+    return rows.filter((row) => keys.includes(String(row.op_key)));
+  };
+  const order = await sdk.data.get({ table: 'orders', id: input.orderId });
+  let rows = await listAll(sdk, { table: 'payments', where: { order_id: order.id } });
+  let mine = mineOf(rows);
+  if (mine.length === 0) {
+    const parts = input.plan(rows, order);
+    const sources = parts.map((part) => {
+      const source = rows.find(
+        (row) => row.kind === 'authorization' && row.status === 'succeeded' && tenderOf(row) === part.tender,
+      );
+      if (!source) throw fail('conflict', `tender ${part.tender} has no authorization`);
+      return { part, source };
+    });
+    try {
+      await sdk.data.batch({
+        operations: sources.map(({ part, source }) => ({
+          op: 'insert',
+          table: 'payments',
+          row: {
+            order_id: order.id,
+            tender: part.tender,
+            kind: input.kind,
+            provider: source.provider,
+            amount: String(part.amount),
+            status: 'pending',
+            provider_ref: source.provider_ref,
+            op_key: partKey(input.opKey, part.tender),
+          },
+        })),
+      });
+    } catch (error) {
+      // Another request with the same key claimed first; fall through to its rows.
+      if ((error as { code?: string })?.code !== 'conflict') throw error;
+    }
+    rows = await listAll(sdk, { table: 'payments', where: { order_id: order.id } });
+    mine = mineOf(rows);
+  }
+  const ascending = input.kind === 'capture';
+  mine.sort((a, b) => (ascending ? tenderOf(a) - tenderOf(b) : tenderOf(b) - tenderOf(a)));
+  const parts = mine.map((row) => ({ tender: tenderOf(row), amount: BigInt(String(row.amount)) }));
+  const amount = parts.reduce((sum, part) => sum + part.amount, 0n);
+  if (mine.some((row) => row.status === 'failed')) {
+    throw fail('conflict', `a ${input.kind} with this key failed; send a new key`);
+  }
+  const pending = mine.filter((row) => row.status === 'pending');
+  if (pending.length === 0) return { amount, parts, replayed: true };
+  for (const [index, row] of pending.entries()) {
+    try {
+      await input.call(row);
+    } catch (error) {
+      for (const left of pending.slice(index)) {
+        const fresh = await sdk.data.get({ table: 'payments', id: left.id });
+        await sdk.data
+          .update({ table: 'payments', id: left.id, patch: { status: 'failed' }, expected_version: fresh.version })
+          .catch(() => null);
+      }
+      throw error;
+    }
+    await withFreshOrder(sdk, order.id, async (fresh) => {
+      const ledger = await listAll(sdk, { table: 'payments', where: { order_id: order.id } });
+      const current = ledger.find((item) => item.id === row.id) as Row;
+      const target = derivePaymentState(
+        totalsOf(ledger.map((item) => (item.id === row.id ? { ...item, status: 'succeeded' } : item)) as LedgerRow[]),
+      );
+      return applyOrderChange(sdk, {
+        order: fresh,
+        transitions: [{ dimension: 'payment', to: target }],
+        kind: input.kind,
+        summary: { amount: String(row.amount), op_key: String(row.op_key), tender: tenderOf(row) },
+        actor: input.actor,
+        now: input.now,
+        extraOps: [
+          {
+            op: 'update',
+            table: 'payments',
+            id: current.id,
+            patch: { status: 'succeeded' },
+            expected_version: current.version,
+          },
+        ],
+      });
+    });
+  }
+  return { amount, parts, replayed: false };
+}
+
+/** Capture all or part of the order; with no tender, shares fill tenders first to last. */
 export async function captureOrder(
   sdk: OrdersSdk,
   input: { orderId: string; amount?: string; opKey: string; tender?: number; actor?: string; now?: string },
 ): Promise<CaptureResult> {
   const order = await sdk.data.get({ table: 'orders', id: input.orderId });
   if (order.state === 'canceled') throw fail('conflict', 'a canceled order cannot be captured');
-  const rows = await listAll(sdk, { table: 'payments', where: { order_id: order.id } });
-  const existing = rows.find((row) => row.op_key === input.opKey);
-  // Replay check comes before the payment_state guard so automatic retries after a successful capture work.
-  if (existing?.status === 'succeeded') return { captured: true, replayed: true, amount: String(existing.amount) };
-  if (existing?.status === 'failed') throw fail('conflict', 'a capture with this key failed; send a new key');
-  if (order.payment_state !== 'authorized' && order.payment_state !== 'partially_captured') {
-    throw fail('conflict', `payment is ${String(order.payment_state)} and cannot be captured`);
-  }
-  const scoped = input.tender === undefined ? rows : rows.filter((row) => tenderOf(row) === input.tender);
-  const auth = scoped.find((row) => row.kind === 'authorization' && row.status === 'succeeded');
-  if (!auth) throw fail('conflict', 'the order has no authorization to capture');
-  const amount = existing
-    ? BigInt(String(existing.amount))
-    : captureAmount(summarize(scoped as LedgerRow[]), input.amount);
-  const claim = await sdk.data.insert_if_absent({
-    table: 'payments',
-    key: ['op_key'],
-    row: {
-      order_id: order.id,
-      tender: tenderOf(auth),
-      kind: 'capture',
-      provider: auth.provider,
-      amount: String(amount),
-      status: 'pending',
-      provider_ref: auth.provider_ref,
-      op_key: input.opKey,
+  // Replay comes before the payment_state guard so automatic retries after a successful capture work.
+  const result = await runParts(sdk, {
+    orderId: input.orderId,
+    kind: 'capture',
+    opKey: input.opKey,
+    tender: input.tender,
+    plan: (rows, fresh) => {
+      if (fresh.payment_state !== 'authorized' && fresh.payment_state !== 'partially_captured') {
+        throw fail('conflict', `payment is ${String(fresh.payment_state)} and cannot be captured`);
+      }
+      const scoped = input.tender === undefined ? rows : rows.filter((row) => tenderOf(row) === input.tender);
+      if (!scoped.some((row) => row.kind === 'authorization' && row.status === 'succeeded')) {
+        throw fail('conflict', 'the order has no authorization to capture');
+      }
+      return planCapture(scoped as LedgerRow[], input.amount);
     },
+    call: async (row) => {
+      try {
+        const answer = (await sdk.slots.call({
+          slot: 'payment',
+          provider: String(row.provider),
+          handler: 'capture',
+          input: { session_id: String(row.provider_ref), amount: String(row.amount) },
+        })) as { status?: string };
+        if (answer.status !== 'captured') {
+          throw fail('conflict', `the provider answered ${String(answer.status)} to a capture`);
+        }
+      } catch (error) {
+        await sdk.events.emit('payment.capture_failed', {
+          order_id: order.id,
+          op_key: String(row.op_key),
+          code: (error as { code?: string }).code ?? 'internal_error',
+        });
+        throw error;
+      }
+    },
+    actor: input.actor ?? 'system',
+    now: input.now,
   });
-  try {
-    const answer = (await sdk.slots.call({
-      slot: 'payment',
-      provider: String(auth.provider),
-      handler: 'capture',
-      input: { session_id: String(auth.provider_ref), amount: String(amount) },
-    })) as { status?: string };
-    if (answer.status !== 'captured') {
-      throw fail('conflict', `the provider answered ${String(answer.status)} to a capture`);
-    }
-  } catch (error) {
-    await sdk.data
-      .update({
-        table: 'payments',
-        id: claim.row.id,
-        patch: { status: 'failed' },
-        expected_version: claim.row.version,
-      })
-      .catch(() => null);
-    await sdk.events.emit('payment.capture_failed', {
-      order_id: order.id,
-      op_key: input.opKey,
-      code: (error as { code?: string }).code ?? 'internal_error',
-    });
-    throw error;
-  }
-  await withFreshOrder(sdk, order.id, async (fresh) => {
-    const ledger = await listAll(sdk, { table: 'payments', where: { order_id: order.id } });
-    const mine = ledger.find((row) => row.op_key === input.opKey) as Row;
-    const target = derivePaymentState(
-      summarize(ledger.map((row) => (row.id === mine.id ? { ...row, status: 'succeeded' } : row)) as LedgerRow[]),
-    );
-    return applyOrderChange(sdk, {
-      order: fresh,
-      transitions: [{ dimension: 'payment', to: target }],
-      kind: 'capture',
-      summary: { amount: String(amount), op_key: input.opKey },
-      actor: input.actor ?? 'system',
-      now: input.now,
-      extraOps: [
-        {
-          op: 'update',
-          table: 'payments',
-          id: mine.id,
-          patch: { status: 'succeeded' },
-          expected_version: mine.version,
-        },
-      ],
-    });
-  });
-  return { captured: true, amount: String(amount) };
+  return { captured: true, amount: String(result.amount), ...(result.replayed ? { replayed: true } : {}) };
 }
 
 /** Automatic mode: capture each tender for its own amount right after placement, keyed per tender. */
@@ -217,27 +233,21 @@ export async function captureAfterPlacement(
   // Pending orders wait for a payment event; never capture here.
   if (order.state === 'pending' || order.payment_state === 'not_paid') return { captured: false };
   const rows = await listAll(sdk, { table: 'payments', where: { order_id: order.id } });
-  const tenders = [
-    ...new Set(
-      rows.filter((row) => row.kind === 'authorization' && row.status === 'succeeded').map((row) => tenderOf(row)),
-    ),
-  ].sort((a, b) => a - b);
+  const tenders = tendersIn(
+    rows.filter((row) => row.kind === 'authorization' && row.status === 'succeeded') as LedgerRow[],
+  );
+  if (tenders.length === 0) return { captured: false };
   let captured = 0n;
-  let replayed = tenders.length > 0;
+  let replayed = true;
   for (const tender of tenders) {
     try {
-      const result = await captureOrder(sdk, {
-        orderId: input.orderId,
-        opKey: `capture:${tenderKey(input.attemptId, tender)}`,
-        tender,
-      });
+      const result = await captureOrder(sdk, { orderId: input.orderId, opKey: `capture:${input.attemptId}`, tender });
       captured += BigInt(result.amount ?? '0');
       replayed &&= result.replayed === true;
     } catch {
       return { captured: false };
     }
   }
-  if (tenders.length === 0) return { captured: false };
   return { captured: true, amount: String(captured), ...(replayed ? { replayed: true } : {}) };
 }
 
@@ -429,90 +439,45 @@ export async function captureOnFulfillment(
   }
 }
 
-export type RefundResult = { refunded: string; replayed?: boolean };
+export type RefundResult = { refunded: string; replayed?: boolean; parts: { tender: number; amount: string }[] };
 
+/**
+ * Refund against the tenders from the last to the first (or one tender), each up to its
+ * captured-minus-refunded balance; one provider call per tender keyed by the refund key and tender.
+ */
 export async function refundOrder(
   sdk: OrdersSdk,
-  input: { orderId: string; amount: unknown; refundKey: string; actor: string; now?: string },
+  input: { orderId: string; amount: unknown; refundKey: string; tender?: number; actor: string; now?: string },
 ): Promise<RefundResult> {
   if (typeof input.refundKey !== 'string' || input.refundKey === '') {
     throw fail('bad_input', 'refund_key is required');
   }
-  const opKey = `refund:${input.refundKey}`;
-  const order = await sdk.data.get({ table: 'orders', id: input.orderId });
-  const rows = await listAll(sdk, { table: 'payments', where: { order_id: order.id } });
-  const existing = rows.find((row) => row.op_key === opKey);
-  if (existing?.status === 'succeeded') return { refunded: String(existing.amount), replayed: true };
-  if (existing?.status === 'failed') throw fail('conflict', 'a refund with this key failed; send a new key');
-  const amount = existing
-    ? BigInt(String(existing.amount))
-    : refundAmount(summarize(rows as LedgerRow[], { ignoreOpKey: opKey }), input.amount);
-  const capture = rows.find((row) => row.kind === 'capture' && row.status === 'succeeded');
-  if (!capture) throw fail('bad_input', 'nothing is captured to refund');
-  const claim = await sdk.data.insert_if_absent({
-    table: 'payments',
-    key: ['op_key'],
-    row: {
-      order_id: order.id,
-      tender: tenderOf(capture),
-      kind: 'refund',
-      provider: capture.provider,
-      amount: String(amount),
-      status: 'pending',
-      provider_ref: capture.provider_ref,
-      op_key: opKey,
-    },
-  });
-  try {
-    await sdk.slots.call({
-      slot: 'payment',
-      provider: String(capture.provider),
-      handler: 'refund',
-      input: {
-        session_id: String(capture.provider_ref),
-        amount: String(amount),
-        refund_key: input.refundKey,
-      },
-    });
-  } catch (error) {
-    await sdk.data
-      .update({
-        table: 'payments',
-        id: claim.row.id,
-        patch: { status: 'failed' },
-        expected_version: claim.row.version,
-      })
-      .catch(() => null);
-    throw error;
-  }
-  await withFreshOrder(sdk, order.id, async (fresh) => {
-    const ledger = await listAll(sdk, { table: 'payments', where: { order_id: order.id } });
-    const mine = ledger.find((row) => row.op_key === opKey) as Row;
-    const target = derivePaymentState(
-      summarize(ledger.map((row) => (row.id === mine.id ? { ...row, status: 'succeeded' } : row)) as LedgerRow[]),
-    );
-    return applyOrderChange(sdk, {
-      order: fresh,
-      transitions: [{ dimension: 'payment', to: target }],
-      kind: 'refund',
-      summary: { amount: String(amount), op_key: opKey },
-      actor: input.actor,
-      now: input.now,
-      extraOps: [
-        {
-          op: 'update',
-          table: 'payments',
-          id: mine.id,
-          patch: { status: 'succeeded' },
-          expected_version: mine.version,
+  const result = await runParts(sdk, {
+    orderId: input.orderId,
+    kind: 'refund',
+    opKey: `refund:${input.refundKey}`,
+    plan: (rows) => planRefund(rows as LedgerRow[], input.amount, input.tender),
+    call: async (row) => {
+      await sdk.slots.call({
+        slot: 'payment',
+        provider: String(row.provider),
+        handler: 'refund',
+        input: {
+          session_id: String(row.provider_ref),
+          amount: String(row.amount),
+          refund_key: partKey(input.refundKey, tenderOf(row)),
         },
-      ],
-    });
+      });
+    },
+    actor: input.actor,
+    now: input.now,
   });
+  const parts = result.parts.map((part) => ({ tender: part.tender, amount: String(part.amount) }));
+  if (result.replayed) return { refunded: String(result.amount), replayed: true, parts };
   await sdk.audit.record({
     action: 'orders.refund',
-    target: order.id,
-    details: { amount: String(amount), refund_key: input.refundKey } as Plain,
+    target: input.orderId,
+    details: { amount: String(result.amount), refund_key: input.refundKey, parts } as Plain,
   });
-  return { refunded: String(amount) };
+  return { refunded: String(result.amount), parts };
 }

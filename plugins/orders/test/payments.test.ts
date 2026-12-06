@@ -11,7 +11,7 @@ import {
   placementPlan,
   refundOrder,
   sessionInput,
-  summarize,
+  totalsOf,
 } from '../src/payments.ts';
 import { initialChange, transitionOrder } from '../src/transitions.ts';
 import { memorySdk } from './support/memory-sdk.ts';
@@ -101,11 +101,11 @@ describe('ledger arithmetic', () => {
     ['pending capture does not count', [row('authorization', '1000'), row('capture', '1000', 'pending')], 'authorized'],
     ['voided', [row('authorization', '1000'), row('void', '1000')], 'voided'],
   ] as const) {
-    test(name, () => assert.equal(derivePaymentState(summarize([...rows])), state));
+    test(name, () => assert.equal(derivePaymentState(totalsOf([...rows])), state));
   }
 
   test('totals are exact for amounts beyond the safe integer range', () => {
-    const t = summarize([row('authorization', '9007199254740993'), row('capture', '9007199254740993')]);
+    const t = totalsOf([row('authorization', '9007199254740993'), row('capture', '9007199254740993')]);
     assert.equal(t.captured, 9007199254740993n);
   });
 });
@@ -165,7 +165,7 @@ describe('capture modes', () => {
     await rejectsCode(captureOrder(h.sdk, { orderId: order.id, amount: '700', opKey: 'k2' }), 'bad_input');
     await captureOrder(h.sdk, { orderId: order.id, opKey: 'k3' });
     assert.equal((await h.sdk.data.get({ table: 'orders', id: order.id })).payment_state, 'captured');
-    assert.equal(summarize(await ledger(h, order.id)).captured, 1000n);
+    assert.equal(totalsOf(await ledger(h, order.id)).captured, 1000n);
   });
 
   test('on_fulfillment: captures at the first fulfilled or shipped state only', async () => {
@@ -238,7 +238,7 @@ describe('refunds', () => {
     assert.equal((await h.sdk.data.get({ table: 'orders', id: order.id })).payment_state, 'refunded');
     assert.deepEqual(
       p.log.filter((c) => c.handler === 'refund').map((c) => c.input.refund_key),
-      ['r1', 'r3'],
+      ['r1:0', 'r3:0'],
     );
     assert.equal(h.audit.length, 2);
   });
@@ -413,7 +413,7 @@ describe('payment_event', () => {
       ['authorization', 'succeeded'],
       ['capture', 'succeeded'],
     ]);
-    assert.equal(summarize(rows).captured, 1000n);
+    assert.equal(totalsOf(rows).captured, 1000n);
   });
 
   test('failed cancels the order and releases the hold', async () => {
@@ -468,5 +468,130 @@ describe('payment_event', () => {
     );
     await rejectsCode(paymentEvent(h.sdk, { provider: 'prov', provider_ref: 'ps_9', status: 'paid' }), 'bad_input');
     await rejectsCode(paymentEvent(h.sdk, { provider: 'prov', status: 'authorized' }), 'bad_input');
+  });
+});
+
+describe('several tenders', () => {
+  async function twoTenderOrder() {
+    const a = provider();
+    const b = provider();
+    const h = memorySdk({
+      plugin: 'orders',
+      manifests: [manifest],
+      settings: { capture_mode: 'manual' },
+      slots: { alpha: a.handlers, beta: b.handlers },
+    });
+    const order = await h.seed('orders', {
+      state: 'open',
+      payment_state: 'authorized',
+      fulfillment_state: 'unfulfilled',
+      return_state: 'none',
+      attempt_id: 'att_2',
+      total: '1500',
+      currency: 'USD',
+    });
+    await h.sdk.data.insert(initialChange(order.id, 'placed', '2030-01-01T00:00:00.000Z', 'system'));
+    for (const [tender, name, amount] of [
+      [0, 'alpha', '1000'],
+      [1, 'beta', '500'],
+    ] as const) {
+      await h.seed('payments', {
+        order_id: order.id,
+        tender,
+        provider: name,
+        kind: 'authorization',
+        amount,
+        status: 'succeeded',
+        provider_ref: `ps_${name}`,
+        op_key: `auth:att_2:${tender}`,
+      });
+    }
+    return { h, a, b, order };
+  }
+
+  // Slot calls in the order they were made, across both providers.
+  const refundCalls = (h: ReturnType<typeof memorySdk>) =>
+    h.calls
+      .filter((c) => c.kind === 'slot' && c.name === 'refund')
+      .map((c) => {
+        const input = c.input as Record<string, unknown>;
+        return [c.target, input.amount, input.refund_key];
+      });
+
+  test('capture with no amount captures each tender for its own amount', async () => {
+    const { h, a, b, order } = await twoTenderOrder();
+    const result = await captureOrder(h.sdk, { orderId: order.id, opKey: 'cap' });
+    assert.equal(result.amount, '1500');
+    assert.deepEqual(
+      [...a.log, ...b.log].filter((c) => c.handler === 'capture').map((c) => [c.input.session_id, c.input.amount]),
+      [
+        ['ps_alpha', '1000'],
+        ['ps_beta', '500'],
+      ],
+    );
+    assert.equal((await h.sdk.data.get({ table: 'orders', id: order.id })).payment_state, 'captured');
+  });
+
+  test('a refund spread over two tenders makes two provider calls with distinct keys and one row each', async () => {
+    const { h, order } = await twoTenderOrder();
+    await captureOrder(h.sdk, { orderId: order.id, opKey: 'cap' });
+    const result = await refundOrder(h.sdk, { orderId: order.id, amount: '700', refundKey: 'r1', actor: 'a' });
+    assert.equal(result.refunded, '700');
+    assert.deepEqual(refundCalls(h), [
+      ['beta', '500', 'r1:1'],
+      ['alpha', '200', 'r1:0'],
+    ]);
+    const refunds = (await ledger(h, order.id)).filter((r) => r.kind === 'refund');
+    assert.deepEqual(refunds.map((r) => [r.tender, r.amount, r.status]).sort(), [
+      [0, '200', 'succeeded'],
+      [1, '500', 'succeeded'],
+    ]);
+    assert.equal((await h.sdk.data.get({ table: 'orders', id: order.id })).payment_state, 'partially_refunded');
+
+    const again = await refundOrder(h.sdk, { orderId: order.id, amount: '700', refundKey: 'r1', actor: 'a' });
+    assert.equal(again.replayed, true);
+    assert.equal(refundCalls(h).length, 2);
+  });
+
+  test('an over-refund across tenders is bad_input and calls no provider', async () => {
+    const { h, order } = await twoTenderOrder();
+    await captureOrder(h.sdk, { orderId: order.id, opKey: 'cap' });
+    await rejectsCode(
+      refundOrder(h.sdk, { orderId: order.id, amount: '1501', refundKey: 'r1', actor: 'a' }),
+      'bad_input',
+    );
+    assert.deepEqual(refundCalls(h), []);
+  });
+
+  test('a refund for one tender stays on that tender', async () => {
+    const { h, order } = await twoTenderOrder();
+    await captureOrder(h.sdk, { orderId: order.id, opKey: 'cap' });
+    await rejectsCode(
+      refundOrder(h.sdk, { orderId: order.id, amount: '501', refundKey: 'r0', tender: 1, actor: 'a' }),
+      'bad_input',
+    );
+    await refundOrder(h.sdk, { orderId: order.id, amount: '400', refundKey: 'r1', tender: 0, actor: 'a' });
+    assert.deepEqual(refundCalls(h), [['alpha', '400', 'r1:0']]);
+  });
+
+  test('a failure on the second share keeps the first, fails the rest and refuses the key again', async () => {
+    const { h, a, order } = await twoTenderOrder();
+    await captureOrder(h.sdk, { orderId: order.id, opKey: 'cap' });
+    a.handlers.refund = () => {
+      throw Object.assign(new Error('no'), { code: 'refund_rejected' });
+    };
+    await rejectsCode(
+      refundOrder(h.sdk, { orderId: order.id, amount: '700', refundKey: 'r1', actor: 'a' }),
+      'refund_rejected',
+    );
+    const refunds = (await ledger(h, order.id)).filter((r) => r.kind === 'refund');
+    assert.deepEqual(refunds.map((r) => [r.tender, r.status]).sort(), [
+      [0, 'failed'],
+      [1, 'succeeded'],
+    ]);
+    await rejectsCode(
+      refundOrder(h.sdk, { orderId: order.id, amount: '700', refundKey: 'r1', actor: 'a' }),
+      'conflict',
+    );
   });
 });

@@ -257,6 +257,12 @@
       "policy": "orders:read"
     },
     {
+      "method": "GET",
+      "path": "/orders/:id/payments",
+      "handler": "listPayments",
+      "policy": "orders:read"
+    },
+    {
       "method": "POST",
       "path": "/orders/:id/transition",
       "handler": "transition",
