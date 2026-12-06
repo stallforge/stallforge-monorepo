@@ -15,7 +15,7 @@
   },
   "scripts": {
     "start": "node src/main.mjs serve",
-    "test": "node --test \"test/**/*.test.mjs\"",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.mjs\"",
     "lint": "biome check --error-on-warnings .",
     "format": "biome check --write .",
     "typecheck": "tsc -p tsconfig.json",
