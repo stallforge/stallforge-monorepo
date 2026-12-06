@@ -37,7 +37,7 @@
     }
   ],
   "events": {
-    "emits": ["order.placed", "payment.capture_failed", "payment.void_failed"]
+    "emits": ["order.placed", "payment.capture_failed", "payment.void_failed", "payment.undo_failed"]
   },
   "settings": [
     {
@@ -176,7 +176,8 @@
         { "name": "amount", "type": "money" },
         { "name": "status", "type": "text" },
         { "name": "provider_ref", "type": "text" },
-        { "name": "op_key", "type": "text", "nullable": true }
+        { "name": "op_key", "type": "text", "nullable": true },
+        { "name": "error_code", "type": "text", "nullable": true }
       ],
       "unique": [["op_key"]],
       "indexes": [{ "columns": ["order_id"] }, { "columns": ["attempt_id"] }, { "columns": ["provider_ref"] }]
