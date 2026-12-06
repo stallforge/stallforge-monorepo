@@ -4,35 +4,32 @@ section: Guides
 order: 40
 ---
 
-# Payment ledger
+# Payment Ledger
 
-The orders plugin records every movement of money as a row in its `payments` table. One order may be paid by
-up to three tenders, each from any payment provider. This page explains the rows, how a checkout splits the
-total across tenders, and the rules that keep the ledger consistent. The routes themselves are described on the
-[Orders](plugins/orders.md) page.
+The orders plugin records every money operation as an append-only row in its `payments` table. One order can use up to three tenders across any payment providers. See [Orders](plugins/orders.md) for HTTP routes, settings, and state dimensions.
 
-## Rows
+## Ledger Rows
 
 | Column | Meaning |
 | --- | --- |
-| `kind` | `authorization`, `capture`, `refund` or `void` |
-| `tender` | The tender number, starting at `0`, in the order the checkout listed them |
-| `provider` | The payment plugin that handled the tender |
+| `kind` | `authorization`, `capture`, `refund`, or `void` |
+| `tender` | Zero-based tender index matching checkout order |
+| `provider` | Payment plugin name for that tender |
 | `amount` | Minor units as a digit string |
-| `status` | `succeeded`, `pending`, `failed` or `not_supported`; only `succeeded` rows count toward totals |
-| `provider_ref` | The provider's session id |
-| `attempt_id` | The checkout attempt the row belongs to |
-| `order_id` | The order, or null for undo rows written before any order existed |
+| `status` | `succeeded`, `pending`, `failed`, or `not_supported`; only `succeeded` rows count toward totals |
+| `provider_ref` | Provider session id |
+| `attempt_id` | Checkout attempt id |
+| `order_id` | Order id, or `null` for undo rows written before an order exists |
 
-Card tokens and provider payloads are never stored in the ledger or on the checkout attempt.
+Card tokens and provider payloads are never stored in `payments` or `checkout_attempts`.
 
-## Tenders and the split rule
+## Split Tenders Across Providers
 
-A checkout sends either `payment` (one tender, no amount) or `payments` (one to three tenders):
+Checkout accepts either `payment` (one tender for the full total) or `payments` (one to three tenders):
 
 ```json
 {
-  "cart_id": "…",
+  "cart_id": "...",
   "payments": [
     { "provider": "payment-manual", "token": "test", "amount": "1000" },
     { "provider": "fake-payment", "token": "tok_ok" }
@@ -40,66 +37,52 @@ A checkout sends either `payment` (one tender, no amount) or `payments` (one to 
 }
 ```
 
-- Each `amount` is a positive whole number of minor units, as a string.
-- At most one tender may leave out `amount`; it takes whatever remains of the total.
-- The amounts must add up to the total the server computed for the cart, exactly. A split that does not add
-  up, a tender larger than what remains, or a body with both `payment` and `payments` is `bad_input` before
-  any provider is called.
-- Replaying the same Idempotency-Key with a different split is `conflict`.
+Follow these split validation rules:
 
-## Authorize all or void all
+- Each `amount` must be a positive whole minor-unit digit string.
+- At most one tender may omit `amount`, receiving whatever remains of the server total.
+- Amounts must sum exactly to the server-computed cart total; invalid splits or sending both `payment` and `payments` fail with `bad_input` before any provider call.
+- Replaying the same `Idempotency-Key` with a different split fails with `conflict`.
 
-Tenders are authorized one after another. Each tender opens its own provider session keyed by the attempt id
-and the tender number, so a retried checkout finds the session it already opened instead of charging twice.
-When there are several tenders, every session asks the provider to authorize only (manual capture at the
-provider); the money is captured after the order is placed.
+## Authorize All or Void All
 
-If any tender is declined, fails, or answers `pending` while there are several tenders, the checkout fails:
+Checkout authorizes tenders sequentially, opening each session keyed by `<attempt id>:<tender>` so retries reuse existing sessions. Multi-tender checkouts always request manual capture during authorization and capture only after placement.
 
-1. Every tender that already holds money is voided, and a `void` row is written for it.
-2. A void the provider refuses is written as a `failed` row and announced with the event `payment.void_failed`
-   (`attempt_id`, `tender`, `provider`, `code`) so someone can reconcile it.
-3. The stock hold is released and no order is created.
-4. The answer is `card_declined`, with `details.tender` naming the tender that failed.
+If any tender declines, fails, or returns `pending` in a multi-tender checkout, checkout aborts placement:
 
-A single tender may still answer `pending`; the order then waits for the provider as described on the
-[Orders](plugins/orders.md) page.
+1. Voids every previously authorized or pending tender and writes a `void` row for each.
+2. Logs a `failed` `void` row and emits `payment.void_failed` (`attempt_id`, `tender`, `provider`, `code`) if a provider refuses to void.
+3. Releases the stock hold without creating an order.
+4. Returns `card_declined` with `details.tender` naming the failing tender.
 
-## Capture and refund per tender
+Single-tender checkouts may stay `pending` while waiting for the provider, as described in [Orders](plugins/orders.md#pending-orders-and-payment-events).
 
-With automatic capture, each tender is captured right after placement. A manual capture with an `amount` fills
-the tenders from the first to the last; without an amount it captures every tender in full.
+## Capture and Refund Order Across Tenders
 
-A refund takes an `amount` and, optionally, a `payment_id`. With `payment_id` the refund stays on that row's
-tender. Without it, the amount is taken from the last tender back to the first, so the tender added last is
-refunded first. Each tender share is sent to its provider with the refund key plus `:` and the tender number,
-and gets its own ledger row. If one share fails, the shares already refunded stay refunded and the same key is
-then `conflict`; send a new key for what remains.
+With `automatic` capture, each tender captures immediately after order placement. With `manual` capture, `POST /orders/:id/capture` captures from the first tender to the last up to an optional `amount`, or captures every tender in full when `amount` is omitted.
 
-`GET /plugins/orders/orders/:id/payments` returns the rows and a summary of authorized, captured, refunded and
-voided amounts, overall and per tender.
+`POST /orders/:id/refund` accepts `amount` and optional `payment_id`. Passing `payment_id` restricts the refund to that row's tender; omitting it refunds from the last tender back to the first. Each tender share calls the provider's `refund` with `refund_key` set to `<Idempotency-Key>:<tender>` and writes its own ledger row. If a share fails partway through, completed shares stay refunded and reusing the same `Idempotency-Key` fails with `conflict`.
 
-## The invariant
+Call `GET /orders/:id/payments` to inspect the rows and the overall and per-tender totals.
+
+## Ledger Invariant
 
 For every tender, at all times:
 
-- captured is never more than authorized;
-- refunded is never more than captured;
-- voided is never more than authorized, and a voided tender is never captured.
+- Captured never exceeds authorized.
+- Refunded never exceeds captured.
+- Voided never exceeds authorized, and a voided tender is never captured.
 
-Capture, refund and void plans are checked against the ledger before any provider call, so an operation that
-would break the invariant is `bad_input` and changes nothing. A property test runs long random sequences of
-operations over three tenders, including failed provider answers, and checks the invariant after every step.
+Capture, refund, and void handlers validate plans against the ledger before calling any provider, rejecting violations with `bad_input`. A property-based test verifies this invariant across long random three-tender operation sequences including provider failures.
 
-## Manual provider tokens
+## Manual Provider Tokens
 
-The built-in `payment-manual` provider reads the token to choose its answer:
+The built-in `payment-manual` provider inspects the `token` passed to `authorize`:
 
 | Token | Answer |
 | --- | --- |
-| `fail` | `declined` with code `card_declined` |
-| `pending` | `pending` |
-| anything else | `authorized` |
+| `fail` (or `tok_fail`) | `declined` with code `card_declined` |
+| `pending` (or `tok_pending`) | `pending` |
+| anything else, or `provider_payload` | `authorized` |
 
-`tok_fail` and `tok_pending` are accepted as older spellings. Every manual call is safe to repeat with the same
-key, and several refunds may add up to the captured amount, never more.
+Every `payment-manual` handler is idempotent on repeated calls with the same key, and multiple partial refunds can sum up to the captured amount before returning `refund_rejected`.

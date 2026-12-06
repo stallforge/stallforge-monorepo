@@ -1,45 +1,45 @@
 ---
 title: Customers plugin
 section: Plugins
-order: 55
+order: 60
 ---
 
-# Customers plugin
+# Customers Plugin
 
-The built-in customers plugin stores customer records and structured addresses for staff-managed accounts. Guest checkout does not need a customer row: address validation and email matching work with no customer present.
+The built-in customers plugin stores staff-managed customer records and structured addresses. Guest checkout needs no customer row because address validation and email matching work without one.
 
-## Customer fields
+## Manage Customer Records
 
 | Field | Notes |
-|-------|-------|
-| `email` | Required; trimmed and lower-cased; unique per store; 3 to 254 characters with one at-sign |
+| --- | --- |
+| `email` | Required trimmed lowercase string, unique per store, 3 to 254 characters with one `@` |
 | `first_name`, `last_name`, `phone` | Optional plain text |
 | `status` | Defaults to `active` |
 
-Admin routes: `POST|GET /customers`, `GET|PUT|DELETE /customers/:id`. Policies are `customers:write` and `customers:read`. A duplicate email is `conflict`.
+Staff routes (`customers:write` and `customers:read`) provide `POST|GET /customers` and `GET|PUT|DELETE /customers/:id`. Duplicate emails fail with `conflict`.
 
-## Address fields
+## Validate and Store Addresses
 
-Addresses belong to a customer. Every save stores a `formatted` snapshot built at write time.
+Addresses belong to a customer and store a `formatted` snapshot built at write time:
 
 | Field | Notes |
-|-------|-------|
+| --- | --- |
 | `first_name`, `last_name`, `line1`, `city`, `postal_code`, `country` | Required |
 | `company`, `line2`, `region`, `phone` | Optional |
-| `country` | ISO 3166-1 alpha-2; checked against the bundled list |
-| `region` | ISO 3166-2 form `CC-` plus 1 to 3 letters or digits; the `CC` prefix must match `country` |
-| `formatted` | Snapshot: name, company, lines, `city region postal_code`, country name |
+| `country` | ISO 3166-1 alpha-2 code checked against the bundled country list |
+| `region` | ISO 3166-2 form `CC-` plus 1 to 3 letters or digits whose `CC` prefix matches `country` |
+| `formatted` | Snapshot combining name, company, street lines, locality, and country name |
 
-Admin routes: `POST|GET /customers/:id/addresses`, `PUT|DELETE /customers/:id/addresses/:addressId`. Deleting a customer deletes its addresses in one batch.
+Staff routes provide `POST|GET /customers/:id/addresses` and `PUT|DELETE /customers/:id/addresses/:addressId`. Deleting a customer deletes all associated addresses in one batch.
 
-## Guest checkout and validation
+## Support Guest Checkout Without Accounts
 
-`POST /addresses/validate` and the `validate_address` / `match_email` services take an address or two email strings and create nothing. Guest checkout places an order without inserting a customer row.
+`POST /addresses/validate` and the `validate_address` and `match_email` services validate addresses or compare emails without creating customer rows, letting guest checkout place orders without creating accounts.
 
-## Validation limit
+## Built-In Address Validation Scope
 
-The plugin registry has no address-validation slot, so validation is built into this plugin. The country is checked against the bundled ISO 3166-1 list. The subdivision is checked only for the ISO 3166-2 form (country prefix plus code), without a full subdivision list. A validation slot needs an owner decision and is not built here.
+Because the slot registry has no address-validation slot, validation lives inside this plugin. It checks `country` against the bundled ISO 3166-1 list and validates `region` only against the `CC-XXX` syntactic form rather than a full subdivision table.
 
-## Customer actor and session token
+## Customer Actor and Session Token
 
-A customer is a separate actor type from staff, team, API key and partner. The runtime exposes an opaque bearer session token of the form `sfc_<id>.<secret>`: the secret is 32 random bytes in base64url, and only its SHA-256 hash is kept on the stored record. Verify returns `{ type: "customer", id }` or `null` without saying which check failed. Sign-in routes and screens are not part of the system yet; the model is proven at the token and authorize layer only. A customer actor holds no role assignments, so every permission-gated route denies; an authenticated-only policy allows any signed-in customer.
+A customer is a distinct actor type separate from staff, team, API key, and partner actors. The runtime uses opaque `sfc_<id>.<secret>` bearer tokens with 32 random base64url bytes, storing only the SHA-256 hash and returning `{ type: "customer", id }` or `null` from verification. Sign-in routes and screens are not built yet, so this model is verified only at the token, cookie helper (see [Session Cookie Helper](../api.md#session-cookie-helper)), and authorization layers. Because customer actors hold no role assignments, permission-gated routes deny them while `authenticated` routes accept signed-in customers.

@@ -1,42 +1,42 @@
 ---
 title: Cart plugin
 section: Plugins
-order: 45
+order: 50
 ---
 
-# Cart plugin
+# Cart Plugin
 
-The built-in cart plugin holds the shopper cart for a store: lines, currency, destination, addresses, the selected shipping option, adjustment lines and the server-side totals snapshot. Totals are computed only on the server; routes that read a cart never invent a total.
+The built-in cart plugin manages carts, line items, addresses, shipping selection, adjustment lines, and the server-side totals snapshot. Only the server computes totals; read routes never fabricate amounts.
 
-## Cart fields
+## Cart Fields and Routes
 
 | Field | Notes |
-|-------|-------|
-| `currency` | ISO currency code for every priced amount |
-| `country`, `region` | Cart destination used when listing shipping rates before an address is stored |
-| `email` | Optional; trimmed and lower-cased; 3 to 254 characters with one at-sign |
-| `customer_id` | Optional; a guest cart needs none |
-| `shipping_address`, `billing_address` | Optional JSON; stored only after `customers.validate_address` succeeds |
+| --- | --- |
+| `currency` | ISO currency code for every priced line and total |
+| `country`, `region` | Cart destination used to list shipping rates before addresses are stored |
+| `email` | Optional trimmed lowercase email (3 to 254 characters with one `@`) |
+| `customer_id` | Optional customer id; guest carts omit it |
+| `shipping_address`, `billing_address` | Optional validated JSON stored after `customers.validate_address` succeeds |
 | `shipping_option_id`, `shipping_provider` | Selected fulfillment option |
 
-Routes: `POST /carts`, `GET /carts/:id`, `POST /carts/:id/lines`, `PUT|DELETE /carts/:id/lines/:variant_id`, `PUT /carts/:id/addresses`, `PUT /carts/:id/shipping`. Policies are `cart:write` and `cart:read`. A cart holds at most 100 lines; a line quantity is at most 100000.
+Staff routes (`cart:write` and `cart:read`) expose `POST /carts`, `GET /carts/:id`, `POST /carts/:id/lines`, `PUT|DELETE /carts/:id/lines/:variant_id`, `PUT /carts/:id/addresses`, and `PUT /carts/:id/shipping`. Storefront publishable routes under `/store/carts` are documented in [Public API](../api.md#public-storefront-routes-and-allowed-fields). A cart holds at most 100 lines, each with quantity up to 100000.
 
-## Addresses and email
+## Validate Addresses and Email
 
-`PUT /carts/:id/addresses` takes any of `email`, `shipping_address` and `billing_address`. Each address goes through the customers `validate_address` service and is stored normalized with its `formatted` text. A validation failure is `bad_input` and stores nothing from that request.
+`PUT /carts/:id/addresses` accepts `email`, `shipping_address`, and `billing_address`. Each address passes through `customers.validate_address` and stores a normalized object with `formatted` text; invalid input fails with `bad_input` and saves nothing.
 
-## No-shipping rule
+## Apply the No-Shipping Rule
 
-Catalog variants carry `requires_shipping`. When no line needs shipping, the snapshot needs no shipping address and no shipping option, returns shipping `"0"` and `requires_shipping` false, and sends the billing country (and region or postal code when present) to the tax slot. A billing address is then required. When any line needs shipping, the snapshot requires a shipping address and a selected option, and asks the fulfillment slot for rates with one parcel whose weight is the sum of the shipping lines.
+Catalog variants carry `requires_shipping`. When no line requires shipping, `snapshot` skips shipping address and option validation, returns shipping `"0"` and `requires_shipping` `false`, requires `billing_address`, and sends the billing country, postal code, and region when present to the tax slot. When any line requires shipping, `snapshot` requires `shipping_address` and `shipping_option_id`, summing shippable line weights into one parcel for the fulfillment slot.
 
-## Quantity rules
+## Enforce Pricing and Quantity Rules
 
-Every line add or quantity change calls `pricing.price_lines` for that one line. A broken quantity rule or a missing price is refused at once with the pricing error that names the variant.
+Adding or updating a line calls `pricing.price_lines` for that variant and quantity, failing immediately with the pricing error if no price exists or a quantity rule fails.
 
-## Adjustment lines
+## Record Adjustment Lines
 
-Other plugins write adjustment lines through the `set_adjustments` service only. There is no route that writes adjustments. Each call replaces every row of one `source` for the cart. An adjustment has `kind` (`discount` or `surcharge`), `label` (1 to 200 characters) and a positive digit-string `amount`. The snapshot returns the rows and applies them after tax. Promotion rules, codes and percentage discounts are not built here.
+Other plugins manage cart adjustments exclusively through `set_adjustments`, which replaces all rows for one `source` on a cart. Each entry specifies `kind` (`discount` or `surcharge`), `label` (1 to 200 characters), and positive digit-string `amount`. `snapshot` applies adjustments after tax. Promotion rules, coupon codes, and percentage discounts are not built here.
 
-## Totals
+## Compute Authoritative Totals
 
-The `snapshot` service is the one place totals are computed. A pure totals helper sums line nets, shipping and tax, then adds surcharges and subtracts discounts, never going below `"0"`. The order store keeps what the snapshot returned.
+The `snapshot` service is the single source of cart totals. A pure totals helper sums line nets, shipping, and tax, adds surcharges, and subtracts discounts while clamping at `"0"`, and orders record that snapshot verbatim.

@@ -1,39 +1,39 @@
 ---
 title: Manual shipping plugin
 section: Plugins
-order: 50
+order: 55
 ---
 
-# Manual shipping plugin
+# Manual Shipping Plugin
 
-The built-in fulfillment provider prices shipping from admin-edited zones. Each zone covers a list of countries (ISO 3166-1 alpha-2) and an optional list of regions. Options belong to a zone and are one of three types: flat rate, free above a subtotal threshold, or local pickup at a stock location. Field tables and plugin cases live in the generated [fulfillment slot contract](../../packages/contracts/specs/slot-fulfillment.md).
+The built-in fulfillment provider prices shipping from admin-managed zones covering ISO 3166-1 alpha-2 countries and optional regions, with `flat`, `free_over`, and `pickup` option types. See [Fulfillment Slot](../slots/fulfillment.md) for the slot handlers and `packages/contracts/specs/slot-fulfillment.md` for field tables and cases.
 
-## Zones
+## Manage Zones and Matching Priority
 
-A destination matches a zone when its country is listed and the zone's region list is empty (whole country) or includes the destination region. When several zones match, a region-specific zone beats a country-only zone; ties go to the lowest id. Exactly one zone supplies rates. A destination that no zone covers gets an empty rate list.
+A destination matches an active zone when its country appears in `countries` and `regions` is empty (whole country) or includes the destination region. Region-specific zones outrank country-wide zones, with ties broken by lowest zone id, and a single winning zone supplies all rates (empty list if none matches).
 
-Admin routes: `PUT|GET /zones`, `DELETE /zones/:id` (deletes the zone and its options in one batch). Policies are `shipping:write` and `shipping:read`.
+Manage zones with `PUT /zones`, `GET /zones`, and `DELETE /zones/:id` (removing the zone and its options in one batch) under `shipping:write` and `shipping:read`. Storefront country codes come from cached `GET /plugins/shipping-manual/store/regions` as described in [Caching](../caching.md#regions-list-active-shipping-countries).
 
-## Option types
+## Configure Option Types
 
-Every option has a label, currency, optional `estimated_days`, a `tax_class` (default `standard`), and a `sort` order.
+Every option defines `label`, `currency`, optional `estimated_days`, `tax_class` (default `standard`), and `sort` order:
 
-| Type | Required fields | Priced amount |
-|------|-----------------|---------------|
-| `flat` | `amount` | the listed amount |
-| `free_over` | `amount`, `threshold` | `"0"` when the cart subtotal meets the threshold in the same currency; otherwise the listed amount |
-| `pickup` | `location_id` | always `"0"` |
+| Type | Required Fields | Priced Amount |
+| --- | --- | --- |
+| `flat` | `amount` | Listed amount |
+| `free_over` | `amount`, `threshold` | `"0"` when the cart subtotal meets `threshold` in the same currency, otherwise `amount` |
+| `pickup` | `location_id` | Always `"0"` |
 
-Admin routes: `PUT|GET /options`, `DELETE /options/:id`. Invalid country codes, a negative amount, or a threshold on a non-`free_over` option are refused as `bad_input`.
+Manage options with `PUT /options`, `GET /options`, and `DELETE /options/:id`. Invalid countries, non-minor-unit amounts, or `threshold` on a non-`free_over` option fail with `bad_input`.
 
-## Free-over threshold
+## Evaluate Free-Over Thresholds on the Server
 
-The fulfillment contract has no subtotal, tax class or pickup field, and it is not versioned for those. The threshold reads the cart subtotal through the cart plugin's `subtotal` service, using the contract's `order_id` as the cart id. The client never sends a subtotal. When the cart id does not resolve, the threshold does not apply and options show their normal amount. Options in a currency other than the cart's are omitted when the cart currency is known.
+Because the fulfillment slot shape carries no subtotal parameter, the plugin looks up the cart subtotal through `cart.subtotal` using `order_id` as the cart id rather than trusting any client input. Missing carts skip the threshold fallback, and options whose currency differs from the cart's currency are omitted.
 
-## Pickup and tax class
+## Scope of Pickup Locations and Option Tax Classes
 
-The pickup location and the option tax class stay inside this plugin. The tax plugin's shipping tax class setting (see [Manual tax plugin](tax-manual.md)) is separate: that setting taxes the shipping amount for the order; per-option tax classes here are not read by the tax provider.
+Pickup `location_id` and option `tax_class` stay within this plugin; shipping tax calculation uses the `shipping_tax_class` setting documented in [Manual Tax Plugin](tax-manual.md).
 
-## Cart selection
+## Cart Selection Validation
 
-The cart stores a chosen option id. On snapshot it matches that id against a fresh `listRates` result for the cart destination; an option that is no longer listed is `not_found`. Selecting an option that is not offered for the destination is `bad_input`.
+Setting a cart option rejects unoffered options with `bad_input`, and cart snapshot calculation re-checks the chosen `rate_id` against a fresh `listRates` call, failing with `not_found` if it is no longer offered.

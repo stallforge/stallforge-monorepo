@@ -1,55 +1,52 @@
 ---
-
 title: Catalog plugin
 section: Plugins
 order: 10
 ---
 
-# Catalog plugin
+# Catalog Plugin
 
-The catalog plugin owns products, variants and the shopper-facing list API. Descriptions are plain text (never HTML). Image entries are file ids; the file plugin stores the bytes later. Weight is grams and dimensions are millimeters — there is no unit conversion in this plugin.
+The catalog plugin owns products, variants, and shopper-facing catalog reads. Descriptions accept plain text only (never HTML), product `images` store file ids uploaded via [Media](../media.md), weights use integer grams, and dimensions use integer millimeters with no unit conversion.
 
-See [Start here](../start-here.md) for boot and a placed test order.
+See [Start Here](../start-here.md) to boot PostgreSQL and place a test order.
 
-## Entities
+## Catalog Entities and Routes
 
-| Entity        | Routes                                        | Notes                                                                                                         |
-| ------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Products      | `POST/GET /products`, `GET/PUT /products/:id` | Status is `draft`, `published` or `archived`. Handle is lowercase `a-z0-9-`.                                  |
-| Variants      | created with the product                      | Options are a name-to-value object. `requires_shipping` defaults to true. `tax_class` defaults to `standard`. |
-| Categories    | `/categories` create, get, list, delete       | Optional `parent_id`. Delete removes product links in one batch.                                              |
-| Collections   | `/collections`                                | Same shape without parent.                                                                                    |
-| Tags          | `/tags`                                       | Same shape without parent.                                                                                    |
-| Product types | `/product-types`                              | Optional `product_type_id` on a product.                                                                      |
+| Entity | Routes | Notes |
+| --- | --- | --- |
+| Products | `POST/GET /products`, `GET/PUT /products/:id` | Status is `draft` (default via `default_status` setting), `published`, or `archived`; handle uses `a-z0-9-` |
+| Variants | Created with the product | `options` maps names to values; `requires_shipping` defaults to `true`; `tax_class` defaults to `standard` |
+| Categories | `POST/GET /categories`, `GET/DELETE /categories/:id` | Optional `parent_id`; delete clears product links in one batch |
+| Collections | `POST/GET /collections`, `GET/DELETE /collections/:id` | Same shape without `parent_id` |
+| Tags | `POST/GET /tags`, `GET/DELETE /tags/:id` | Same shape without `parent_id` |
+| Product types | `POST/GET /product-types`, `GET/DELETE /product-types/:id` | Optional `product_type_id` on products |
 
-Attach categories, collections and tags with `PUT /products/:id/links`. Replace option value rows with `PUT /products/:id/options`. An unknown link id is `not_found`.
+Manage links with `PUT /products/:id/links` and option values with `PUT /products/:id/options` (`not_found` for unknown ids). See [Public API](../api.md) and [Caching](../caching.md) for the cached storefront endpoints under `/store/`.
 
-## List filters and sorts
+## Filter and Sort Products
 
-`GET /products` accepts only these query names:
+`GET /products` accepts only these query parameters:
 
-| Query                           | Meaning                                        |
-| ------------------------------- | ---------------------------------------------- |
-| `category`, `collection`, `tag` | Entity id                                      |
-| `option[<name>]`                | Option value (for example `option[Color]=Red`) |
-| `available`                     | `true` or `false`                              |
-| `price_min`, `price_max`        | Minor-unit digit strings; require `currency`   |
-| `currency`                      | Required for price filters and price sorts     |
-| `sort`                          | `newest`, `title`, `price_asc` or `price_desc` |
-| `limit`                         | Default 20, cap 100                            |
-| `cursor`                        | Opaque page token                              |
+| Query | Meaning |
+| --- | --- |
+| `category`, `collection`, `tag` | Entity id |
+| `option[<name>]` | Option value (for example `option[Color]=Red`) |
+| `available` | `true` or `false` |
+| `price_min`, `price_max` | Minor-unit digit strings requiring `currency` |
+| `currency` | Required for price filters and price sorts |
+| `sort` | `newest`, `title` (default), `price_asc`, or `price_desc` |
+| `limit` | Default 20, maximum 100 |
+| `cursor` | Opaque page token |
 
-Any other query name is `bad_input`. One indexed filter drives paging; remaining filters apply in plugin code. The response always carries `next_cursor` when more rows remain.
+Any unrecognized parameter fails with `bad_input`. One indexed filter drives pagination while plugin code applies remaining filters, returning `next_cursor` when more rows remain. `newest` sorts descending by time-ordered product id, and price sorts read denormalized `product_prices` bounds (`min_minor` and `max_minor` per currency) so prices compare numerically.
 
-`newest` orders by product id descending (time-ordered identifiers). Price sorts read the denormalized `product_prices` table (`min_minor` / `max_minor` per currency) so money compares numerically.
+## Subscribe to Price and Stock Events
 
-## Events
+Catalog subscribes to two domain events idempotently:
 
-The catalog subscribes to:
+| Event | Handler | Effect |
+| --- | --- | --- |
+| `price.changed` | `onPriceChanged` | Receives `{ variant_id, currency }`, queries pricing for that product's variants, and updates `product_prices` |
+| `stock.changed` | `onStockChanged` | Receives `{ variant_id, available }` and updates `products.available` |
 
-| Event           | Handler          | Effect                                                                                                                 |
-| --------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `price.changed` | `onPriceChanged` | Payload `{ variant_id, currency }`. Asks the pricing service for that product's variants and upserts `product_prices`. |
-| `stock.changed` | `onStockChanged` | Payload `{ variant_id, available }`. Updates `products.available`.                                                     |
-
-Both handlers are idempotent. The pricing plugin emits `price.changed` on every price write and delete; see [Pricing plugin](./pricing.md). The inventory plugin emits `stock.changed` after every successful stock change; see [Inventory plugin](./inventory.md).
+[Pricing Plugin](./pricing.md) emits `price.changed` on price writes and deletes, and [Inventory Plugin](./inventory.md) emits `stock.changed` after stock changes.

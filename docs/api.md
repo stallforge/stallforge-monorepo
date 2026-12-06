@@ -6,22 +6,20 @@ order: 10
 
 # Public API
 
-## Store Resolution
+## Resolve Store Scope on Public Routes
 
 A browser request to a publishable route resolves the store in this order:
 
-1. `X-Publishable-Key` (preferred) — the key names the tenant and store, plus the allowed origins and routes.
-2. Request host — when no key is present, an exact host mapping selects the store (used for embed file serving).
+1. `X-Publishable-Key` (preferred) names the tenant and store, along with the allowed origins and allowed routes.
+2. The request `Host` header selects a store via an exact host mapping when no publishable key is present, which embed file routes use.
 
-Alpha scope is one tenant and one store in normal operation. Catalog and customer rows stay scoped per store by the data layer. Per-store domain, settings and key resolution are built and proven with two stores. A tenant-shared catalog with per-store selection is not built. Customer sign-in routes do not exist yet; only the customer actor type, opaque token model and cookie helper are present. See [Orders](plugins/orders.md) for guest checkout and lookup, and [Start here](start-here.md) for a local run.
+Alpha scope targets one tenant and one store in normal operation, while the data layer scopes catalog and customer rows per store and two-store domain, settings, and key resolution are tested. A tenant-shared catalog with per-store selection is not built yet, and customer sign-in routes do not exist yet beyond the customer actor, opaque token model, and cookie helper. See [Orders](plugins/orders.md) for guest checkout and lookup, and [Start Here](start-here.md) for a local run.
 
-## Publishable Routes
+## Declare Publishable Routes
 
-A browser storefront reaches selected plugin routes through the `publishable` route policy. Those routes are authorized by a publishable key and an exact Origin match, not by a staff session.
+Browser storefronts reach selected plugin routes through the `publishable` route policy, which authorizes via a publishable key and exact `Origin` header rather than a staff session.
 
-### Declaring a publishable route
-
-In the plugin manifest, set `policy` to `publishable` and name a response allow-list:
+In a plugin manifest, set `policy` to `publishable` and provide a response allow-list file:
 
 ```json
 {
@@ -36,15 +34,15 @@ In the plugin manifest, set `policy` to `publishable` and name a response allow-
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `public_fields` | yes | Relative path of a JSON allow-list file inside the plugin folder |
-| `embed` | no | `true` only on GET: resolved by host for file serving, with no Origin check |
-| `rate_limit` | no | Integer requests per second per client, from 1 to 10000 |
+| `public_fields` | yes | Relative path to a JSON allow-list file inside the plugin folder |
+| `embed` | no | When `true` on `GET`, resolves store by host for file serving without an `Origin` check |
+| `rate_limit` | no | Integer requests per second per client, from `1` to `10000` |
 
-`public_fields`, `embed` and `rate_limit` are refused on any route whose policy is not `publishable`. Screen permissions never accept `publishable`.
+Manifest validation refuses `public_fields`, `embed`, and `rate_limit` on any route whose policy is not `publishable`, and screen permissions never accept `publishable`.
 
-### Allow-list file format
+### Allow-List File Format
 
-The file is a JSON object with an `allow` list of dotted paths. An empty list is refused at load.
+An allow-list file is a JSON object containing an `allow` array of dotted paths. Empty lists fail validation at load.
 
 ```json
 {
@@ -53,77 +51,75 @@ The file is a JSON object with an `allow` list of dotted paths. An empty list is
 ```
 
 - A dotted name keeps that field.
-- `[]` after a name means each element of that array.
-- Naming an object or array keeps its whole subtree.
-- Every field not named is removed from the handler response, including fields nested inside arrays.
+- `[]` after a name applies the path rule to each element of that array.
+- Naming an object or array keeps its entire subtree.
+- Every field omitted from the list is stripped from the response, including nested fields inside arrays.
 
-Manifest validation stays pure: it checks the shape only. The loader and the plugin validate command call `checkPublicFieldFiles` to confirm each allow-list path is a regular file inside the plugin folder.
+Manifest validation checks only the JSON shape, while the loader and `stallforge validate` call `checkPublicFieldFiles` to ensure every allow-list path points to a regular file inside the plugin folder.
 
-### Public routes and fields
+### Public Storefront Routes and Allowed Fields
 
-HTTP paths are `/plugins/<plugin><path>` from the manifest.
+Storefront plugin HTTP paths use `/plugins/<plugin><path>` from each manifest:
 
-| Method | Path | Plugin | Allow-list fields (summary) |
+| Method | Path | Plugin | Allowed Fields and Notes |
 | --- | --- | --- | --- |
-| GET | `/plugins/catalog/store/products` | catalog | Product list: `items[]` with id, title, handle, description, images, tags, options, variants (id, sku, options, requires_shipping), plus `next_cursor`. Cached — see [Caching](caching.md) |
-| GET | `/plugins/catalog/store/products/:id` | catalog | Same product fields as a single object. Cached — see [Caching](caching.md) |
-| GET | `/plugins/catalog/store/categories` | catalog | Category list: `items[]` with id, name, handle, parent_id. Cached — see [Caching](caching.md) |
-| GET | `/plugins/catalog/store/collections` | catalog | Collection list: `items[]` with id, name, handle. Cached — see [Caching](caching.md) |
-| GET | `/plugins/shipping-manual/store/regions` | shipping-manual | Distinct ship-to countries from active zones: `items[]` with code, name. Cached — see [Caching](caching.md) |
-| POST | `/plugins/cart/store/carts` | cart | Cart view: id, email, currency, addresses, shipping_option_id, lines, subtotal, shipping, tax, total. Create also returns `X-Cart-Token` once when the cart id entropy is below 80 random bits |
-| GET | `/plugins/cart/store/carts/:id` | cart | Same cart view; requires `X-Cart-Token` when a token was issued |
-| PUT | `/plugins/cart/store/carts/:id/lines/:variant_id` | cart | Same cart view |
-| DELETE | `/plugins/cart/store/carts/:id/lines/:variant_id` | cart | Same cart view |
-| PUT | `/plugins/cart/store/carts/:id/addresses` | cart | Same cart view |
-| PUT | `/plugins/cart/store/carts/:id/shipping` | cart | Same cart view |
-| GET | `/plugins/cart/store/carts/:id/shipping-options` | cart | `{ options: [{ rate_id, amount, currency, label }] }` |
-| POST | `/plugins/orders/store/checkout` | orders | Order: id, number, state, payment_state, currency, subtotal, shipping_total, tax_total, total. Idempotency required; rate limit 1/s |
-| POST | `/plugins/orders/store/checkout/start` | orders | Attempt: attempt_id, state, client, amount, currency. Body `{ cart_id, payment: { provider } }`; the Idempotency-Key is the attempt id. Idempotency required; rate limit 1/s |
-| POST | `/plugins/orders/store/checkout/complete` | orders | The placed order (same fields as checkout) with 201, or 202 with attempt_id, state, status, code, redirect_url while the payment is still open. Body `{ attempt_id, payment: { token?, provider_payload? } }`. Idempotency required; rate limit 1/s |
-| POST | `/plugins/orders/store/lookup` | orders | Same order fields. Body `{ number, email }`. Rate limit 1/s |
+| `GET` | `/plugins/catalog/store/products` | `catalog` | `items[]` (`id`, `title`, `handle`, `description`, `images`, `tags`, `options`, `variants` with `id`, `sku`, `options`, `requires_shipping`) and `next_cursor`. Cached via [Caching](caching.md) |
+| `GET` | `/plugins/catalog/store/products/:id` | `catalog` | Single product object with the same fields. Cached via [Caching](caching.md) |
+| `GET` | `/plugins/catalog/store/categories` | `catalog` | `items[]` (`id`, `name`, `handle`, `parent_id`). Cached via [Caching](caching.md) |
+| `GET` | `/plugins/catalog/store/collections` | `catalog` | `items[]` (`id`, `name`, `handle`). Cached via [Caching](caching.md) |
+| `GET` | `/plugins/shipping-manual/store/regions` | `shipping-manual` | Distinct ship-to countries from active zones as `items[]` (`code`, `name`). Cached via [Caching](caching.md) |
+| `POST` | `/plugins/cart/store/carts` | `cart` | Cart view (`id`, `email`, `currency`, `shipping_address`, `billing_address`, `shipping_option_id`, `lines`, `subtotal`, `shipping`, `tax`, `total`). Returns `X-Cart-Token` once because cart ids have under 80 random bits |
+| `GET` | `/plugins/cart/store/carts/:id` | `cart` | Same cart view; requires `X-Cart-Token` when issued |
+| `PUT` | `/plugins/cart/store/carts/:id/lines/:variant_id` | `cart` | Same cart view; requires `X-Cart-Token` |
+| `DELETE` | `/plugins/cart/store/carts/:id/lines/:variant_id` | `cart` | Same cart view; requires `X-Cart-Token` |
+| `PUT` | `/plugins/cart/store/carts/:id/addresses` | `cart` | Same cart view; requires `X-Cart-Token` |
+| `PUT` | `/plugins/cart/store/carts/:id/shipping` | `cart` | Same cart view; requires `X-Cart-Token` |
+| `GET` | `/plugins/cart/store/carts/:id/shipping-options` | `cart` | `{ options: [{ rate_id, amount, currency, label }] }`; requires `X-Cart-Token` |
+| `POST` | `/plugins/orders/store/checkout` | `orders` | Order (`id`, `number`, `state`, `payment_state`, `currency`, `subtotal`, `shipping_total`, `tax_total`, `total`). Requires `Idempotency-Key`; rate limit `1` req/s |
+| `POST` | `/plugins/orders/store/checkout/start` | `orders` | Attempt (`attempt_id`, `state`, `client`, `amount`, `currency`). Takes `{ cart_id, payment: { provider } }`, using `Idempotency-Key` as the attempt id; rate limit `1` req/s |
+| `POST` | `/plugins/orders/store/checkout/complete` | `orders` | Returns HTTP 201 with the placed order, or HTTP 202 with `attempt_id`, `state`, `status`, `code`, and `redirect_url` while payment remains open. Takes `{ attempt_id, payment: { token?, provider_payload? } }`; requires `Idempotency-Key`; rate limit `1` req/s |
+| `POST` | `/plugins/orders/store/lookup` | `orders` | Same order fields for `{ number, email }`; rate limit `1` req/s |
 
-Staff routes under the same plugins are unchanged and never admit a publishable key.
+Staff routes under the same plugins never accept a publishable key.
 
-### Guest order lookup
+### Look Up Guest Orders Safely
 
-`POST /plugins/orders/store/lookup` takes `{ number, email }`. The handler finds the order by the indexed number, compares the email through the customers `match_email` service (constant-time), and returns the public order view. An unknown number and a wrong email return the same 404 body. The handler always runs one email comparison (against a fixed dummy when no order exists) and pads the response to a 250 ms floor so timing does not separate the cases. The response never includes email, addresses or the payment ledger. See [Orders](plugins/orders.md).
+`POST /plugins/orders/store/lookup` accepts `{ number, email }`, fetches the order by its indexed number, compares the email in constant time through the customers `match_email` service, and returns the public order fields without `email`, addresses, or payment ledger rows. Unknown order numbers and mismatched emails return the same HTTP 404 body, always run one comparison (using a dummy string when missing), and pad responses to a 250 ms floor so timing does not distinguish them. See [Orders](plugins/orders.md) for staff order routes.
 
-## Origins and Keys
+## Enforce Exact Origins and Publishable Keys
 
-A non-embed publishable route admits a browser request only when all of these hold:
+Non-embed publishable routes accept a browser request only when all three conditions pass:
 
-1. The `X-Publishable-Key` header names an active key for a store (the key is never read from the query string and is never logged).
-2. The `Origin` header matches one of the key's allowed origins exactly after lower-casing the scheme and host. There are no wildcards and no prefix matches. The string `null`, a missing Origin, and an empty allow-list all deny.
-3. The route is inside the key's allowed-routes list, or that list is empty (empty means every publishable route for the store).
+1. `X-Publishable-Key` names an active key for a store (query strings are ignored, and keys are never logged).
+2. `Origin` matches one of the key's allowed origins exactly after lowercasing scheme and host, with no wildcards or prefix matching (`null`, missing `Origin`, and empty allow-lists always deny).
+3. The route appears in the key's `allowed_routes` list, or `allowed_routes` is empty (meaning every publishable route for that store).
 
-Every denial returns the same HTTP 403 body, whether the key is unknown, the origin is wrong, or the route is not allowed. On success the response sets `Access-Control-Allow-Origin` to the request Origin and `Vary: Origin`. Credentials are never allowed on that CORS response.
+Every denial returns the same HTTP 403 response regardless of whether the key, origin, or route failed. Successful responses set `Access-Control-Allow-Origin` to the request origin and `Vary: Origin`, and never allow credentials. CORS `OPTIONS` preflight responses for allowed origins return those headers along with `Content-Type`, `X-Publishable-Key`, `Idempotency-Key`, and `Authorization` as allowed request headers.
 
-Preflight (`OPTIONS`) for an allowed origin answers with those CORS headers plus the allowed request headers `Content-Type`, `X-Publishable-Key`, `Idempotency-Key` and `Authorization`, and the route's methods.
+An `embed` publishable `GET` route skips the `Origin` check, resolves the store solely from `Host`, and rejects any non-`GET` method (see [Media](media.md)).
 
-An `embed` publishable GET route is the exception for file serving: the store is resolved from the request host only, no Origin check runs, and every non-GET method is refused.
+## Manage Keys, Rate Limits, and Session Cookies
 
-## Keys, Limits and the Session Cookie
+### Key Kinds
 
-### Key kinds
-
-| Kind | Who uses it | Shape | Scope |
+| Kind | Caller | Format | Scope |
 | --- | --- | --- | --- |
-| Publishable | Browser storefronts | `pk_` plus 43 base64url characters | One store; origins and allowed routes |
-| Secret | Server-to-server | `<id>.<secret>` bearer | One store; acts as an `api-key` actor with RBAC roles |
+| Publishable | Browser storefronts | `pk_` plus 43 base64url characters | One store with allowed origins and routes |
+| Secret | Server-to-server callers | `<id>.<secret>` bearer token | One store as an `api-key` actor with RBAC roles |
 
-Staff manage both kinds through `/api/keys/publishable` and `/api/keys/secret` with the `keys:read` and `keys:write` permissions. Create and rotate return the full value once; list and update never return a stored secret. Rotating a key revokes the previous value at once. An allowed origin that is not an exact origin (scheme plus host, optional port) is refused as `bad_input`.
+Staff manage both key types through `/api/keys/publishable` and `/api/keys/secret` using `keys:read` and `keys:write` permissions. Create and rotate return the full key or token once, while list and update never return stored secrets. Rotating a key revokes its previous value immediately, and an invalid origin (anything other than scheme plus host and optional port) fails with `bad_input`.
 
-### Rate limits
+### Per-Key and Per-IP Rate Limits
 
-Publishable requests are limited **per key and per IP**. Every limiter bucket name includes the tenant and the store, so two stores that share a client IP never share a bucket. Cache keys that the runtime builds for public reads follow the same tenant and store rule.
+Publishable requests enforce limits **per key and per IP**, with every limiter bucket scoped by tenant and store so stores sharing a client IP never collide.
 
-| Route shape | Limit |
+| Route Type | Default or Configured Limit |
 | --- | --- |
 | Default publishable read | 10 requests per second per key and per IP |
-| `idempotency: required`, or a declared `rate_limit` | That integer per second (checkout and lookup use `1`) |
+| `idempotency` set to `required`, or custom `rate_limit` | That integer per second (checkout and lookup use `1`) |
 
-An exceeded limit answers HTTP 429 with a `Retry-After` header. The limiter takes only an integer `per_second` of at least 1; there is no per-minute unit. A route's `rate_limit` value is an integer from 1 to 10000.
+Exceeding a limit returns HTTP 429 with `Retry-After`. The limiter only accepts integer `per_second` rates from `1` to `10000`, with no per-minute unit.
 
-### Session cookie helper
+### Session Cookie Helper
 
-`buildSessionCookie({ token, sameSite, secure, maxAgeSeconds })` returns a `Set-Cookie` value with `HttpOnly`, `Path=/`, the given `SameSite` (default `Lax`), `Secure` unless `secure` is explicitly `false` for local testing, and `Max-Age`. `SameSite=None` without `Secure` is refused. The token never appears in a log string produced by that helper. Customer sign-in routes that set the cookie arrive later; the helper is the pinned rule for those routes.
+`buildSessionCookie({ token, sameSite, secure, maxAgeSeconds })` formats a `Set-Cookie` header for the `sf_sid` cookie with `HttpOnly`, `Path=/`, `SameSite` (default `Lax`), `Secure` unless `secure` is explicitly `false` for local testing, and `Max-Age`. It refuses `SameSite=None` without `Secure` and never logs the token. See [Customers Plugin](plugins/customers.md#customer-actor-and-session-token) for the customer actor and opaque token design.

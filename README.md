@@ -17,9 +17,16 @@ npm run lint
 npm run typecheck
 npm test
 npm run ci:local
+npm run docs:dev
+npm run docs:build
+npm run docs:check
 ```
 
-`ci:local` is the done gate. A missing tool prints `NOT RUN` and exits 2; that is never counted as passed.
+`ci:local` is the local CI gate. A missing tool prints `NOT RUN` and exits 2; that is never counted as passed.
+
+## Documentation
+
+Product guides, slot contracts, and built-in plugin documentation live in [docs/index.md](docs/index.md) and [docs/README.md](docs/README.md).
 
 ## Alpha and security
 

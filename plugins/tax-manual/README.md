@@ -1,8 +1,10 @@
 # @stallforge/tax-manual
 
-Built-in manual tax provider. It returns zero tax for every line and shipping.
-A table-driven rate provider comes later; until then this keeps checkout working
-with no tax rules configured.
+Built-in manual tax provider implementing the `tax` slot from an admin-managed rate table and tax
+classes (`PUT/GET /rates`, `DELETE /rates/:id`, `PUT/GET /classes`, `DELETE /classes/:code`,
+`shipping_tax_class`, and integer minor-unit `half_up` rounding). Returns `"0"` tax without failing
+when no rate matches. See `docs/plugins/tax-manual.md` for full rule matching and inclusive-tax
+behavior.
 
 ## About the name
 

@@ -4,48 +4,48 @@ section: Slots
 order: 60
 ---
 
-# Database slot
+# Database Slot
 
-A database provider handles connection checks, parameterized SQL queries, handle-based transactions, brokered plugin data operations, and plugin table creation. The `database` slot has mode `exclusive`: one active provider serves the store's commerce data. The shape is provisional until a second provider exists alongside the built-in PostgreSQL plugin, while the system store stays on SQLite. Field tables and plugin cases live in `packages/contracts/specs/slot-database.md`. For how multi-provider slots differ, see [Payment slot](payment.md).
+A database provider handles connection checks, parameterized SQL queries, handle-based transactions, brokered plugin data operations, and plugin table creation. The `database` slot has exclusive mode because one active provider serves the store's commerce data. The shape stays provisional until a second provider exists alongside the built-in PostgreSQL plugin while the system store stays on SQLite. Field tables and plugin cases live in `packages/contracts/specs/slot-database.md`. See [Payment Slot](payment.md) for how multi-provider slots differ.
 
-The host supplies the connection descriptor on every call. A provider never echoes the connection descriptor or any database URL fragment in an output or error message. Every value crosses the SDK as plain data: `bigint` and `numeric` values as decimal strings, timestamps as UTC ISO strings, JSON parsed, and `bytea` as base64. Without a connection descriptor, a reference provider answers from memory (for example `ping` returns `ok: true` with `latency_ms: 0`).
+The host supplies the connection descriptor on every call, and a provider never echoes the descriptor or any database URL fragment in outputs or error messages. Every value crosses the SDK as plain data, with `bigint` and `numeric` values as decimal strings, timestamps as UTC ISO strings, JSON parsed, and `bytea` as base64. Without a connection descriptor, a reference provider answers from memory (for example `ping` returns `ok` `true` with `latency_ms` `0`).
 
-## ping
+## Check Connection With `ping`
 
-Checks whether the database answers, or tests reachability when given a `connection` descriptor. Output is `{ ok, latency_ms }`. Errors: `unavailable`, `bad_input`.
+`ping` checks whether the database answers or tests reachability when given a `connection` descriptor, returning `{ ok, latency_ms }` and failing with `unavailable` or `bad_input`.
 
-## test_connection
+## Verify a Connection With `test_connection`
 
-Verifies a connection descriptor without storing it: reachability, server version, TLS verification mode (`verify-full`, `verify-ca-pinned`, `encrypted-unverified`, or `plain-local`), role checks, pooler detection, extensions, and whether the target is empty. An encrypted but unverified connection is rejected unless `acknowledge_unverified` is `true`. Output is `ok`, `ready_for_migration`, `checks`, and `facts`. Errors: `bad_input`, `unavailable`.
+`test_connection` checks reachability, server version, TLS verification mode (`verify-full`, `verify-ca-pinned`, `encrypted-unverified`, or `plain-local`), role permissions, pooler detection, extensions, and target emptiness without storing the descriptor. Encrypted unverified connections fail unless `acknowledge_unverified` is `true`. Outputs are `ok`, `ready_for_migration`, `checks`, and `facts`; failures return `bad_input` or `unavailable`.
 
-## query
+## Run Parameterized SQL With `query`
 
-Runs one parameterized SQL statement for the host (`mode`: `one`, `all`, or `run`), using `?` placeholders (`??` for a literal question mark). `one` returns the first row, `run` returns only `row_count`, and `all` fails with `payload_too_large` above 1000 rows. Errors: `bad_input`, `payload_too_large`, `forbidden`, `unavailable`, `internal_error`.
+`query` executes one parameterized SQL statement for the host (`one`, `all`, or `run` mode) using `?` placeholders (`??` for a literal question mark). `one` returns the first row, `run` returns only `row_count`, and `all` fails with `payload_too_large` above 1000 rows. Possible errors are `bad_input`, `payload_too_large`, `forbidden`, `unavailable`, and `internal_error`.
 
-## begin
+## Open a Transaction With `begin`
 
-Opens a transaction on the selected role (`runtime` or `owner`) and optional scope (`tenant_id`, `store_id`), returning `{ tx }` as a transaction handle id. Errors: `bad_input`, `forbidden`, `unavailable`.
+`begin` opens a transaction on the selected role (`runtime` or `owner`) and optional scope (`tenant_id`, `store_id`), returning `{ tx }` as a transaction handle id or failing with `bad_input`, `forbidden`, or `unavailable`.
 
-## tx_query
+## Query Inside a Transaction With `tx_query`
 
-Runs one parameterized statement inside an open transaction handle `tx`, returning `{ rows, row_count }`. Errors: `bad_input`, `not_found`, `payload_too_large`, `conflict`, `unavailable`, `internal_error`.
+`tx_query` executes one parameterized statement inside an open transaction handle `tx`, returning `{ rows, row_count }`. Possible errors are `bad_input`, `not_found`, `payload_too_large`, `conflict`, `unavailable`, and `internal_error`.
 
-## commit
+## Commit a Transaction With `commit`
 
-Commits an open transaction `tx`. Committing an unknown or already finished handle fails with `not_found`. Output is `{ committed }`. Errors: `not_found`, `conflict`, `unavailable`.
+`commit` commits an open transaction `tx` and returns `{ committed }`, failing with `not_found`, `conflict`, or `unavailable` (committing an unknown or finished handle fails with `not_found`).
 
-## rollback
+## Roll Back a Transaction With `rollback`
 
-Rolls back an open transaction `tx`. Unlike `commit`, rolling back an unknown or finished handle succeeds with `{ rolled_back: false }`. Errors: `unavailable`.
+`rollback` rolls back an open transaction `tx` and can fail with `unavailable`. Rolling back an unknown or already finished handle succeeds with `rolled_back` `false`.
 
-## execute
+## Execute Scoped Data Calls With `execute`
 
-Runs one of the eight brokered data operations (`get`, `list`, `insert`, `insert_if_absent`, `update`, `delete`, `batch`, `adjust`) for `plugin` under the host-supplied `scope` (`tenant_id`, `store_id`). Plugins never pass their own scope; the provider writes and filters tenant and store columns on every row. Errors: `bad_input`, `not_found`, `conflict`, `version_conflict`, `precondition_failed`, `payload_too_large`, `unavailable`, `internal_error`.
+`execute` runs one of eight brokered data operations (`get`, `list`, `insert`, `insert_if_absent`, `update`, `delete`, `batch`, `adjust`) for `plugin` under the host-supplied `scope` (`tenant_id`, `store_id`). Plugins never pass their own scope because the provider writes and filters tenant and store columns on every row. Possible errors are `bad_input`, `not_found`, `conflict`, `version_conflict`, `precondition_failed`, `payload_too_large`, `unavailable`, and `internal_error`.
 
-## migrate
+## Migrate Plugin Tables With `migrate`
 
-Creates the declared tables of one `plugin` (with optional `row_level_security` enabled) and returns `{ applied }`, the count of newly created tables. `migrate` never drops or rewrites an existing table. Errors: `bad_input`, `forbidden`, `unavailable`.
+`migrate` creates the declared tables of one `plugin` (with optional `row_level_security` enabled) and returns `{ applied }` for newly created tables without dropping or rewriting existing tables. Possible errors are `bad_input`, `forbidden`, and `unavailable`.
 
-## close
+## Close Pools and Transactions With `close`
 
-Releases every connection pool and open transaction held by the provider, returning `{ closed }`. Errors: `unavailable`.
+`close` releases every connection pool and open transaction held by the provider, returning `{ closed }` or failing with `unavailable`.

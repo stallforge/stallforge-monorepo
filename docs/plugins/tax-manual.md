@@ -1,40 +1,33 @@
 ---
-
 title: Manual tax plugin
 section: Plugins
 order: 40
 ---
 
-# Manual tax plugin
+# Manual Tax Plugin
 
-The built-in tax provider is a rate table the admin edits. It matches each line by destination country, optional region and tax class, then applies one dated rule. See the [tax slot](../slots/tax.md) for the calculate and record contract.
+The built-in tax provider uses an admin-managed rate table, matching each line by destination country, optional region, and tax class to apply a single active rule. See [Tax Slot](../slots/tax.md) for the `calculate` and `record` handlers.
 
-## Rate matching
+## Match One Tax Rule per Line
 
-A rule matches when:
+A rule applies when all five checks pass:
 
-- its country equals the ship-to country
-- its region is empty (whole country) or equals the ship-to region
-- its tax class equals the line class (`null` or empty means `standard`)
-- the validity window contains now (start inclusive, end exclusive; null bounds are open)
-- `active` is true
+- `country` matches the `ship_to` country.
+- `region` is empty (country-wide) or matches the `ship_to` region.
+- `tax_class` matches the line tax class (`null` or empty defaults to `standard`).
+- The validity window (`starts_at` inclusive, `ends_at` exclusive, nulls unbounded) contains the current timestamp.
+- `active` is `true`.
 
-Among matches, the highest `priority` wins. On a tie, a rule with a region beats a country-wide rule, then the lowest id wins. Rules never stack: exactly one rule applies per line.
+Among matches, the highest `priority` wins, then region-specific rules beat country-wide rules, and lowest `id` breaks remaining ties. Exactly one rule applies per line; if no rule matches, the line receives `"0"` tax with name `No tax` without failing.
 
-When nothing matches, that line is taxed at zero with name `No tax`. The call never fails for lack of a rule.
+## Manage Tax Rates and Classes
 
-## Tax classes
+`PUT /rates`, `GET /rates`, and `DELETE /rates/:id` manage `tax_rates` under `tax:write` and `tax:read`. On first rate, class, or `calculate` call, the plugin ensures `standard` exists in `tax_classes`. Operators manage extra classes (`a-z0-9-`) via `PUT /classes`, `GET /classes`, and `DELETE /classes/:code`, though deleting `standard` or an in-use class fails with `conflict`.
 
-`standard` is seeded on first rate, class or calculate use (so the data tables already exist). Operators add more classes with `PUT /classes` (codes are `a-z0-9-`). Deleting `standard` is refused. Deleting a class that a rate still uses is refused. There is a small window between the in-use check and the delete where a new rate could land; calculate still matches by the class string on the rate row.
+## Calculate Tax-Inclusive Prices
 
-## Includes-tax prices
+Catalog prices declare `includes_tax` (default `false`). Exclusive prices add computed tax on top of the line amount, whereas inclusive prices preserve the gross customer amount by computing the rounded tax share (`half_up`) from the matched rate and taking net as `gross - tax`, matching the golden money vectors' keep-gross policy.
 
-Every price carries an `includes_tax` flag (default false). Exclusive prices add tax on top of the listed amount. Inclusive prices keep the listed amount as what the customer pays: the cart asks the tax slot for the rate, then rounds the tax share of the gross (`half_up`) and takes net as the remainder. That matches the golden money vectors' keep-gross policy.
+## Apply Line Rounding and Shipping Tax Class
 
-## Rounding
-
-Line tax uses integer minor units and `half_up` only. `total_tax` is the sum of line taxes plus shipping tax.
-
-## Shipping tax class
-
-The tax contract takes one tax class per line and none for shipping. Shipping tax uses the plugin setting `shipping_tax_class` (default `standard`) applied to the shipping amount. Per-option shipping tax classes stay in the shipping plugin only; this plugin does not read them.
+All line tax calculations use integer minor units and `half_up` rounding, and `total_tax` equals the sum of line taxes plus `shipping_tax`. Because the tax slot contract carries no shipping-specific class field, shipping tax uses the store setting `shipping_tax_class` (default `standard`) rather than per-option classes on shipping options.

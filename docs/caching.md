@@ -6,50 +6,42 @@ order: 20
 
 # Caching
 
-Public storefront GET routes may declare a response cache so browsing traffic does not hit the database on every request. Cart, checkout and guest lookup never use this cache; they always read live server state, so a cached product list can never make checkout charge a stale price.
+Public storefront `GET` routes can declare a response cache so browsing traffic avoids hitting the database on every request. Cart, checkout, and guest lookup routes never use this cache; they always read live server state so stale catalog data never affects order pricing.
 
-See [Public API](api.md) for publishable keys, allow-lists and the storefront routes themselves.
+See [Public API](api.md) for publishable keys, allow-lists, and storefront routes.
 
-## What is cached
+## Cached Storefront Routes
 
-Only publishable GET routes that declare `cache` in the plugin manifest are cached. Today that is:
+Only publishable `GET` routes declaring `cache` in their manifest are cached:
 
-| Route | TTL | Cleared by |
+| Route | TTL | Cleared By |
 | --- | --- | --- |
 | `GET /plugins/catalog/store/products` | 60s | `catalog.changed`, `price.changed`, `stock.changed` |
-| `GET /plugins/catalog/store/products/:id` | 60s | same |
+| `GET /plugins/catalog/store/products/:id` | 60s | `catalog.changed`, `price.changed`, `stock.changed` |
 | `GET /plugins/catalog/store/categories` | 300s | `catalog.changed` |
 | `GET /plugins/catalog/store/collections` | 300s | `catalog.changed` |
 | `GET /plugins/shipping-manual/store/regions` | 300s | `shipping.zones.changed` |
 
-A route without `cache` is never stored. Embed file routes cannot declare `cache`.
+Routes without `cache` are never stored, and `embed` file routes cannot declare `cache`.
 
-## Key shape
+## Scope-Safe Cache Key Shape
 
-Every entry key is:
+Every entry key starts with `rm:<tenant>:<store>:<plugin>:<route>:` followed by the SHA-256 hex digest of the HTTP method, path, and sorted query string. Because tenant and store are always in the prefix, stores never share entries, and event invalidation clears every cached response under that prefix.
 
-`rm:<tenant>:<store>:<plugin>:<route>:` plus the SHA-256 hex of the method, path and sorted query string.
+## Time to Live and Invalidation Events
 
-Tenant and store are always part of the key, so two stores never share an entry. The prefix before the digest is what event invalidation clears.
+Every `cache` declaration requires `ttl_seconds` (from `1` to `3600`). Once that server-clock TTL expires, the next request misses and recomputes the response.
 
-## Time to live
+When a write succeeds, the plugin emits an event listed in `invalidated_by`, and the runtime drops matching `rm:<tenant>:<store>:<plugin>:<route>:` entries while leaving other stores untouched. Failed writes must not emit invalidation events.
 
-`ttl_seconds` is required on every `cache` declaration (1 to 3600). The runtime never stores an entry without a life. After that many seconds on the server clock, the next request is a miss and rebuilds the body.
+## Single Flight and Request Rules
 
-## Invalidation events
+Identical concurrent cache misses invoke the handler once and share the result across waiting callers without caching handler errors. The cache follows three rules:
 
-When a mutation succeeds, the plugin emits the event named in `invalidated_by`. The runtime drops every entry under `rm:<tenant>:<store>:<plugin>:<route>:` for routes that list that event. Other stores are left alone. A failed write must not emit, so nothing is cleared on failure.
+- Only HTTP 200 JSON responses (after `public_fields` filtering) enter the cache.
+- Requests carrying an `Authorization` or `Cookie` header bypass the cache for both reads and writes.
+- Cached responses include `X-Cache` set to `hit` or `miss`, while cart, checkout, and lookup never set that header.
 
-## Single flight
+## Regions List Active Shipping Countries
 
-Identical concurrent misses run the handler once; the other callers wait for that result. A handler error is not stored.
-
-## Request rules
-
-- Only a 200 JSON body (after the public-fields allow-list) is stored.
-- A request with an `Authorization` or `Cookie` header bypasses the cache entirely (no read, no write).
-- Cached responses set `X-Cache: hit` or `X-Cache: miss`. Cart, checkout and lookup never set that header.
-
-## What “region” means
-
-`GET /plugins/shipping-manual/store/regions` returns the distinct country codes (and English display names) of **active shipping zones**. There is no separate region entity; the list is the countries the store ships to.
+`GET /plugins/shipping-manual/store/regions` returns the distinct country codes and English display names from **active shipping zones**. There is no separate region entity; the endpoint lists the countries your store ships to.

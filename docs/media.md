@@ -1,47 +1,45 @@
 ---
 title: Media
 section: Guides
-order: 30
+order: 20
 ---
 
 # Media
 
-Product images and other store files upload through the runtime and sit behind the file-storage slot. A built-in local-disk provider ships so a store can handle images on install; a cloud storage plugin can replace it through the same contract.
+You upload product images and other store files through the runtime HTTP routes, and the kernel delegates byte storage to the active provider on the `file-storage` slot. A built-in local-disk provider ships out of the box so a store handles images on install without blocking replacement by a cloud storage plugin.
 
-## Routes
+## Upload and Serve Routes
 
-| Method | Path | Who | Notes |
+| Method | Path | Access | Notes |
 | --- | --- | --- | --- |
-| `POST` | `/media/uploads` | Staff with `media:write` | Streams the request body; never buffers the whole file |
-| `GET` | `/media/files/:id` | Publishable embed | Resolved by request host; no Origin check; safe for an `<img>` tag |
+| `POST` | `/media/uploads` | Staff with `media:write` | Streams the request body without buffering the whole file |
+| `GET` | `/media/files/:id` | Publishable embed | Resolves store by request host with no Origin check, safe for `<img>` tags |
 
-The upload response returns only `id`, `content_type` and `size`. Product rows store those ids in `images` (see [Catalog plugin](plugins/catalog.md)).
+The upload route returns only `id`, `content_type`, and `size`. Attach those file ids to a product's `images` array in [Catalog Plugin](plugins/catalog.md).
 
-## Type check
+## Sniff Content Types From Bytes
 
-The server decides the content type from the first bytes of the body, not from the client `Content-Type` header. By default only these rasters are accepted:
+The server determines the content type from the first bytes of the uploaded stream rather than trusting the client `Content-Type` header. By default, uploads accept four raster formats:
 
 - `image/jpeg`
 - `image/png`
 - `image/webp`
 - `image/gif`
 
-Anything else fails with `bad_input` and `details.reason` set to `unsupported_media_type`. SVG is off by default. To allow it, set both `media.allow_svg` to `true` and include `image/svg+xml` in `media.allowed_types`. SVG is then served as an attachment with a content security policy that forbids scripts.
+Any other file fails with `bad_input` and `details.reason` set to `unsupported_media_type`. SVG uploads stay disabled by default. To enable SVG, set `media.allow_svg` to `true` and add `image/svg+xml` to `media.allowed_types`; the serve route then delivers SVGs as attachments with a strict content security policy that blocks scripts.
 
-## Settings
+## Media Settings
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `media.allowed_types` | jpeg, png, webp, gif | Sniffed types that may be stored |
-| `media.allow_svg` | `false` | Opt-in for SVG when also listed in allowed types |
-| `media.max_bytes` | `10485760` (10 MiB) | Hard size limit counted as bytes arrive |
+| `media.allowed_types` | jpeg, png, webp, gif | Sniffed MIME types allowed on upload |
+| `media.allow_svg` | `false` | Opt-in for SVG when also present in `media.allowed_types` |
+| `media.max_bytes` | `10485760` (10 MiB) | Size limit counted as bytes arrive |
 
-The route also caps the body at the provider ceiling. Crossing the limit fails with `payload_too_large` and aborts the in-progress upload so no leftover temp file remains.
+The route also enforces the runtime provider ceiling (`104857600` bytes). Exceeding the active limit fails with `payload_too_large` and aborts the upload so no temporary file stays on disk.
 
-## Streaming and memory
+## Stream Chunks Without Path Injection
 
-Uploads use a stream body mode: chunks are at most 256 KiB, the reader pauses when the provider is slow (at most two chunks ahead), and a client disconnect aborts the stored upload. Serving reads the file in the same chunk size through the provider; a cancelled download stops the read loop. The runtime never builds a filesystem path from user input — only the stored reference reaches the provider.
+Uploads run in stream body mode with chunks of at most 256 KiB. When the storage provider is slow, the reader pauses so the source never moves more than two chunks ahead, and a client disconnect aborts the open upload. File serving reads through the provider in 256 KiB chunks and stops if the client cancels the download. The runtime passes only the stored `storage_ref` to the provider and never constructs filesystem paths from request input.
 
-## Product images
-
-Create or update a product with an `images` array of file ids returned from upload. The storefront fetch for a file uses the embed route and the store's host mapping (see [Public API](api.md)). See [Local file storage](plugins/file-local.md) for the built-in provider and how another plugin replaces it.
+See [Public API](api.md) for embed host resolution and [Local File Storage](plugins/file-local.md) for the built-in storage provider.

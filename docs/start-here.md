@@ -1,21 +1,21 @@
 ---
-
 title: Start here
 section: Start
 order: 1
 ---
 
-# Start here
+# Start Here
 
-A store is the kernel plus the required plugins. Every plugin, including the ones that ship with the platform, runs on the same SDK. The kernel loads plugins, owns the HTTP surface, and keeps tenant and store scope on every data call. Plugins own their tables and reach each other only through declared services and slots.
+A store combines the kernel and the required core plugins. You build every extension on the same SDK, while the kernel loads plugins, owns the HTTP layer, and enforces tenant and store scope on every data call.
 
-## Boot on PostgreSQL and place a test order
+## Boot on PostgreSQL and Place a Test Order
 
-Install the workspace, then point the checkout end-to-end test at a local PostgreSQL 18 instance and the built database plugin bundle:
+Install workspace dependencies, build the PostgreSQL database plugin bundle if `plugins/database-postgres/dist/` does not exist yet, and run the end-to-end checkout suite against PostgreSQL 18:
 
 ```bash
 npm ci --ignore-scripts
 npm run ts6:install
+npm run build -w @stallforge/database-postgres
 
 export PG_TEST_URL='postgres://stallforge:stallforge_test@127.0.0.1:55432/stallforge'
 export PG_PLUGIN_BUNDLE="$PWD/plugins/database-postgres/dist/database-postgres-0.1.0/index.mjs"
@@ -23,70 +23,33 @@ export PG_PLUGIN_BUNDLE="$PWD/plugins/database-postgres/dist/database-postgres-0
 npm run test:e2e
 ```
 
-`npm run test:e2e` boots a commerce kernel, cuts over to PostgreSQL, seeds a product, price, stock, shipping option and cart, then posts checkout with an idempotency key. The full steps live in [`packages/runtime/test/e2e/checkout.e2e.test.mjs`](../packages/runtime/test/e2e/checkout.e2e.test.mjs). That file is the source of truth for the happy path; do not copy it into docs.
+`npm run test:e2e` boots a commerce kernel, cuts over to PostgreSQL, seeds a product, price, stock, shipping option, and cart, and posts checkout with an idempotency key. The full steps live in `packages/runtime/test/e2e/checkout.e2e.test.mjs`, which serves as the source of truth for the happy path.
 
-You can also run only the checkout case:
+Run only the checkout test case with Node directly:
 
 ```bash
 node --test packages/runtime/test/e2e/checkout.e2e.test.mjs
 ```
 
-## Manual payment
+## Test Payments Locally
 
-The built-in `payment-manual` provider authorizes without calling an external gateway. It is for test orders and local development. A token of `fail` declines and `pending` answers pending so failure and asynchronous paths can be exercised; any other token authorizes. Repeated calls with the same key have no second effect. The [Payment ledger](payment-ledger.md) guide shows how it is used beside other providers. The Razorpay API facts checked for the hosted-checkout reference provider are recorded in [Razorpay payment plugin](plugins/payment-razorpay.md).
+The built-in `payment-manual` provider authorizes without calling an external gateway so you can test orders locally. See [Payment Ledger](payment-ledger.md#manual-provider-tokens) for the test tokens that simulate declines and pending payments, and see [Razorpay Payment Plugin](plugins/payment-razorpay.md) or [Writing a Payment Plugin](payment-plugin-guide.md) for a real payment gateway.
 
-## How plugins call each other
+## Understand the Architecture and Core Plugins
 
-See [Concepts](concepts.md) for service and slot calls, attempt rows, and money helpers.
+Read [Concepts](concepts.md) for plugin table ownership, service and slot calls, idempotency, and minor-unit money math. Then explore each core domain:
 
-## Catalog reads
+- [Catalog Plugin](plugins/catalog.md) documents products, variants, categories, collections, tags, product types, list filters, and `price.changed` or `stock.changed` subscriptions.
+- [Pricing Plugin](plugins/pricing.md) documents the price table, precedence order, quantity rules, and `price.changed` events.
+- [Inventory Plugin](plugins/inventory.md) documents locations, the movement ledger, stock holds, expiry, and `stock.changed` events.
+- [Manual Tax Plugin](plugins/tax-manual.md) documents rate tables, tax classes, tax-inclusive prices, and `shipping_tax_class`.
+- [Manual Shipping Plugin](plugins/shipping-manual.md) documents zones, flat, free-over, and pickup options, and cart threshold lookups.
+- [Local File Storage](plugins/file-local.md) and [Media](media.md) document streaming uploads, content sniffing, and embed file serving.
+- [Cart Plugin](plugins/cart.md) documents lines, addresses, the no-shipping rule, adjustment lines, and the server-side snapshot.
+- [Orders](plugins/orders.md) and [Checkout Under Retries, Webhooks and Crashes](checkout-races.md) document order state machines, draft conversion, payment ledgers, automatic undo, reconciliation, and `sdk.inbound.once`.
+- [Customers Plugin](plugins/customers.md) documents customer fields, guest checkout, address validation, and customer session tokens.
+- [Public API](api.md) and [Caching](caching.md) document publishable routes, allow-lists, embed routes, rate limits, and response caching.
 
-Product fields, the four defined entities, list filters and sorts, and the `price.changed` / `stock.changed` handlers are documented in [Catalog plugin](plugins/catalog.md).
+## Explore Slots, Verification, and Releases
 
-## Pricing
-
-The price table, resolution order, quantity rules and `price.changed` event are documented in [Pricing plugin](plugins/pricing.md).
-
-Locations, the movement ledger, holds, expiry and `stock.changed` are documented in [Inventory plugin](plugins/inventory.md).
-
-## Tax
-
-The built-in rate table, tax classes, includes-tax prices and shipping tax class setting are documented in [Manual tax plugin](plugins/tax-manual.md).
-
-## Shipping
-
-Zones, flat / free-over / pickup options and the server-side threshold are documented in [Manual shipping plugin](plugins/shipping-manual.md).
-
-## Cart
-
-Cart lines, addresses, the no-shipping rule, quantity rules, adjustment lines and the server-side snapshot are documented in [Cart plugin](plugins/cart.md).
-
-## Orders
-
-How plugins declare extra states and transitions, and how `sdk.states.list` / `sdk.states.check` read the active union, are documented in [Orders](plugins/orders.md).
-
-How checkout stays correct when webhooks repeat, clients retry and processes stop halfway, starting with the once-only `sdk.inbound.once` claim, is explained in [Checkout Under Retries, Webhooks and Crashes](checkout-races.md).
-
-## Customers
-
-Customer and address fields, guest checkout, built-in address validation and the customer session token model are documented in [Customers plugin](plugins/customers.md).
-
-## Public API
-
-Publishable routes, response allow-lists, embed and rate limits are documented in [Public API](api.md).
-
-## Notifications
-
-The local feed notification channel and the [Notification slot](slots/notification.md) store messages per store without external network calls.
-
-## Slots and verification
-
-The six core extension contracts cover [Database slot](slots/database.md), [Payment slot](slots/payment.md), [Fulfillment slot](slots/fulfillment.md), [Tax slot](slots/tax.md), [Notification slot](slots/notification.md), and [File storage slot](slots/file-storage.md). Contract suites, the slot coverage check, and the two-tenant PostgreSQL commerce verification run are documented in [Testing and verification](testing.md).
-
-## The alpha
-
-The platform is in an invite-only alpha. [The invite-only alpha](alpha.md) says what you can rely on and how to report a problem.
-
-## About the name
-
-Stallforge is a placeholder product name until the owner confirms it is final.
+The six core extension contracts cover [Database Slot](slots/database.md), [Payment Slot](slots/payment.md), [Fulfillment Slot](slots/fulfillment.md), [Tax Slot](slots/tax.md), [Notification Slot](slots/notification.md), and [File Storage Slot](slots/file-storage.md). See [Testing and Verification](testing.md) for contract suites, slot coverage checks, and two-tenant isolation verification, [Releasing Packages](releasing.md) for npm publishing, and [The Invite-Only Alpha](alpha.md) for alpha status and issue reporting.

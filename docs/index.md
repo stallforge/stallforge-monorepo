@@ -7,12 +7,33 @@ hero:
   tagline: A store works on install. Required core plugins and community plugins share one SDK; everything that can vary is a slot.
   actions:
     - theme: brand
-      text: Start here
+      text: Start Here
       link: /start-here
     - theme: alt
       text: Concepts
       link: /concepts
 features:
-  - title: About the name
+  - title: About the Name
     details: Stallforge is a placeholder product name until the owner confirms it is final. There is no domain; the project is open source.
 ---
+
+## Explore the Documentation
+
+Start with the core guides and extension contracts below:
+
+- [Start Here](start-here.md) covers installation, booting PostgreSQL 18, and placing a test order.
+- [Concepts](concepts.md) explains plugin table isolation, service and slot composition, scoping, and minor-unit money.
+- [The Invite-Only Alpha](alpha.md) describes alpha scope, eligibility checks, and vulnerability reporting.
+- [Media](media.md) covers streaming image uploads, content sniffing, and embed serving.
+- [Checkout Under Retries, Webhooks and Crashes](checkout-races.md) explains two-phase checkout attempts, automatic undo, reconciliation, and `sdk.inbound.once`.
+- [Payment Ledger](payment-ledger.md) documents split tenders, ledger invariants, and manual payment tokens.
+- [Writing a Payment Plugin](payment-plugin-guide.md) walks through the payment slot contract using Razorpay as the worked example.
+- [Testing and Verification](testing.md) explains contract slot suites, two-tenant isolation verification, and repository gates.
+- [Releasing Packages](releasing.md) documents Changesets, tarball checks, workflow linting, and npm trusted publishing.
+- [Public API](api.md) documents publishable keys, exact Origin checks, rate limits, and storefront endpoints.
+- [Caching](caching.md) documents response caching, cache keys, TTL rules, and invalidation events.
+
+Browse the built-in plugins and slot contracts:
+
+- Plugins cover [Catalog](plugins/catalog.md), [Pricing](plugins/pricing.md), [Inventory](plugins/inventory.md), [Orders](plugins/orders.md), [Cart](plugins/cart.md), [Customers](plugins/customers.md), [Manual Tax](plugins/tax-manual.md), [Manual Shipping](plugins/shipping-manual.md), [Local File Storage](plugins/file-local.md), and [Razorpay Payment](plugins/payment-razorpay.md).
+- Slots cover [Payment](slots/payment.md), [File Storage](slots/file-storage.md), [Tax](slots/tax.md), [Notification](slots/notification.md), [Fulfillment](slots/fulfillment.md), and [Database](slots/database.md).
