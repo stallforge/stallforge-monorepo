@@ -217,6 +217,7 @@ export async function startPostgres({
 
       return {
         adminUrl,
+        containerName: name,
         major: serverMajor,
         run,
         tls: certs ? { caPem: certs.caPem, otherCaPem: certs.otherCaPem } : undefined,

@@ -11,6 +11,7 @@ export const METHODS = Object.freeze({
   'data.adjust': 'data:own',
   'numbers.allocate': 'numbers:use',
   'numbers.void': 'numbers:use',
+  'inbound.once': 'inbound:use',
   'events.emit': 'events:emit',
   'events.on': 'events:subscribe',
   'jobs.register': 'jobs:register',
@@ -25,6 +26,9 @@ export const METHODS = Object.freeze({
   'i18n.translate': 'i18n:read',
   'slots.call': 'slots:call',
   'plugins.call': 'plugins:call',
+  // null: no capability required (read-only names from active manifests).
+  'states.list': null,
+  'states.check': null,
 });
 
 export function deniedError(capability, method) {
@@ -41,12 +45,13 @@ export function buildFacade({ manifest, transport, onDenied }) {
   for (const [qualified, capability] of Object.entries(METHODS)) {
     const [area, method] = qualified.split('.');
     areas[area] ??= {};
-    areas[area][method] = declared.has(capability)
-      ? (...args) => transport.call(manifest.name, qualified, args)
-      : async () => {
-          onDenied?.({ capability, method: qualified });
-          throw deniedError(capability, qualified);
-        };
+    areas[area][method] =
+      capability === null || declared.has(capability)
+        ? (...args) => transport.call(manifest.name, qualified, args)
+        : async () => {
+            onDenied?.({ capability, method: qualified });
+            throw deniedError(capability, qualified);
+          };
   }
   for (const area of Object.values(areas)) Object.freeze(area);
   return Object.freeze(areas);

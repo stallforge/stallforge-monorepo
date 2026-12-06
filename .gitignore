@@ -13,3 +13,6 @@ master.key
 *.local.md
 tools/ts6/node_modules/
 .claude/settings.local.json
+.gsd/
+docs/.vitepress/cache/
+docs/.vitepress/dist/

@@ -1,0 +1,354 @@
+{
+  "manifest_version": 0,
+  "name": "orders",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "orders",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": [
+    "data:own",
+    "events:emit",
+    "numbers:use",
+    "slots:call",
+    "plugins:call",
+    "settings:read",
+    "audit:write",
+    "events:subscribe",
+    "inbound:use"
+  ],
+  "dependencies": [
+    {
+      "plugin": "cart",
+      "range": "^0.1.0"
+    },
+    {
+      "plugin": "inventory",
+      "range": "^0.1.0"
+    },
+    {
+      "plugin": "customers",
+      "range": "^0.1.0"
+    }
+  ],
+  "policies": [
+    {
+      "resource": "orders",
+      "operations": ["read", "write", "purge"]
+    }
+  ],
+  "events": {
+    "subscribes": ["payment.status_changed"],
+    "emits": ["order.placed", "payment.capture_failed", "payment.void_failed", "payment.undo_failed"]
+  },
+  "settings": [
+    {
+      "key": "mode",
+      "type": "enum",
+      "values": ["test", "live"],
+      "default": "test",
+      "label": "Store mode"
+    },
+    {
+      "key": "capture_mode",
+      "type": "enum",
+      "values": ["automatic", "on_fulfillment", "manual"],
+      "default": "automatic",
+      "label": "When to capture payment"
+    },
+    {
+      "key": "reconcile_after_seconds",
+      "type": "number",
+      "default": 120,
+      "label": "Seconds before an unfinished checkout is reconciled"
+    }
+  ],
+  "jobs": [{ "id": "reconcile-checkouts", "handler": "reconcileCheckoutsJob", "every_ms": 60000 }],
+  "states": {
+    "order": {
+      "add": ["draft", "pending", "open", "completed", "canceled"],
+      "transitions": [
+        { "from": "draft", "to": "open" },
+        { "from": "pending", "to": "open" },
+        { "from": "pending", "to": "canceled" },
+        { "from": "open", "to": "completed" },
+        { "from": "open", "to": "canceled" }
+      ]
+    },
+    "payment": {
+      "add": [
+        "not_paid",
+        "authorized",
+        "partially_captured",
+        "captured",
+        "partially_refunded",
+        "refunded",
+        "failed",
+        "voided"
+      ],
+      "transitions": [
+        { "from": "not_paid", "to": "authorized" },
+        { "from": "not_paid", "to": "captured" },
+        { "from": "not_paid", "to": "failed" },
+        { "from": "authorized", "to": "partially_captured" },
+        { "from": "authorized", "to": "captured" },
+        { "from": "authorized", "to": "voided" },
+        { "from": "authorized", "to": "failed" },
+        { "from": "partially_captured", "to": "partially_captured" },
+        { "from": "partially_captured", "to": "captured" },
+        { "from": "partially_captured", "to": "partially_refunded" },
+        { "from": "partially_captured", "to": "refunded" },
+        { "from": "captured", "to": "partially_refunded" },
+        { "from": "captured", "to": "refunded" },
+        { "from": "partially_refunded", "to": "partially_refunded" },
+        { "from": "partially_refunded", "to": "refunded" }
+      ]
+    },
+    "fulfillment": {
+      "add": ["unfulfilled", "partially_fulfilled", "fulfilled", "shipped", "delivered", "canceled"],
+      "transitions": [
+        { "from": "unfulfilled", "to": "partially_fulfilled" },
+        { "from": "unfulfilled", "to": "fulfilled" },
+        { "from": "unfulfilled", "to": "shipped" },
+        { "from": "unfulfilled", "to": "canceled" },
+        { "from": "partially_fulfilled", "to": "partially_fulfilled" },
+        { "from": "partially_fulfilled", "to": "fulfilled" },
+        { "from": "partially_fulfilled", "to": "shipped" },
+        { "from": "partially_fulfilled", "to": "canceled" },
+        { "from": "fulfilled", "to": "shipped" },
+        { "from": "fulfilled", "to": "delivered" },
+        { "from": "shipped", "to": "delivered" }
+      ]
+    },
+    "return": {
+      "add": ["none"],
+      "transitions": []
+    }
+  },
+  "tables": [
+    {
+      "name": "orders",
+      "columns": [
+        { "name": "series", "type": "text", "nullable": true },
+        { "name": "number", "type": "text", "nullable": true },
+        { "name": "currency", "type": "text" },
+        { "name": "state", "type": "text" },
+        { "name": "payment_state", "type": "text" },
+        { "name": "fulfillment_state", "type": "text" },
+        { "name": "return_state", "type": "text" },
+        { "name": "subtotal", "type": "money" },
+        { "name": "shipping_total", "type": "money" },
+        { "name": "tax_total", "type": "money" },
+        { "name": "total", "type": "money" },
+        { "name": "ship_to", "type": "json" },
+        { "name": "email", "type": "text", "nullable": true },
+        { "name": "billing_address", "type": "json", "nullable": true },
+        { "name": "customer_id", "type": "text", "nullable": true },
+        { "name": "exchange_rate", "type": "text" },
+        { "name": "snapshot_version", "type": "integer" },
+        { "name": "attempt_id", "type": "text" },
+        { "name": "placed_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "is_test", "type": "boolean" }
+      ],
+      "unique": [["series", "number"], ["attempt_id"]],
+      "indexes": [
+        { "columns": ["state"] },
+        { "columns": ["attempt_id"] },
+        { "columns": ["is_test"] },
+        { "columns": ["number"] }
+      ]
+    },
+    {
+      "name": "order_lines",
+      "columns": [
+        { "name": "order_id", "type": "text" },
+        { "name": "variant_id", "type": "text" },
+        { "name": "title", "type": "text" },
+        { "name": "sku", "type": "text" },
+        { "name": "unit_price", "type": "money" },
+        { "name": "quantity", "type": "integer" },
+        { "name": "line_total", "type": "money" },
+        { "name": "tax_class", "type": "text" },
+        { "name": "tax_lines", "type": "json" },
+        { "name": "currency", "type": "text" }
+      ],
+      "indexes": [{ "columns": ["order_id"] }]
+    },
+    {
+      "name": "payments",
+      "columns": [
+        { "name": "order_id", "type": "text", "nullable": true },
+        { "name": "attempt_id", "type": "text", "nullable": true },
+        { "name": "tender", "type": "integer" },
+        { "name": "provider", "type": "text" },
+        { "name": "kind", "type": "text" },
+        { "name": "amount", "type": "money" },
+        { "name": "status", "type": "text" },
+        { "name": "provider_ref", "type": "text" },
+        { "name": "op_key", "type": "text", "nullable": true },
+        { "name": "error_code", "type": "text", "nullable": true }
+      ],
+      "unique": [["op_key"]],
+      "indexes": [{ "columns": ["order_id"] }, { "columns": ["attempt_id"] }, { "columns": ["provider_ref"] }]
+    },
+    {
+      "name": "order_transitions",
+      "columns": [
+        { "name": "order_id", "type": "text" },
+        { "name": "dimension", "type": "text" },
+        { "name": "from_state", "type": "text" },
+        { "name": "to_state", "type": "text" },
+        { "name": "actor", "type": "text" },
+        { "name": "reason", "type": "text", "nullable": true },
+        { "name": "at", "type": "timestamp_iso" }
+      ],
+      "indexes": [{ "columns": ["order_id"] }]
+    },
+    {
+      "name": "order_changes",
+      "columns": [
+        { "name": "order_id", "type": "text" },
+        { "name": "seq", "type": "integer" },
+        { "name": "kind", "type": "text" },
+        { "name": "summary", "type": "json" },
+        { "name": "actor", "type": "text" },
+        { "name": "at", "type": "timestamp_iso" }
+      ],
+      "unique": [["order_id", "seq"]]
+    },
+    {
+      "name": "checkout_attempts",
+      "columns": [
+        { "name": "attempt_id", "type": "text" },
+        { "name": "state", "type": "text" },
+        { "name": "order_id", "type": "text", "nullable": true },
+        { "name": "committed", "type": "boolean" },
+        { "name": "emitted", "type": "boolean" },
+        { "name": "error_code", "type": "text", "nullable": true },
+        { "name": "cart_id", "type": "text", "nullable": true },
+        { "name": "payment_provider", "type": "text", "nullable": true },
+        { "name": "tenders", "type": "json", "nullable": true },
+        { "name": "is_test", "type": "boolean", "nullable": true },
+        { "name": "amount", "type": "money", "nullable": true },
+        { "name": "currency", "type": "text", "nullable": true },
+        { "name": "session_id", "type": "text", "nullable": true },
+        { "name": "provider_ref", "type": "text", "nullable": true },
+        { "name": "payment_status", "type": "text", "nullable": true },
+        { "name": "client", "type": "json", "nullable": true },
+        { "name": "hold_id", "type": "text", "nullable": true },
+        { "name": "undo_reason", "type": "text", "nullable": true }
+      ],
+      "unique": [["attempt_id"]],
+      "indexes": [{ "columns": ["state"] }, { "columns": ["session_id"] }]
+    }
+  ],
+  "services": [
+    { "name": "payment_event", "handler": "paymentEvent" },
+    { "name": "reconcile_checkouts", "handler": "reconcileCheckouts" }
+  ],
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/checkout",
+      "handler": "checkout",
+      "policy": "orders:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/store/checkout",
+      "handler": "storeCheckout",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "idempotency": "required",
+      "rate_limit": 1
+    },
+    {
+      "method": "POST",
+      "path": "/store/checkout/start",
+      "handler": "checkoutStart",
+      "policy": "publishable",
+      "public_fields": "checkout-attempt-fields.json",
+      "idempotency": "required",
+      "rate_limit": 1
+    },
+    {
+      "method": "POST",
+      "path": "/store/checkout/complete",
+      "handler": "checkoutComplete",
+      "policy": "publishable",
+      "public_fields": "checkout-attempt-fields.json",
+      "idempotency": "required",
+      "rate_limit": 1
+    },
+    {
+      "method": "POST",
+      "path": "/store/lookup",
+      "handler": "storeLookup",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "rate_limit": 1
+    },
+    {
+      "method": "GET",
+      "path": "/orders/:id",
+      "handler": "getOrder",
+      "policy": "orders:read"
+    },
+    {
+      "method": "GET",
+      "path": "/orders/:id/payments",
+      "handler": "listPayments",
+      "policy": "orders:read"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:id/transition",
+      "handler": "transition",
+      "policy": "orders:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:id/capture",
+      "handler": "capture",
+      "policy": "orders:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:id/refund",
+      "handler": "refund",
+      "policy": "orders:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/purge-test",
+      "handler": "purgeTest",
+      "policy": "orders:purge",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/draft",
+      "handler": "createDraftRoute",
+      "policy": "orders:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:id/convert",
+      "handler": "convertDraftRoute",
+      "policy": "orders:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "DELETE",
+      "path": "/orders/:id",
+      "handler": "deleteDraftRoute",
+      "policy": "orders:write"
+    }
+  ]
+}

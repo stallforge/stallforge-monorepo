@@ -12,6 +12,8 @@
       "!.trail",
       "!.claude",
       "!.gsd",
+      "!docs/.vitepress/cache",
+      "!docs/.vitepress/dist",
       "!**/vectors/money-vectors.json",
       "!**/specs/slot-*.md"
     ]
@@ -81,6 +83,12 @@
             "noNonNullAssertion": "off"
           }
         }
+      }
+    },
+    {
+      "includes": ["docs/**/*.md", ".changeset/*.md"],
+      "formatter": {
+        "enabled": false
       }
     }
   ],

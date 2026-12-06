@@ -4,7 +4,7 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { bad, HostError } from './errors.mjs';
-import { checkShape, findShapeProblem } from './shape.mjs';
+import { checkShape, findShapeProblem, integerAmountsAsText } from './shape.mjs';
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const PLACEHOLDER = /\{\{secret\.([a-z][a-z0-9_]*)\}\}/g;
@@ -118,7 +118,10 @@ export function createNetworkArea({
         } catch {
           sent = undefined;
         }
-        if (sent !== undefined) checkShape(sent);
+        if (sent !== undefined) {
+          const integerHost = manifestOf(plugin)?.network?.integer_amount_host;
+          checkShape(integerHost === host ? integerAmountsAsText(sent) : sent);
+        }
       }
       const body = init.body === undefined ? undefined : await substitute(plugin, init.body);
       let response;

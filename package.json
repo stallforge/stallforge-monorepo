@@ -6,7 +6,8 @@
   "workspaces": [
     "packages/*",
     "plugins/*",
-    "templates/*"
+    "templates/*",
+    "docs"
   ],
   "engines": {
     "node": ">=24.15.0"
@@ -26,12 +27,24 @@
     "test:soak": "node scripts/stage.mjs soak",
     "test:load": "node scripts/stage.mjs load",
     "test:e2e": "node scripts/stage.mjs e2e",
+    "test:two-tenant": "npm run test:two-tenant -w @stallforge/runtime",
+    "test:races": "npm run test:races -w @stallforge/runtime",
     "ci:local": "bash scripts/ci-local.sh",
     "sweep": "bash scripts/test-sweep.sh sweep",
     "brand:check": "node scripts/brand-check.mjs --root .",
     "plan-ids:check": "node scripts/no-plan-ids.mjs --root .",
+    "slot-coverage:check": "node scripts/check-slot-coverage.mjs",
+    "alpha:check": "node scripts/check-alpha.mjs",
+    "publish:check": "node scripts/check-publish.mjs",
+    "workflows:lint": "node scripts/lint-workflows.mjs",
     "ts6:install": "npm --prefix tools/ts6 install --ignore-scripts",
-    "prepare": "husky"
+    "prepare": "husky",
+    "docs:dev": "npm run dev -w @stallforge/docs",
+    "docs:build": "npm run build -w @stallforge/docs",
+    "docs:check": "node scripts/docs-check.mjs",
+    "docs:report": "node scripts/docs-check.mjs --report",
+    "docs:deploy": "node scripts/docs-deploy.mjs",
+    "phase:gate": "node scripts/phase-gate.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

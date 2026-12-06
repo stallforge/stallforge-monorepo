@@ -12,7 +12,7 @@
       "id": "file:event-catalog.json",
       "kind": "contract-file",
       "path": "event-catalog.json",
-      "signature_hash": "196f13da73d153335e331b7f746d9a6c690a76f89735686532756736b7dbb9e7",
+      "signature_hash": "c15de781e04da177c767f8fecbd501f62fb6f7975dcea414846704882aa37dd7",
       "stability": "stable"
     },
     {
@@ -40,14 +40,14 @@
       "id": "file:schemas/plugin-manifest.schema.json",
       "kind": "contract-file",
       "path": "schemas/plugin-manifest.schema.json",
-      "signature_hash": "4cb6d0c12a8ff838e6c86f8a6e58722e6c28ca915c4b2a680b485eccb37fcb81",
+      "signature_hash": "f6d3c3a9d6eed0a8a3157a01eb7c9fa83b76ed080ae1d8dc4a661643fd708fdb",
       "stability": "stable"
     },
     {
       "id": "file:schemas/slot-shape.schema.json",
       "kind": "contract-file",
       "path": "schemas/slot-shape.schema.json",
-      "signature_hash": "4a4f8605f514fc1452428d98144d02b22aa813e3d3cb589d97578c0fd5739191",
+      "signature_hash": "375bc655fc8c33706a703514cba5cbd43ccc5e9623d195c3b2902130b5957526",
       "stability": "experimental"
     },
     {
@@ -152,7 +152,7 @@
       "id": "file:slot-shapes/payment.json",
       "kind": "contract-file",
       "path": "slot-shapes/payment.json",
-      "signature_hash": "e4e0e26ab13e7cbb876470a413bdaa088a5c3d7083688ce166b34f7619ddf758",
+      "signature_hash": "9e9b49a1d0ec4feae5b7bb2b52b01af3d17d4338c07784930a2db167d9cce0ae",
       "stability": "experimental"
     },
     {
@@ -194,7 +194,7 @@
       "id": "file:slots.json",
       "kind": "contract-file",
       "path": "slots.json",
-      "signature_hash": "98fef32c64d5763ff1c26621bd3bf237642aaebf18e6962270fc08bf8ca33478",
+      "signature_hash": "2cc34446817c277ae9940f78dc7ea064df4d67defcd5cee18241b7be5d394e23",
       "stability": "experimental"
     },
     {
@@ -334,7 +334,7 @@
       "id": "file:specs/slot-payment.md",
       "kind": "contract-file",
       "path": "specs/slot-payment.md",
-      "signature_hash": "c6efb0e0e864d3a5380627332d352cb7dc7b072e798b8039b656131e0a83b5f4",
+      "signature_hash": "364ccc92184db0c4f141945a5ea127252f308589b76152c8cc770d4cba6053bf",
       "stability": "experimental"
     },
     {
@@ -404,7 +404,7 @@
       "id": "file:types/manifest.d.ts",
       "kind": "contract-file",
       "path": "types/manifest.d.ts",
-      "signature_hash": "6cb8572731a16e9a11c69824bf4cf444e81487b657cd46347e7174c33f9a9489",
+      "signature_hash": "3d6075e2488e270df071817b61f705c3671ca914f4489f8e3c6f1106a8a47a93",
       "stability": "experimental"
     },
     {
@@ -550,9 +550,9 @@
     {
       "id": "sdk:export.METHODS",
       "kind": "export",
-      "signature": "const METHODS: Record<string, Capability>",
+      "signature": "const METHODS: Record<string, Capability | null>",
       "stability": "experimental",
-      "signature_hash": "6df9596d3059c5b9817e468503024218cd193237d428ac46a7d869a94095a43e"
+      "signature_hash": "e6d23dab167c37f70ae2bf20b882207f8056e31995f2468d068447756a883658"
     },
     {
       "id": "sdk:export.PlainDataError",
@@ -644,6 +644,13 @@
       "signature": "i18n.translate(key: string, options?: { locale?: string; vars?: Record<string, string | number> }): Promise<string>",
       "stability": "stable",
       "signature_hash": "e288ed4f7891146db22996fa4baedf725fc19311c867b1770c9f0bd2ba39bbac"
+    },
+    {
+      "id": "sdk:inbound.once",
+      "kind": "method",
+      "signature": "inbound.once(input: { event_id: string }): Promise<{ first: boolean }>",
+      "stability": "stable",
+      "signature_hash": "e1a657acd37feb36d372617c29b343dcf65f462899a216444e58d6f5dbb6ba68"
     },
     {
       "id": "sdk:jobs.cancel",
@@ -749,6 +756,20 @@
       "signature": "slots.call(input: { slot: string; handler: string; input?: Plain; provider?: string }): Promise<Plain>",
       "stability": "stable",
       "signature_hash": "2cf6ee2154de1038eefc2fc773fa4d15f7c85db9bb854a6841d0ea9a6c17b19a"
+    },
+    {
+      "id": "sdk:states.check",
+      "kind": "method",
+      "signature": "states.check(input: { dimension: string; from: string; to: string }): Promise<{ allowed: true }>",
+      "stability": "stable",
+      "signature_hash": "f37e01759a486635f0e176c159e1761424bac9693b64ecb3defe00489b090650"
+    },
+    {
+      "id": "sdk:states.list",
+      "kind": "method",
+      "signature": "states.list(dimension: string): Promise<{ states: string[]; transitions: { from: string; to: string }[] }>",
+      "stability": "stable",
+      "signature_hash": "bf7419c5964354fcfbd5d036a4bb7ea3466e036bad9a0ba9b52524d6a542e51c"
     },
     {
       "id": "sdk:subpath.conformance",

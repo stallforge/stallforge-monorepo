@@ -55,6 +55,22 @@ export function createApiKeys({ store, audit, actors, buffer, clock = () => new 
     return { id, token: `${id}.${secret}`, prefix, expiresAt };
   }
 
+  async function rotate(tx, { id, actor, requestId }) {
+    const row = await tx.get('SELECT revoked_at, key_prefix FROM api_keys WHERE id = ?', [id]);
+    if (row === null) throw new RbacError('rbac_not_found', 'No such API key.');
+    if (row.revoked_at !== null) throw new RbacError('rbac_invalid', 'A revoked key cannot be rotated.');
+    const secret = randomToken(32);
+    await tx.run('UPDATE api_keys SET secret_hash = ? WHERE id = ?', [hashToken(secret), id]);
+    await audit.record(tx, {
+      actor: who(actor),
+      action: 'apikey.rotate',
+      target: `apikey:${id}`,
+      details: { prefix: row.key_prefix },
+      requestId,
+    });
+    return { id, token: `${id}.${secret}`, prefix: row.key_prefix };
+  }
+
   async function revoke(tx, { id, actor, requestId }) {
     const row = await tx.get('SELECT revoked_at FROM api_keys WHERE id = ?', [id]);
     if (row === null) throw new RbacError('rbac_not_found', 'No such API key.');
@@ -110,5 +126,5 @@ export function createApiKeys({ store, audit, actors, buffer, clock = () => new 
     };
   }
 
-  return { create, revoke, list, authenticate };
+  return { create, rotate, revoke, list, authenticate };
 }

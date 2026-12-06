@@ -29,7 +29,7 @@ Node 26 LTS in the image, Node 24.15 as the floor (Bun is best-effort and unsupp
 
 ## Project-specific rules
 - Commit rules: DCO sign-off required (`git commit -s`). In `commitlint.config.cjs` set `REQUIRE_DCO = true` and `PROJECT_ID_PATTERNS = ["\\b[A-Z]{2,5}-\\d{2}\\b", "\\bD-\\d{1,3}\\b"]`.
-- Extra branches beyond `main` and `active-dev`: none.
+- Extra branches beyond `main` and `active-dev`: `gh-pages` only. It holds the built static docs site, written only by the local docs deploy script, as normal signed non-force commits with a DCO sign-off. It is never a work branch and never merged to `main`.
 - Releases: published packages use Changesets with independent versions through the one monorepo release workflow; the runtime ships as a container image.
 - Name: product (trademark check skipped); organization `product`, repository `product`, npm scope `@product`, CLI and package base `product`, no domain (open source project). Every README carries an "About the name" note. Until the owner confirms the name is final, do not use any brand literal outside one brand module.
 

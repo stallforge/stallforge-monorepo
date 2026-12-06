@@ -1,0 +1,163 @@
+{
+  "manifest_version": 0,
+  "name": "cart",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "cart",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": ["data:own", "slots:call", "plugins:call", "crypto:use"],
+  "dependencies": [
+    { "plugin": "catalog", "range": "^0.1.0" },
+    { "plugin": "pricing", "range": "^0.1.0" },
+    { "plugin": "customers", "range": "^0.1.0" }
+  ],
+  "policies": [{ "resource": "cart", "operations": ["read", "write"] }],
+  "tables": [
+    {
+      "name": "carts",
+      "columns": [
+        { "name": "currency", "type": "text" },
+        { "name": "country", "type": "text" },
+        { "name": "region", "type": "text", "nullable": true },
+        { "name": "shipping_option_id", "type": "text", "nullable": true },
+        { "name": "shipping_provider", "type": "text", "nullable": true },
+        { "name": "email", "type": "text", "nullable": true },
+        { "name": "shipping_address", "type": "json", "nullable": true },
+        { "name": "billing_address", "type": "json", "nullable": true },
+        { "name": "customer_id", "type": "text", "nullable": true },
+        { "name": "token_hash", "type": "text", "nullable": true }
+      ],
+      "indexes": [{ "columns": ["country"] }]
+    },
+    {
+      "name": "cart_lines",
+      "columns": [
+        { "name": "cart_id", "type": "text" },
+        { "name": "variant_id", "type": "text" },
+        { "name": "quantity", "type": "integer" }
+      ],
+      "unique": [["cart_id", "variant_id"]],
+      "indexes": [{ "columns": ["cart_id"] }]
+    },
+    {
+      "name": "cart_adjustments",
+      "columns": [
+        { "name": "cart_id", "type": "text" },
+        { "name": "source", "type": "text" },
+        { "name": "kind", "type": "text" },
+        { "name": "label", "type": "text" },
+        { "name": "amount", "type": "text" }
+      ],
+      "indexes": [{ "columns": ["cart_id"] }]
+    }
+  ],
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/carts",
+      "handler": "createCart",
+      "policy": "cart:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/carts/:id",
+      "handler": "getCart",
+      "policy": "cart:read"
+    },
+    {
+      "method": "POST",
+      "path": "/carts/:id/lines",
+      "handler": "addLine",
+      "policy": "cart:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "PUT",
+      "path": "/carts/:id/lines/:variant_id",
+      "handler": "putLine",
+      "policy": "cart:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "DELETE",
+      "path": "/carts/:id/lines/:variant_id",
+      "handler": "deleteLine",
+      "policy": "cart:write"
+    },
+    {
+      "method": "PUT",
+      "path": "/carts/:id/addresses",
+      "handler": "putAddresses",
+      "policy": "cart:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "PUT",
+      "path": "/carts/:id/shipping",
+      "handler": "putShipping",
+      "policy": "cart:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "POST",
+      "path": "/store/carts",
+      "handler": "createStoreCart",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/store/carts/:id",
+      "handler": "getStoreCart",
+      "policy": "publishable",
+      "public_fields": "public-fields.json"
+    },
+    {
+      "method": "PUT",
+      "path": "/store/carts/:id/lines/:variant_id",
+      "handler": "putStoreLine",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "idempotency": "optional"
+    },
+    {
+      "method": "DELETE",
+      "path": "/store/carts/:id/lines/:variant_id",
+      "handler": "deleteStoreLine",
+      "policy": "publishable",
+      "public_fields": "public-fields.json"
+    },
+    {
+      "method": "PUT",
+      "path": "/store/carts/:id/addresses",
+      "handler": "putStoreAddresses",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "idempotency": "optional"
+    },
+    {
+      "method": "PUT",
+      "path": "/store/carts/:id/shipping",
+      "handler": "putStoreShipping",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/store/carts/:id/shipping-options",
+      "handler": "listStoreShippingOptions",
+      "policy": "publishable",
+      "public_fields": "public-fields.json"
+    }
+  ],
+  "services": [
+    { "name": "snapshot", "handler": "snapshot" },
+    { "name": "subtotal", "handler": "subtotal" },
+    { "name": "set_adjustments", "handler": "setAdjustments" }
+  ]
+}

@@ -10,7 +10,7 @@ import { createGuard } from './guard.mjs';
 import { errorAnswer, matchRoute, normalizeRouteAnswer, normalizeRouteRequest } from './host-contract.mjs';
 import { HOST_LIMITS } from './limits.mjs';
 import { assertPlain } from './plain.mjs';
-import { findShapeProblem } from './shape.mjs';
+import { findShapeProblem, integerAmountsAsText } from './shape.mjs';
 
 export class HostError extends Error {
   constructor(code, message, details = null) {
@@ -30,6 +30,8 @@ const EVENT_RE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){0,4}$/;
 const ACTION_RE = /^[a-z][a-z0-9_.]{0,60}$/;
 const PLACEHOLDER_RE = /\{\{secret\.([a-z][a-z0-9_]*)\}\}/g;
 const SLOT_BY_NAME = new Map(slotsRegistry.slots.map((slot) => [slot.name, slot]));
+const DIMENSION_RE = /^[a-z][a-z0-9_-]{0,40}$/;
+const STATE_RE = /^[a-z][a-z0-9_]{0,40}$/;
 const copy = (value) => structuredClone(value);
 const bad = (message, reason) => new HostError('bad_input', message, { reason });
 const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest();
@@ -129,6 +131,7 @@ export function createHost({
   const store = createReferenceStore({ now });
   const numbers = createReferenceNumbers({ now });
   const seriesReady = new Set(); // scopes that already hold the series from numberSeries
+  const inboundSeen = new Set(); // JSON [tenant, store, plugin, event_id] of claimed inbound events
   const plugins = new Map(); // name -> { manifest, handlers, ctx }
   const claims = new Map(); // slot key -> plugin name (exclusive slots only)
   const multiClaims = new Map(); // slot key -> Set of plugin names (multi and fan-out)
@@ -284,7 +287,10 @@ export function createHost({
       } catch {
         sentJson = undefined;
       }
-      if (sentJson !== undefined) checkShape(sentJson);
+      if (sentJson !== undefined) {
+        const integerHost = entry(plugin).manifest.network?.integer_amount_host;
+        checkShape(integerHost === target.hostname ? integerAmountsAsText(sentJson) : sentJson);
+      }
     }
     const body = init.body === undefined ? undefined : substitute(plugin, init.body);
     let response;
@@ -504,7 +510,8 @@ export function createHost({
       if (typeof qualified !== 'string' || !Object.hasOwn(METHODS, qualified))
         throw new HostError('unknown_method', `method ${String(qualified)} does not exist`);
       const needed = METHODS[qualified];
-      if (!(target.manifest.capabilities ?? []).includes(needed)) {
+      // A method mapped to null needs no capability (states.list / states.check).
+      if (needed !== null && !(target.manifest.capabilities ?? []).includes(needed)) {
         host.recordDenial({ plugin, capability: needed, method: qualified });
         throw new HostError('capability_denied', `the manifest does not declare ${needed}`, {
           capability: needed,
@@ -530,6 +537,21 @@ export function createHost({
             if (error instanceof DataError) throw new HostError(error.code, error.message, error.details);
             throw error;
           }
+        }
+        case 'inbound': {
+          const input = args.length === 1 ? args[0] : null;
+          if (input === null || typeof input !== 'object' || Array.isArray(input))
+            throw bad('inbound calls take one input object', 'bad_shape');
+          if (Object.keys(input).join() !== 'event_id')
+            throw bad('the input holds event_id and nothing else', 'bad_shape');
+          const id = input.event_id;
+          if (typeof id !== 'string' || id.length < 1 || id.length > 200)
+            throw bad('event_id must be 1 to 200 characters', 'bad_event_id');
+          // Check and add in one synchronous step, so parallel first calls have one winner.
+          const mark = JSON.stringify([currentScope.tenant, currentScope.store, plugin, id]);
+          if (inboundSeen.has(mark)) return { first: false };
+          inboundSeen.add(mark);
+          return { first: true };
         }
         case 'settings': {
           const declared = settingOf(plugin, args[0]);
@@ -640,7 +662,17 @@ export function createHost({
               });
             }
           } else {
-            const holder = claims.get(key);
+            // Exclusive claims may carry a scope_value (tax is store-scoped). Lookup matches any
+            // claim for the slot name, the same way the runtime claimants() helper does.
+            let holder = claims.get(key);
+            if (!holder) {
+              for (const [claim, name] of claims) {
+                if (claim === slot || claim.startsWith(`${slot}|`)) {
+                  holder = name;
+                  break;
+                }
+              }
+            }
             if (providerName !== undefined && providerName !== holder) {
               throw new HostError('not_found', `plugin ${String(providerName)} does not claim slot ${slot}`, {
                 slot,
@@ -652,6 +684,56 @@ export function createHost({
           }
           checkShape(input);
           return nestedCall(() => runHandler(providerName, handler, input));
+        }
+        case 'states': {
+          const collect = (dimension) => {
+            const names = new Set();
+            /** @type {{ from: string, to: string }[]} */
+            const transitions = [];
+            const seen = new Set();
+            for (const [name, item] of plugins) {
+              if (guard.isOpen(name)) continue;
+              const machine = item.manifest.states?.[dimension];
+              if (!machine) continue;
+              for (const state of machine.add ?? []) names.add(state);
+              for (const pair of machine.transitions ?? []) {
+                const pairKey = `${pair.from}\0${pair.to}`;
+                if (seen.has(pairKey)) continue;
+                seen.add(pairKey);
+                transitions.push({ from: pair.from, to: pair.to });
+              }
+            }
+            transitions.sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+            return { states: [...names].sort(), transitions };
+          };
+          if (method === 'list') {
+            const dimension = args[0];
+            if (typeof dimension !== 'string' || !DIMENSION_RE.test(dimension))
+              throw bad('dimension is not a valid name', 'bad_dimension');
+            return collect(dimension);
+          }
+          if (method === 'check') {
+            if (args.length !== 1 || args[0] === null || typeof args[0] !== 'object' || Array.isArray(args[0]))
+              throw bad('states.check takes one input object', 'bad_shape');
+            const { dimension, from, to } = args[0];
+            if (typeof dimension !== 'string' || !DIMENSION_RE.test(dimension))
+              throw bad('dimension is not a valid name', 'bad_dimension');
+            if (typeof from !== 'string' || !STATE_RE.test(from) || typeof to !== 'string' || !STATE_RE.test(to))
+              throw bad('from and to must be valid state names', 'bad_state');
+            const { states, transitions } = collect(dimension);
+            const known = new Set(states);
+            const allowed = [
+              ...new Set(transitions.filter((pair) => pair.from === from).map((pair) => pair.to)),
+            ].sort();
+            if (known.has(from) && known.has(to) && transitions.some((pair) => pair.from === from && pair.to === to))
+              return { allowed: true };
+            throw new HostError('conflict', `transition from ${from} to ${to} is not allowed`, {
+              from,
+              to,
+              allowed,
+            });
+          }
+          throw new HostError('unknown_method', `method states.${method} does not exist`);
         }
         default: {
           const [key, options = {}] = args;

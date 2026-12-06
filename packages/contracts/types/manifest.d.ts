@@ -9,6 +9,7 @@ export type Capability =
   | 'audit:write'
   | 'i18n:read'
   | 'numbers:use'
+  | 'inbound:use'
   | 'slots:call'
   | 'plugins:call';
 
@@ -53,7 +54,19 @@ export interface Route {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
   handler: string;
+  /** `public`, `publishable` or `plugin:action`. */
   policy: string;
+  /** Relative path of the JSON allow-list; required when policy is `publishable`. */
+  public_fields?: string;
+  /** Publishable GET routes only: resolved by host, with no Origin check. */
+  embed?: boolean;
+  /** Requests per second per client; publishable routes only. */
+  rate_limit?: number;
+  /** Publishable GET (non-embed) only: in-process response cache with TTL and event invalidation. */
+  cache?: {
+    ttl_seconds: number;
+    invalidated_by: string[];
+  };
   idempotency?: 'required' | 'optional';
 }
 export interface Service {
@@ -102,7 +115,7 @@ export interface PluginManifest {
   readonly entry?: string;
   readonly required?: boolean;
   readonly capabilities: Capability[];
-  readonly network?: { domains: string[] };
+  readonly network?: { domains: string[]; integer_amount_host?: string };
   readonly lock_timeout_ms?: number;
   readonly statement_timeout_ms?: number;
   readonly features?: string[];

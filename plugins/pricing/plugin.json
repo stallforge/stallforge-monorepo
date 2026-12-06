@@ -1,0 +1,79 @@
+{
+  "manifest_version": 0,
+  "name": "pricing",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "pricing",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": ["data:own", "events:emit"],
+  "policies": [{ "resource": "pricing", "operations": ["write"] }],
+  "tables": [
+    {
+      "name": "prices",
+      "columns": [
+        { "name": "variant_id", "type": "text" },
+        { "name": "currency", "type": "text" },
+        { "name": "market", "type": "text" },
+        { "name": "customer_group", "type": "text" },
+        { "name": "starts_at", "type": "timestamp_iso" },
+        { "name": "ends_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "min_quantity", "type": "integer" },
+        { "name": "amount", "type": "money" },
+        { "name": "includes_tax", "type": "boolean" }
+      ],
+      "unique": [["variant_id", "currency", "market", "customer_group", "min_quantity", "starts_at"]],
+      "indexes": [{ "columns": ["variant_id"] }, { "columns": ["currency"] }]
+    },
+    {
+      "name": "quantity_rules",
+      "columns": [
+        { "name": "variant_id", "type": "text" },
+        { "name": "min", "type": "integer" },
+        { "name": "max", "type": "integer", "nullable": true },
+        { "name": "increment", "type": "integer" }
+      ],
+      "unique": [["variant_id"]]
+    }
+  ],
+  "events": {
+    "emits": ["price.changed"]
+  },
+  "routes": [
+    {
+      "method": "PUT",
+      "path": "/prices",
+      "handler": "putPrice",
+      "policy": "pricing:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/prices",
+      "handler": "listPrices",
+      "policy": "pricing:write"
+    },
+    {
+      "method": "DELETE",
+      "path": "/prices/:id",
+      "handler": "deletePrice",
+      "policy": "pricing:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "PUT",
+      "path": "/quantity-rules/:variant_id",
+      "handler": "putQuantityRule",
+      "policy": "pricing:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/quantity-rules/:variant_id",
+      "handler": "getQuantityRule",
+      "policy": "pricing:write"
+    }
+  ],
+  "services": [{ "name": "price_lines", "handler": "priceLines" }]
+}

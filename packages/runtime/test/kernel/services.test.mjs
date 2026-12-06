@@ -13,6 +13,7 @@ function assertMembers(services) {
     'queue',
     'locks',
     'sharedCache',
+    'responseCache',
     'idempotency',
     'inbound',
     'numbers',
@@ -30,6 +31,7 @@ function assertMembers(services) {
   assert.ok(services.hostOptions.outbox);
   assert.ok(services.hostOptions.tickLock);
   assert.ok(services.hostOptions.areas?.numbers);
+  assert.ok(services.hostOptions.areas?.inbound);
   assert.deepEqual(services.requestScope(), PLATFORM_SCOPE);
   for (const name of ['outboxPrune', 'idempotencyPurge', 'inboundPurge', 'jobTickPrune', 'cacheInvalidationPrune'])
     assert.equal(typeof services.housekeeping[name], 'function', name);

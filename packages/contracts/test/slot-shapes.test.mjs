@@ -128,6 +128,11 @@ test('checkShape: the base shape is valid and each defect is found with a readab
     [(s) => (s.contract_version = '0.3.0'), 'differs from the registry'],
     [(s) => (s.handlers[0].output = { 'found?': 'bool' }), 'needs at least one required field'],
     [(s) => (s.cases[0].steps[0].expect = { output: { nothing: true } }), 'is not an output field'],
+    [(s) => (s.cases[0].steps[0].expect = { not_output: { nothing: true } }), 'is not an output field'],
+    [
+      (s) => (s.cases[0].steps[0].expect = { any_of: [{ output: { found: false } }, { error: 'not_found' }] }),
+      "is not in the handler's error list",
+    ],
     [(s) => (s.cases[0].steps[0].expect = { error: 'not_found' }), "is not in the handler's error list"],
     [(s) => (s.cases[0].steps = [step({ error: 'bad_input' })]), 'has no example'],
     [(s) => (s.hand_cases = ['ghost']), 'hand_cases names an unknown handler'],

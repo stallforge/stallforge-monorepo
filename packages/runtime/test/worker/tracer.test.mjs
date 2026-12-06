@@ -6,7 +6,7 @@ import { createKernel } from '../../src/kernel/assemble.mjs';
 import { createKernelLoader } from '../../src/kernel/loader-adapter.mjs';
 import { createLogger } from '../../src/log/index.mjs';
 import { startWorkerInstance } from '../../src/worker/worker.mjs';
-import { makeCommerceInstance, skipPg, variable } from './helpers.mjs';
+import { makeCommerceInstance, registerTestCleanup, skipPg, variable } from './helpers.mjs';
 
 const BUNDLE = process.env.PG_PLUGIN_BUNDLE ?? '';
 
@@ -66,7 +66,7 @@ test('worker starts on commerce postgres and serves only the health port', {
           }),
       }),
   });
-  t.after(async () => {
+  registerTestCleanup(t, async () => {
     worker.requestShutdown();
     await worker.stop();
   });

@@ -1,42 +1,41 @@
 ---
-
 title: Payment slot
 section: Slots
 order: 10
 ---
 
-# Payment slot
+# Payment Slot
 
-A payment provider opens sessions, authorizes, captures, voids and refunds. Several providers can be active; the host picks one per order by plugin name. Field tables and plugin cases live in the generated [payment slot contract](../../packages/contracts/specs/slot-payment.md).
+A payment provider opens sessions, authorizes, captures, voids, and refunds payments. Several providers can stay active simultaneously while the host routes each order or tender by plugin name. Field tables and plugin cases live in `packages/contracts/specs/slot-payment.md`, and [Writing a Payment Plugin](../payment-plugin-guide.md) walks through every handler with the Razorpay plugin.
 
-## createSession
+## Open a Session With `createSession`
 
-Opens a payment session for an order. Input is the order id, amount, currency, capture method (`automatic` or `manual`) and optional `test_mode`. Output is the session id, status and an optional public `client` map for a hosted flow. Errors: `bad_input`, `not_configured`.
+`createSession` opens a payment session from order id, amount, currency, capture method (`automatic` or `manual`), and optional `test_mode`. Outputs are session id, status, and an optional public `client` map for a hosted flow; failures return `bad_input` or `not_configured`.
 
-## authorize
+## Authorize Payment With `authorize`
 
-Pays a session with an optional `token` or `provider_payload` map. Output is status, a provider code and an optional redirect url. Errors: `not_found`, `bad_input`, `not_configured`.
+`authorize` pays a session with an optional `token` or `provider_payload` map, returning status, a provider code, and an optional redirect URL, or failing with `not_found`, `bad_input`, or `not_configured`.
 
-## completeAction
+## Finish Multi-Step Flow With `completeAction`
 
-Finishes a payment that needed an extra step such as 3-D Secure. Input is the session id. Output is status. Errors: `not_found`, `bad_input`.
+`completeAction` finishes a payment requiring an extra step such as 3-D Secure from a session id and returns status, failing with `not_found` or `bad_input`.
 
-## capture
+## Capture Funds With `capture`
 
-Captures an authorized payment, all of it or part. Input is the session id and optional amount. Output is status and the captured amount. Errors: `not_found`, `bad_input`, `not_supported`.
+`capture` captures all or part of an authorized payment from a session id and optional amount, returning status and the captured amount, or failing with `not_found`, `bad_input`, or `not_supported`.
 
-## voidPayment
+## Cancel Uncaptured Funds With `voidPayment`
 
-Cancels a payment that is not captured. Input is the session id. Output is status. Errors: `not_found`, `not_supported`.
+`voidPayment` cancels a payment that is not captured by session id and returns status, failing with `not_found` or `not_supported`.
 
-## refund
+## Refund Captured Funds With `refund`
 
-Refunds part or all of a captured payment once per refund key. Input is the session id, amount and refund key. Output is status and the refunded amount. Errors: `not_found`, `refund_rejected`, `bad_input`, `not_supported`.
+`refund` refunds part or all of a captured payment once per refund key given session id, amount, and refund key, returning status and refunded amount. Possible errors are `not_found`, `refund_rejected`, `bad_input`, and `not_supported`.
 
-## getStatus
+## Read Stored Payment Status With `getStatus`
 
-Reads the stored payment record. Input is the session id. Output repeats the session id, order id, status, amount, currency and captured amount. Errors: `not_found`.
+`getStatus` reads a stored payment record by session id and returns session id, order id, status, amount, currency, and captured amount, failing with `not_found`.
 
-## handleWebhook
+## Process Inbound Webhooks With `handleWebhook`
 
-Receives an inbound provider event. Input is headers plus the raw body as text and base64. Output is an HTTP status and body text. Errors: `bad_input`, `not_configured`.
+`handleWebhook` receives lowercased headers plus the raw body as text and base64, returning an HTTP status and body text or failing with `bad_input` or `not_configured`. See [Checkout Under Retries, Webhooks and Crashes](../checkout-races.md) for how `sdk.inbound.once` and a `row_absent` table check reject duplicate webhook deliveries.

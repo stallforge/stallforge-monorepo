@@ -8,6 +8,7 @@ import slots from '#contracts/slots.json' with { type: 'json' };
 import { subsetProblems, substitute } from '#contracts/src/slot-shapes/cases.mjs';
 import { compileShape, getShape } from '#contracts/src/slot-shapes/index.mjs';
 import { loadPlugin, unloadPlugin } from './loader.mjs';
+import { checkNetworkOption } from './network-option.mjs';
 import { baseManifest, createFixture, makePluginDir } from './testkit.mjs';
 
 const statusEvent = events.events.find((item) => item.name === 'payment.status_changed');
@@ -139,9 +140,9 @@ export async function runHostCases(suite) {
 }
 
 // Loads the plugin folder into a fresh host, runs body, and always unloads. Throws when the plugin does not load.
-async function withPlugin(dir, { afterLoad, scanProfile }, body) {
-  const fixture = createFixture();
-  const loaded = await loadPlugin({ dir, ...fixture, scanProfile });
+async function withPlugin(dir, { afterLoad, scanProfile, allowRelative, network }, body) {
+  const fixture = createFixture(network ?? {});
+  const loaded = await loadPlugin({ dir, ...fixture, scanProfile, allowRelative });
   if (loaded.state !== 'active') throw new Error(`the plugin did not load: ${loaded.errors.join('; ')}`);
   try {
     if (afterLoad) await afterLoad(loaded, fixture);
@@ -149,6 +150,24 @@ async function withPlugin(dir, { afterLoad, scanProfile }, body) {
   } finally {
     await unloadPlugin(loaded, fixture.host);
   }
+}
+
+function matchExpectBranch(branch, { rejected, output, outputs }) {
+  if (branch.error !== undefined) {
+    if (rejected === null) return `expected the error ${branch.error} but the call returned an answer`;
+    if (rejected.code !== branch.error)
+      return `expected the error ${branch.error} but got ${rejected.code}: ${rejected.message}`;
+    return null;
+  }
+  if (rejected !== null) return `the call failed with ${rejected.code}: ${rejected.message}`;
+  if (branch.not_output !== undefined) {
+    const forbidden = substitute(branch.not_output, outputs);
+    const mismatch = subsetProblems(forbidden, output);
+    return mismatch.length > 0 ? null : `expected output not to match ${JSON.stringify(forbidden)}`;
+  }
+  const expected = substitute(branch.output, outputs);
+  const mismatch = subsetProblems(expected, output);
+  return mismatch.length > 0 ? mismatch.join('; ') : null;
 }
 
 // One shape case: its steps run in order against one loaded plugin.
@@ -177,29 +196,36 @@ async function runShapeCase(kase, compiled, { fixture, loaded }, inputDefaults) 
     } catch (error) {
       rejected = error;
     }
-    if (step.expect.error !== undefined) {
-      if (rejected === null)
-        return fail(id, `${label}: expected the error ${step.expect.error} but the call returned an answer`);
-      if (rejected.code !== step.expect.error)
-        return fail(
-          id,
-          `${label}: expected the error ${step.expect.error} but got ${rejected.code}: ${rejected.message}`,
-        );
-      continue;
+    const branches = step.expect.any_of ?? [step.expect];
+    if (rejected === null && branches.some((branch) => branch.error === undefined)) {
+      const outputProblems = handler.outputProblems(output);
+      if (outputProblems.length > 0)
+        return fail(id, `${label}: the output does not fit the shape: ${outputProblems.join('; ')}`);
     }
-    if (rejected !== null) return fail(id, `${label}: the call failed with ${rejected.code}: ${rejected.message}`);
-    const outputProblems = handler.outputProblems(output);
-    if (outputProblems.length > 0)
-      return fail(id, `${label}: the output does not fit the shape: ${outputProblems.join('; ')}`);
-    let expected;
-    try {
-      expected = substitute(step.expect.output, outputs);
-    } catch (error) {
-      return fail(id, `${label}: ${error.message}`);
+    const problems = [];
+    let matched = false;
+    for (const branch of branches) {
+      let problem;
+      try {
+        problem = matchExpectBranch(branch, { rejected, output, outputs });
+      } catch (error) {
+        return fail(id, `${label}: ${error.message}`);
+      }
+      if (problem === null) {
+        matched = true;
+        break;
+      }
+      problems.push(problem);
     }
-    const mismatch = subsetProblems(expected, output);
-    if (mismatch.length > 0) return fail(id, `${label}: ${mismatch.join('; ')}`);
-    if (step.as !== undefined) outputs[step.as] = output;
+    if (!matched) {
+      return fail(
+        id,
+        branches.length === 1
+          ? `${label}: ${problems[0]}`
+          : `${label}: none of any_of matched (${problems.join(' | ')})`,
+      );
+    }
+    if (rejected === null && step.as !== undefined) outputs[step.as] = output;
   }
   return pass(id);
 }
@@ -216,9 +242,14 @@ function checkInputDefaults(inputDefaults) {
 }
 
 // The handler shape and the cases, against a plugin folder. Every case starts from a fresh load.
-export async function runPluginCases(suite, dir, { afterLoad, inputDefaults, scanProfile } = {}) {
+export async function runPluginCases(
+  suite,
+  dir,
+  { afterLoad, inputDefaults, scanProfile, allowRelative, network } = {},
+) {
   checkInputDefaults(inputDefaults);
-  const load = { afterLoad, scanProfile };
+  checkNetworkOption(network);
+  const load = { afterLoad, scanProfile, allowRelative, network };
   if (suite.handlers === null || !suite.shape) {
     return [
       {

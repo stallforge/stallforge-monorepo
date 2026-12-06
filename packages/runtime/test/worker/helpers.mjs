@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadConfig } from '../../src/config/index.mjs';
+import { envPrefix, loadConfig } from '../../src/config/index.mjs';
 import { createKernel } from '../../src/kernel/assemble.mjs';
 import { createKernelLoader } from '../../src/kernel/loader-adapter.mjs';
 import { createLogger } from '../../src/log/index.mjs';
@@ -195,10 +195,17 @@ function assertOk(response, status = 200) {
   if (response.status !== status) throw new Error(`expected ${status}, got ${response.status}`);
 }
 
+// The runtime refuses unknown prefixed settings, so prefixed variables of the test runner (CI sets test harness knobs
+// under the same prefix) must not reach the child; it gets only the settings the test passes.
+function inheritedEnv() {
+  const prefix = `${envPrefix()}_`;
+  return Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith(prefix)));
+}
+
 export function spawnRuntime(t, command, env) {
   const child = spawn(process.execPath, [MAIN, command], {
     cwd: root,
-    env: { ...process.env, ...env },
+    env: { ...inheritedEnv(), ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const lines = [];

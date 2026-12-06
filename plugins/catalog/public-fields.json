@@ -1,0 +1,29 @@
+{
+  "allow": [
+    "id",
+    "title",
+    "handle",
+    "description",
+    "images",
+    "tags",
+    "options",
+    "variants[].id",
+    "variants[].sku",
+    "variants[].options",
+    "variants[].requires_shipping",
+    "items[].id",
+    "items[].title",
+    "items[].handle",
+    "items[].description",
+    "items[].images",
+    "items[].tags",
+    "items[].options",
+    "items[].variants[].id",
+    "items[].variants[].sku",
+    "items[].variants[].options",
+    "items[].variants[].requires_shipping",
+    "items[].name",
+    "items[].parent_id",
+    "next_cursor"
+  ]
+}

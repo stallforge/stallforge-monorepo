@@ -9,6 +9,9 @@ const context = new AsyncLocalStorage();
 const BUSY_STATES = new Set(['55P03', '40001', '40P01']);
 const BUSY_REASONS = new Set(['lock_timeout', 'serialization', 'deadlock']);
 const CONSTRAINT_REASONS = new Set(['foreign_key', 'not_nullable', 'out_of_range']);
+// Keep concurrent provider transactions under the database plugin's open-transaction caps (20 global, 5 per plugin).
+const SYSTEM_TX_CONCURRENCY = 12;
+const PLUGIN_TX_CONCURRENCY = 4;
 
 /** Turns a slot error into a StoreError. The plugin names the cause in details.reason, and the state when it has one. */
 export function mapSlotError(error) {
@@ -70,8 +73,26 @@ export async function createProviderStore(options = {}) {
     throw new StoreError('store_misuse', 'plugin must be a non-empty string');
   }
   const bound = connection === null ? { plugin } : { connection, plugin };
+  const maxConcurrent = plugin === '_' ? SYSTEM_TX_CONCURRENCY : PLUGIN_TX_CONCURRENCY;
   let closed = false;
+  let activeTransactions = 0;
+  /** @type {Array<() => void>} */
+  const waiters = [];
   const open = new Set();
+  const acquire = () => {
+    if (activeTransactions < maxConcurrent) {
+      activeTransactions += 1;
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      waiters.push(resolve);
+    });
+  };
+  const release = () => {
+    const next = waiters.shift();
+    if (next !== undefined) next();
+    else activeTransactions -= 1;
+  };
   const send = async (handler, input) => {
     try {
       return await call(handler, input);
@@ -104,52 +125,58 @@ export async function createProviderStore(options = {}) {
       throw new StoreError('store_misuse', 'nested transactions are not supported; pass the transaction handle down');
     }
     guard();
-    const begun = await send('begin', {
-      ...bound,
-      role,
-      ...(options.scope !== undefined ? { scope: options.scope } : {}),
-    });
-    const id = begun?.tx;
-    if (typeof id !== 'string' || id === '') {
-      throw new StoreError('store_failed', 'the database provider did not return a transaction id');
-    }
-    open.add(id);
-    const state = { owner: store, live: true };
+    await acquire();
     const hooks = [];
-    const query =
-      (mode) =>
-      async (sql, params = []) => {
-        if (!state.live) throw new StoreError('store_closed', 'the transaction is finished');
-        return decode(
-          mode,
-          await send('tx_query', { ...bound, role, tx: id, sql, params: encodeParams(params), mode }),
-        );
-      };
-    const tx = Object.freeze({
-      inTransaction: true,
-      exec: async (sql) => {
-        await query('run')(sql, []);
-      },
-      run: query('run'),
-      get: query('one'),
-      all: query('all'),
-      afterCommit(hook) {
-        if (!state.live) throw new StoreError('store_closed', 'the transaction is finished');
-        hooks.push(hook);
-      },
-    });
     let value;
     try {
-      value = await context.run(state, () => fn(tx));
-      await send('commit', { ...bound, role, tx: id });
-    } catch (error) {
+      guard();
+      const begun = await send('begin', {
+        ...bound,
+        role,
+        ...(options.scope !== undefined ? { scope: options.scope } : {}),
+      });
+      const id = begun?.tx;
+      if (typeof id !== 'string' || id === '') {
+        throw new StoreError('store_failed', 'the database provider did not return a transaction id');
+      }
+      open.add(id);
+      const state = { owner: store, live: true };
+      const query =
+        (mode) =>
+        async (sql, params = []) => {
+          if (!state.live) throw new StoreError('store_closed', 'the transaction is finished');
+          return decode(
+            mode,
+            await send('tx_query', { ...bound, role, tx: id, sql, params: encodeParams(params), mode }),
+          );
+        };
+      const tx = Object.freeze({
+        inTransaction: true,
+        exec: async (sql) => {
+          await query('run')(sql, []);
+        },
+        run: query('run'),
+        get: query('one'),
+        all: query('all'),
+        afterCommit(hook) {
+          if (!state.live) throw new StoreError('store_closed', 'the transaction is finished');
+          hooks.push(hook);
+        },
+      });
+      try {
+        value = await context.run(state, () => fn(tx));
+        await send('commit', { ...bound, role, tx: id });
+      } catch (error) {
+        state.live = false;
+        await send('rollback', { ...bound, role, tx: id }).catch(() => undefined);
+        open.delete(id);
+        throw error;
+      }
       state.live = false;
-      await send('rollback', { ...bound, role, tx: id }).catch(() => undefined);
       open.delete(id);
-      throw error;
+    } finally {
+      release();
     }
-    state.live = false;
-    open.delete(id);
     for (const hook of hooks) {
       try {
         await hook();

@@ -8,7 +8,7 @@ A crash after the handler committed and before `complete` leaves the key in flig
 
 ## Inbound events
 
-`createInboundEvents().once(source, eventId)` claims an event id once per scope. Plugins still dedupe with `insert_if_absent` until an SDK area exists.
+`createInboundEvents().once(source, eventId)` claims an event id once per scope. Plugins reach it through `areas: { inbound }` with `inbound:use`: `sdk.inbound.once({ event_id })` claims under the source `plugin:<name>` (`src/host/inbound.mjs`), so plugin claims never meet the provider-named sources core code uses. Provider plugins keep their own `insert_if_absent` duplicate check as well.
 
 ## Number series
 

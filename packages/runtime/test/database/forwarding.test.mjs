@@ -110,4 +110,47 @@ test('a transaction opened by one plugin is not_found for another plugin', async
   );
   await slot.call('rollback', { connection, role: 'owner', plugin: 'alpha', tx });
   void stolen;
+
+  // Named-plugin stores queue past the five-per-plugin open-transaction cap instead of failing tx_limit.
+  const burst = await Promise.all(
+    Array.from({ length: 8 }, (_, index) =>
+      opener.transaction(async (inner) => {
+        await inner.run('INSERT INTO forwarding_probe (id) VALUES (?)', [`burst-${index}`]);
+        return index;
+      }),
+    ),
+  );
+  assert.equal(burst.length, 8);
+});
+
+test('closing a provider store rejects callers queued behind active transactions with store_closed', async () => {
+  const gates = [];
+  const call = async (handler) => {
+    if (handler === 'query') return { rows: [{ version: '18' }], row_count: 1 };
+    if (handler === 'begin') return { tx: `tx-${gates.length}` };
+    if (handler === 'tx_query') return { rows: [], row_count: 0 };
+    if (handler === 'commit') return { committed: true };
+    if (handler === 'rollback') return { rolled_back: true };
+    if (handler === 'close') return {};
+    throw new Error(`unexpected ${handler}`);
+  };
+  const connection = { owner_url: 'postgres://x', runtime_url: 'postgres://x', tls_mode: 'plain-local' };
+  const store = await createProviderStore({ call, connection, role: 'runtime', plugin: 'alpha' });
+  const running = Array.from({ length: 4 }, () => {
+    const started = Promise.withResolvers();
+    const hold = Promise.withResolvers();
+    gates.push({ started, hold });
+    const done = store.transaction(async () => {
+      started.resolve();
+      await hold.promise;
+    });
+    return { started: started.promise, hold, done };
+  });
+  await Promise.all(running.map((item) => item.started));
+  const queued = store.transaction(async () => 'never');
+  const closing = store.close();
+  for (const item of running) item.hold.resolve();
+  await Promise.all(running.map((item) => item.done));
+  await closing;
+  await assert.rejects(queued, (error) => error?.code === 'store_closed');
 });

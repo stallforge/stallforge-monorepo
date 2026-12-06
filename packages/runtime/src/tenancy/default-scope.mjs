@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { newId as defaultNewId, nowIso } from '../store/normalize.mjs';
 import { normalizeScope, PLATFORM_SCOPE, TenancyError } from './scope.mjs';
 
@@ -69,6 +70,8 @@ export async function listScopes(reader) {
 }
 
 export function createScopeResolver({ store }) {
+  /** Per-request override so a publishable key can bind a store without racing concurrent requests. */
+  const override = new AsyncLocalStorage();
   let current = PLATFORM_SCOPE;
   async function refresh() {
     const row = await store.get(
@@ -78,9 +81,23 @@ export function createScopeResolver({ store }) {
     current = row === null ? PLATFORM_SCOPE : normalizeScope({ tenant: row.tenant_id, store: row.store_id });
     return current;
   }
+  function active() {
+    return override.getStore() ?? current;
+  }
   return Object.freeze({
-    current: () => current,
+    current: () => active(),
     refresh,
-    supplier: () => (_plugin) => ({ tenant: current.tenant, store: current.store }),
+    /**
+     * Run `fn` with `scope` as the active store for this async chain.
+     * @param {{ tenant: string, store: string }} scope
+     * @param {() => any} fn
+     */
+    run(scope, fn) {
+      return override.run(normalizeScope(scope), fn);
+    },
+    supplier: () => (_plugin) => {
+      const now = active();
+      return { tenant: now.tenant, store: now.store };
+    },
   });
 }

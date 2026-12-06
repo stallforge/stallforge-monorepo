@@ -29,7 +29,7 @@
       "interface": "IPaymentProvider",
       "mode": "multi",
       "scope": null,
-      "contract_version": "0.2.0",
+      "contract_version": "0.3.0",
       "status": "experimental",
       "handlers": [
         "createSession",

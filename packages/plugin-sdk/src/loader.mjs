@@ -25,7 +25,13 @@ export function checkEntryPath(dir, entry) {
   return outside ? 'entry escapes the plugin folder' : null;
 }
 
-export async function loadPlugin({ dir, host, transport = createLoopbackTransport(host), scanProfile }) {
+export async function loadPlugin({
+  dir,
+  host,
+  transport = createLoopbackTransport(host),
+  scanProfile,
+  allowRelative = false,
+}) {
   let text;
   try {
     text = fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8');
@@ -50,7 +56,11 @@ export async function loadPlugin({ dir, host, transport = createLoopbackTranspor
       // the import below reports an unreadable entry
     }
     if (source !== null) {
-      const found = scan(source, { capabilities: manifest.capabilities, profile: scanProfile });
+      const found = scan(source, {
+        capabilities: manifest.capabilities,
+        profile: scanProfile,
+        allowRelative,
+      });
       if (!found.ok)
         return refused(
           found.errors.map((item) => `plugin ${manifest.name}: bundle scan: ${formatFinding(item, manifest.entry)}`),

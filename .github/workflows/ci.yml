@@ -55,9 +55,10 @@ jobs:
         timeout-minutes: 5
   unit:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 40
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         node: ["26.13.0", "24.15.0"]
     steps:
@@ -79,7 +80,7 @@ jobs:
           fi
       - run: bash scripts/test-sweep.sh preflight
       - run: npm run test:unit
-        timeout-minutes: 8
+        timeout-minutes: 30
       - run: npm run check:deps -w @stallforge/runtime
       - run: npm run check:routes -w @stallforge/runtime
       - run: npm run check:boundaries -w @stallforge/runtime

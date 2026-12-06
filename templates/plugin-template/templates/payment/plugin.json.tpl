@@ -61,12 +61,48 @@
       "unique": [
         [
           "session_id"
+        ],
+        [
+          "order_id"
         ]
       ],
       "indexes": [
         {
           "columns": [
             "order_id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "refunds",
+      "columns": [
+        {
+          "name": "refund_key",
+          "type": "text"
+        },
+        {
+          "name": "session_id",
+          "type": "text"
+        },
+        {
+          "name": "amount",
+          "type": "money"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        }
+      ],
+      "unique": [
+        [
+          "refund_key"
+        ]
+      ],
+      "indexes": [
+        {
+          "columns": [
+            "session_id"
           ]
         }
       ]

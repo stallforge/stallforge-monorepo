@@ -325,3 +325,54 @@ test('per-subscriber dedupe skips already successful subscribers on retry', asyn
   assert.equal(hits.a, 1);
   assert.equal(hits.b, 2);
 });
+
+test('concurrent relay.tick() calls serialize so callers wait for in-flight delivery to finish', async (t) => {
+  const store = await openSqliteStore(t);
+  const outbox = createOutbox({ store });
+  await outbox.append(null, {
+    name: 'payment.status_changed',
+    payload: { n: 1 },
+    source: 'core',
+    scope,
+  });
+
+  let delivered = false;
+  let markStarted;
+  let releaseDelivery;
+  const deliveryStarted = new Promise((resolve) => {
+    markStarted = resolve;
+  });
+  const relay = createRelay({
+    store,
+    outbox,
+    events: {
+      deliver: async () => {
+        markStarted();
+        await new Promise((done) => {
+          releaseDelivery = done;
+        });
+        delivered = true;
+        return { delivered: ['w'], failed: [] };
+      },
+    },
+    runnerId: 'r1',
+    log: silentLogger,
+    scopes: async () => [scope],
+  });
+
+  const first = relay.tick();
+  await deliveryStarted;
+  const second = relay.tick();
+  let secondResolvedEarly = false;
+  void second.then(() => {
+    secondResolvedEarly = true;
+  });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(secondResolvedEarly, false, 'second tick must wait for the in-flight tick to finish');
+  assert.equal(delivered, false);
+  releaseDelivery();
+  const [firstResult, secondResult] = await Promise.all([first, second]);
+  assert.equal(delivered, true);
+  assert.equal(firstResult.done, 1);
+  assert.equal(secondResult.claimed, 0);
+});

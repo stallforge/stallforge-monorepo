@@ -35,8 +35,10 @@ import fs from 'node:fs';
 import { x } from './util.mjs';
 import { createFacade } from '${sdk}';
 import { money } from '${sdk}/money';
+import type { Plain } from '#sdk';
+import { createTestkitAdapter } from '#sdk/conformance';
 import slots from '${contracts}/slots.json' with { type: 'json' };
-export default { activate() { return [fs, x, createFacade, money, slots]; } };
+export default { activate() { return [fs, x, createFacade, money, slots, createTestkitAdapter]; } };
 `,
   );
 

@@ -1,0 +1,1075 @@
+import type { Plain, PluginContext, PluginModule } from '#sdk';
+import { exponentFor, parseMinor, roundDiv } from '#sdk/money';
+import {
+  destinationFromAddress,
+  normalizeEmail,
+  readStoredAddress,
+  type StoredAddress,
+  taxDestination,
+} from './addresses.ts';
+import { totals } from './totals.ts';
+
+type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
+
+const fail = (code: string, message: string, details?: Record<string, Plain>) =>
+  Object.assign(new Error(message), { code, ...(details ? { details } : {}) });
+
+const BP = 10000n;
+const MAX_LINES = 100;
+const MAX_QUANTITY = 100000;
+// UUIDv7 in contracts keeps a 48-bit timestamp, a 12-bit sequence and a 2-bit variant; 62 random bits remain.
+const CART_ID_RANDOM_BITS = 62;
+const CART_ID_MIN_RANDOM_BITS = 80;
+const CART_NEEDS_TOKEN = CART_ID_RANDOM_BITS < CART_ID_MIN_RANDOM_BITS;
+
+export type PricedLine = {
+  line_id: string;
+  unit_price: string;
+  quantity: number;
+  includes_tax: boolean;
+  tax_class: string | null;
+};
+export type SlotTaxLine = {
+  line_id: string;
+  tax: string;
+  rate_bps: number;
+  name: string;
+  jurisdiction?: string | null;
+  rounding?: string;
+};
+export type TaxLine = {
+  jurisdiction: string | null;
+  rate_bps: number;
+  tax: string;
+  rounding: string | null;
+  name: string;
+};
+export type TaxedLine = {
+  line_id: string;
+  quantity: number;
+  unit_price: string;
+  includes_tax: boolean;
+  tax_class: string | null;
+  net: string;
+  tax: string;
+  line_total: string;
+  tax_lines: TaxLine[];
+};
+export type TaxedCart = {
+  lines: TaxedLine[];
+  subtotal: string;
+  shipping: string;
+  shipping_tax: string;
+  tax_total: string;
+  total: string;
+};
+
+/** Inclusive prices: round the tax share of the gross; net is the remainder. */
+export function splitInclusive(gross: bigint, rateBps: number): { net: bigint; tax: bigint } {
+  const rate = BigInt(rateBps);
+  const tax = roundDiv(gross * rate, BP + rate, 'half_up');
+  return { net: gross - tax, tax };
+}
+
+/**
+ * Combine priced lines with the tax slot answer.
+ * Inclusive lines keep the listed price; exclusive lines add tax on top.
+ */
+export function applyTax(
+  lines: PricedLine[],
+  slotLines: SlotTaxLine[],
+  shipping: { amount: string; tax: string } | null,
+): TaxedCart {
+  if (slotLines.length !== lines.length) {
+    throw fail('internal_error', 'the tax provider answered for a different set of lines');
+  }
+  const byId = new Map(slotLines.map((entry) => [entry.line_id, entry]));
+  if (byId.size !== slotLines.length) {
+    throw fail('internal_error', 'the tax provider repeated a line');
+  }
+
+  let subtotal = 0n;
+  let taxTotal = 0n;
+  const taxed = lines.map((line): TaxedLine => {
+    const answer = byId.get(line.line_id);
+    if (answer === undefined) {
+      throw fail('internal_error', `the tax provider gave no result for line ${line.line_id}`);
+    }
+    const gross = parseMinor(line.unit_price, 'unit_price') * BigInt(line.quantity);
+    let net = gross;
+    let tax: bigint;
+    let taxLine: TaxLine;
+    if (line.includes_tax) {
+      const split = splitInclusive(gross, answer.rate_bps);
+      net = split.net;
+      tax = split.tax;
+      taxLine = {
+        jurisdiction: answer.jurisdiction ?? null,
+        rate_bps: answer.rate_bps,
+        tax: tax.toString(),
+        rounding: 'half_up',
+        name: answer.name,
+      };
+    } else {
+      tax = parseMinor(answer.tax, 'tax');
+      taxLine = {
+        jurisdiction: answer.jurisdiction ?? null,
+        rate_bps: answer.rate_bps,
+        tax: answer.tax,
+        rounding: answer.rounding ?? null,
+        name: answer.name,
+      };
+    }
+    subtotal += net;
+    taxTotal += tax;
+    return {
+      line_id: line.line_id,
+      quantity: line.quantity,
+      unit_price: line.unit_price,
+      includes_tax: line.includes_tax,
+      tax_class: line.tax_class,
+      net: net.toString(),
+      tax: tax.toString(),
+      line_total: (net + tax).toString(),
+      tax_lines: [taxLine],
+    };
+  });
+
+  const shippingAmount = shipping === null ? 0n : parseMinor(shipping.amount, 'shipping');
+  const shippingTax = shipping === null ? 0n : parseMinor(shipping.tax, 'shipping_tax');
+  taxTotal += shippingTax;
+  return {
+    lines: taxed,
+    subtotal: subtotal.toString(),
+    shipping: shippingAmount.toString(),
+    shipping_tax: shippingTax.toString(),
+    tax_total: taxTotal.toString(),
+    total: (subtotal + shippingAmount + taxTotal).toString(),
+  };
+}
+
+function asRecord(value: unknown): Record<string, Plain> | null {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+  return value as Record<string, Plain>;
+}
+
+function textOf(value: unknown, label: string): string {
+  if (typeof value !== 'string' || value.trim() === '') throw fail('bad_input', `${label} must be a non-empty string`);
+  return value.trim();
+}
+
+function lineQuantity(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > MAX_QUANTITY) {
+    throw fail('bad_input', `${label} must be an integer from 1 to ${MAX_QUANTITY}`);
+  }
+  return value;
+}
+
+function onlyKeys(body: Record<string, Plain>, allowed: string[], label: string): void {
+  for (const key of Object.keys(body)) {
+    if (!allowed.includes(key)) throw fail('bad_input', `${label} must not include ${key}`);
+  }
+}
+
+function currencyOf(value: unknown): string {
+  const code = textOf(value, 'currency').toUpperCase();
+  try {
+    exponentFor(code);
+  } catch {
+    throw fail('bad_input', `currency ${code} is not a known ISO code`);
+  }
+  return code;
+}
+
+async function loadCart(ctx: PluginContext, cartId: string): Promise<Row> {
+  try {
+    return (await ctx.sdk.data.get({ table: 'carts', id: cartId })) as Row;
+  } catch (error) {
+    if ((error as { code?: string })?.code === 'not_found') throw fail('not_found', `cart ${cartId} was not found`);
+    throw error;
+  }
+}
+
+async function linesFor(ctx: PluginContext, cartId: string): Promise<Row[]> {
+  const page = await ctx.sdk.data.list({
+    table: 'cart_lines',
+    where: { cart_id: cartId },
+    limit: 200,
+  });
+  return page.items as Row[];
+}
+
+async function adjustmentsFor(ctx: PluginContext, cartId: string): Promise<Row[]> {
+  const page = await ctx.sdk.data.list({
+    table: 'cart_adjustments',
+    where: { cart_id: cartId },
+    limit: 200,
+  });
+  return page.items as Row[];
+}
+
+function positiveAmount(value: unknown, label: string): string {
+  if (typeof value !== 'string' || !/^\d+$/.test(value) || value === '0' || /^0\d/.test(value)) {
+    throw fail('bad_input', `${label} must be a positive digit string`);
+  }
+  return value;
+}
+
+function adjustmentLabel(value: unknown): string {
+  if (typeof value !== 'string') throw fail('bad_input', 'label must be a string');
+  const label = value.trim();
+  if (label.length < 1 || label.length > 200) {
+    throw fail('bad_input', 'label must be between 1 and 200 characters');
+  }
+  return label;
+}
+
+function minorProduct(unitPrice: string, quantity: number): string {
+  return String(parseMinor(unitPrice, 'unit_price') * BigInt(quantity));
+}
+
+function variantRequiresShipping(variant: Record<string, Plain> | undefined): boolean {
+  if (variant === undefined) return true;
+  return variant.requires_shipping !== false;
+}
+
+async function priceOneLine(ctx: PluginContext, currency: string, variantId: string, quantity: number): Promise<void> {
+  await ctx.sdk.plugins.call({
+    plugin: 'pricing',
+    service: 'price_lines',
+    input: { currency, lines: [{ variant_id: variantId, quantity }] },
+  });
+}
+
+async function validateAddressThroughCustomers(
+  ctx: PluginContext,
+  raw: unknown,
+  label: string,
+): Promise<StoredAddress> {
+  const body = asRecord(raw);
+  if (body === null) throw fail('bad_input', `${label} must be an object`);
+  try {
+    const result = (await ctx.sdk.plugins.call({
+      plugin: 'customers',
+      service: 'validate_address',
+      input: { address: body },
+    })) as { address?: Record<string, Plain>; formatted?: string };
+    const address = asRecord(result.address);
+    if (address === null || typeof result.formatted !== 'string') {
+      throw fail('internal_error', `${label} validation returned an unexpected shape`);
+    }
+    return {
+      first_name: String(address.first_name ?? ''),
+      last_name: String(address.last_name ?? ''),
+      company: address.company === null || address.company === undefined ? null : String(address.company),
+      line1: String(address.line1 ?? ''),
+      line2: address.line2 === null || address.line2 === undefined ? null : String(address.line2),
+      city: String(address.city ?? ''),
+      region:
+        address.region === null || address.region === undefined || address.region === ''
+          ? null
+          : String(address.region),
+      postal_code: String(address.postal_code ?? ''),
+      country: String(address.country ?? ''),
+      phone: address.phone === null || address.phone === undefined ? null : String(address.phone),
+      formatted: result.formatted,
+    };
+  } catch (error) {
+    const code = (error as { code?: string })?.code;
+    if (code === 'bad_input') throw error;
+    throw error;
+  }
+}
+
+/** Priced line totals only — no tax, no shipping, so fulfillment can call this without a cycle. */
+async function pricedLines(
+  ctx: PluginContext,
+  cart: Row,
+): Promise<{
+  currency: string;
+  subtotal: string;
+  lines: Array<{
+    variant_id: string;
+    quantity: number;
+    unit_price: string;
+    includes_tax: boolean;
+    tax_class: string;
+    gross: string;
+  }>;
+  variants: Map<string, Record<string, Plain>>;
+}> {
+  const currency = String(cart.currency);
+  const rows = await linesFor(ctx, String(cart.id));
+  if (rows.length === 0) {
+    return { currency, subtotal: '0', lines: [], variants: new Map() };
+  }
+  const lineInputs = rows.map((line) => ({
+    variant_id: String(line.variant_id),
+    quantity: Number(line.quantity),
+  }));
+  const ids = lineInputs.map((line) => line.variant_id);
+  const variants = (await ctx.sdk.plugins.call({
+    plugin: 'catalog',
+    service: 'get_variants',
+    input: { ids },
+  })) as { items?: Array<Record<string, Plain>> };
+  const byId = new Map((variants.items ?? []).map((item) => [String(item.id), item]));
+  for (const line of lineInputs) {
+    if (!byId.has(line.variant_id)) {
+      throw fail('not_found', `variant ${line.variant_id} was not found`, { variant_id: line.variant_id });
+    }
+  }
+  const priced = (await ctx.sdk.plugins.call({
+    plugin: 'pricing',
+    service: 'price_lines',
+    input: { currency, lines: lineInputs },
+  })) as {
+    lines?: Array<{
+      variant_id: string;
+      quantity: number;
+      unit_price: string;
+      includes_tax?: boolean;
+    }>;
+  };
+  const priceByVariant = new Map((priced.lines ?? []).map((line) => [line.variant_id, line]));
+  const lines: Array<{
+    variant_id: string;
+    quantity: number;
+    unit_price: string;
+    includes_tax: boolean;
+    tax_class: string;
+    gross: string;
+  }> = [];
+  let subtotal = 0n;
+  for (const line of lineInputs) {
+    const price = priceByVariant.get(line.variant_id);
+    if (!price) {
+      throw fail('not_found', `no price for variant ${line.variant_id} in ${currency}`, {
+        variant_id: line.variant_id,
+      });
+    }
+    const variant = byId.get(line.variant_id);
+    if (!variant) {
+      throw fail('not_found', `variant ${line.variant_id} was not found`, { variant_id: line.variant_id });
+    }
+    const unitPrice = String(price.unit_price);
+    const gross = minorProduct(unitPrice, line.quantity);
+    subtotal += parseMinor(gross, 'gross');
+    lines.push({
+      variant_id: line.variant_id,
+      quantity: line.quantity,
+      unit_price: unitPrice,
+      includes_tax: price.includes_tax === true,
+      tax_class: String(variant.tax_class ?? 'standard'),
+      gross,
+    });
+  }
+  return { currency, subtotal: subtotal.toString(), lines, variants: byId };
+}
+
+function cartCountryFallback(cart: Row): Plain {
+  const country = String(cart.country);
+  const region = cart.region === null || cart.region === undefined || cart.region === '' ? null : String(cart.region);
+  return region === null ? { country } : { country, region };
+}
+
+async function listShippingRates(
+  ctx: PluginContext,
+  cart: Row,
+  provider: string,
+  parcels: Array<{ weight_grams: number }>,
+  destination: Plain,
+): Promise<Array<{ rate_id: string; amount: string; currency: string; label?: string }>> {
+  const rates = (await ctx.sdk.slots.call({
+    slot: 'fulfillment',
+    handler: 'listRates',
+    provider,
+    input: {
+      order_id: String(cart.id),
+      destination,
+      parcels,
+    },
+  })) as { rates?: Array<{ rate_id: string; amount: string; currency: string; label?: string }> };
+  return rates.rates ?? [];
+}
+
+function shippingDestination(cart: Row): Plain {
+  const stored = readStoredAddress(cart.shipping_address);
+  if (stored !== null) return destinationFromAddress(stored);
+  return cartCountryFallback(cart);
+}
+
+function requestHeaders(request: Record<string, Plain>): Record<string, string> {
+  const raw = asRecord(request.headers) ?? {};
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === 'string') out[key.toLowerCase()] = value;
+  }
+  return out;
+}
+
+async function hashCartToken(ctx: PluginContext, token: string): Promise<string> {
+  return ctx.sdk.crypto.sha256({ data_text: token });
+}
+
+async function requireCartToken(request: Record<string, Plain>, ctx: PluginContext, cartId: string): Promise<Row> {
+  const cart = await loadCart(ctx, cartId);
+  if (!CART_NEEDS_TOKEN) return cart;
+  const token = requestHeaders(request)['x-cart-token'];
+  const stored = typeof cart.token_hash === 'string' ? cart.token_hash : '';
+  if (!token || stored === '') throw fail('forbidden', 'a cart token is required');
+  const provided = await hashCartToken(ctx, token);
+  const matched = await ctx.sdk.crypto.compare({ a: provided, b: stored });
+  if (!matched) throw fail('forbidden', 'a cart token is required');
+  return cart;
+}
+
+async function storeCartView(ctx: PluginContext, cartId: string): Promise<Plain> {
+  const cart = await loadCart(ctx, cartId);
+  const empty: Plain = {
+    id: cartId,
+    email: cart.email ?? null,
+    currency: String(cart.currency),
+    shipping_address: cart.shipping_address ?? null,
+    billing_address: cart.billing_address ?? null,
+    shipping_option_id: cart.shipping_option_id ?? null,
+    lines: [],
+    subtotal: '0',
+    shipping: '0',
+    tax: '0',
+    total: '0',
+  };
+  const lineRows = await linesFor(ctx, cartId);
+  if (lineRows.length === 0) return empty;
+
+  try {
+    const snap = (await handlers.snapshot({ cart_id: cartId }, ctx)) as Record<string, Plain>;
+    const lines = Array.isArray(snap.lines) ? snap.lines : [];
+    return {
+      id: cartId,
+      email: snap.email ?? null,
+      currency: String(snap.currency ?? cart.currency),
+      shipping_address: snap.shipping_address ?? null,
+      billing_address: snap.billing_address ?? null,
+      shipping_option_id: snap.shipping_option_id ?? null,
+      lines: lines.map((entry) => {
+        const line = asRecord(entry) ?? {};
+        return {
+          line_id: String(line.line_id ?? ''),
+          variant_id: String(line.variant_id ?? ''),
+          title: String(line.title ?? ''),
+          sku: String(line.sku ?? ''),
+          quantity: Number(line.quantity ?? 0),
+          unit_price: String(line.unit_price ?? '0'),
+          line_total: String(line.line_total ?? '0'),
+        };
+      }),
+      subtotal: String(snap.subtotal ?? '0'),
+      shipping: String(snap.shipping ?? '0'),
+      tax: String(snap.tax ?? '0'),
+      total: String(snap.total ?? '0'),
+    };
+  } catch {
+    const priced = await pricedLines(ctx, cart);
+    return {
+      id: cartId,
+      email: cart.email ?? null,
+      currency: priced.currency,
+      shipping_address: cart.shipping_address ?? null,
+      billing_address: cart.billing_address ?? null,
+      shipping_option_id: cart.shipping_option_id ?? null,
+      lines: priced.lines.map((line, index) => {
+        const variant = priced.variants.get(line.variant_id);
+        return {
+          line_id: `l${index + 1}`,
+          variant_id: line.variant_id,
+          title: String(variant?.product_title ?? ''),
+          sku: String(variant?.sku ?? ''),
+          quantity: line.quantity,
+          unit_price: line.unit_price,
+          line_total: line.gross,
+        };
+      }),
+      subtotal: priced.subtotal,
+      shipping: '0',
+      tax: '0',
+      total: priced.subtotal,
+    };
+  }
+}
+
+// biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
+export default {
+  async activate(_ctx: PluginContext) {},
+  async dispose() {},
+} satisfies PluginModule;
+
+export const handlers = {
+  async createCart(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const body = asRecord(request?.body);
+    if (body === null) throw fail('bad_input', 'a JSON object body is required');
+    onlyKeys(body, ['currency', 'country', 'region'], 'body');
+    const currency = currencyOf(body.currency);
+    const country = textOf(body.country, 'country').toUpperCase();
+    let region: string | null = null;
+    if (body.region !== undefined && body.region !== null) {
+      const value = textOf(body.region, 'region').toUpperCase();
+      if (!/^[A-Z0-9-]{1,10}$/.test(value)) {
+        throw fail('bad_input', 'region must be an ISO 3166-2 style code in capitals');
+      }
+      region = value;
+    }
+    const created = (await ctx.sdk.data.insert({
+      table: 'carts',
+      row: {
+        currency,
+        country,
+        region,
+        shipping_option_id: null,
+        shipping_provider: null,
+        email: null,
+        shipping_address: null,
+        billing_address: null,
+        customer_id: null,
+        token_hash: null,
+      },
+    })) as Row;
+    return { status: 201, body: created };
+  },
+
+  async getCart(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const cartId = textOf(request?.params && (request.params as Record<string, Plain>).id, 'id');
+    const cart = await loadCart(ctx, cartId);
+    const lines = await linesFor(ctx, cartId);
+    return {
+      status: 200,
+      body: {
+        id: cart.id,
+        currency: cart.currency,
+        country: cart.country,
+        region: cart.region ?? null,
+        shipping_option_id: cart.shipping_option_id,
+        shipping_provider: cart.shipping_provider,
+        email: cart.email,
+        customer_id: cart.customer_id ?? null,
+        shipping_address: cart.shipping_address ?? null,
+        billing_address: cart.billing_address ?? null,
+        lines: lines.map((line) => ({
+          id: line.id,
+          variant_id: line.variant_id,
+          quantity: line.quantity,
+        })),
+      },
+    };
+  },
+
+  async addLine(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const cartId = textOf(request?.params && (request.params as Record<string, Plain>).id, 'id');
+    const cart = await loadCart(ctx, cartId);
+    const body = asRecord(request?.body);
+    if (body === null) throw fail('bad_input', 'a JSON object body is required');
+    onlyKeys(body, ['variant_id', 'quantity'], 'body');
+    const variantId = textOf(body.variant_id, 'variant_id');
+    const quantity = lineQuantity(body.quantity, 'quantity');
+
+    const existing = await ctx.sdk.data.list({
+      table: 'cart_lines',
+      where: { cart_id: cartId, variant_id: variantId },
+      limit: 1,
+    });
+    const prior = existing.items[0] as Row | undefined;
+    if (prior) {
+      const nextQuantity = Number(prior.quantity) + quantity;
+      if (nextQuantity > MAX_QUANTITY) {
+        throw fail('bad_input', `quantity must be an integer from 1 to ${MAX_QUANTITY}`);
+      }
+      await priceOneLine(ctx, String(cart.currency), variantId, nextQuantity);
+      const updated = (await ctx.sdk.data.update({
+        table: 'cart_lines',
+        id: String(prior.id),
+        patch: { quantity: nextQuantity },
+        expected_version: prior.version,
+      })) as Row;
+      return { status: 200, body: updated };
+    }
+
+    const all = await linesFor(ctx, cartId);
+    if (all.length >= MAX_LINES) {
+      throw fail('bad_input', `a cart holds at most ${MAX_LINES} lines`);
+    }
+    await priceOneLine(ctx, String(cart.currency), variantId, quantity);
+    const created = (await ctx.sdk.data.insert({
+      table: 'cart_lines',
+      row: { cart_id: cartId, variant_id: variantId, quantity },
+    })) as Row;
+    return { status: 201, body: created };
+  },
+
+  async putLine(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const params = asRecord(request?.params) ?? {};
+    const cartId = textOf(params.id, 'id');
+    const variantId = textOf(params.variant_id, 'variant_id');
+    const cart = await loadCart(ctx, cartId);
+    const body = asRecord(request?.body);
+    if (body === null) throw fail('bad_input', 'a JSON object body is required');
+    onlyKeys(body, ['quantity'], 'body');
+    const quantity = lineQuantity(body.quantity, 'quantity');
+
+    const existing = await ctx.sdk.data.list({
+      table: 'cart_lines',
+      where: { cart_id: cartId, variant_id: variantId },
+      limit: 1,
+    });
+    const prior = existing.items[0] as Row | undefined;
+    await priceOneLine(ctx, String(cart.currency), variantId, quantity);
+    if (prior) {
+      const updated = (await ctx.sdk.data.update({
+        table: 'cart_lines',
+        id: String(prior.id),
+        patch: { quantity },
+        expected_version: prior.version,
+      })) as Row;
+      return { status: 200, body: updated };
+    }
+    const all = await linesFor(ctx, cartId);
+    if (all.length >= MAX_LINES) {
+      throw fail('bad_input', `a cart holds at most ${MAX_LINES} lines`);
+    }
+    const created = (await ctx.sdk.data.insert({
+      table: 'cart_lines',
+      row: { cart_id: cartId, variant_id: variantId, quantity },
+    })) as Row;
+    return { status: 201, body: created };
+  },
+
+  async deleteLine(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const params = asRecord(request?.params) ?? {};
+    const cartId = textOf(params.id, 'id');
+    const variantId = textOf(params.variant_id, 'variant_id');
+    await loadCart(ctx, cartId);
+    const existing = await ctx.sdk.data.list({
+      table: 'cart_lines',
+      where: { cart_id: cartId, variant_id: variantId },
+      limit: 1,
+    });
+    const prior = existing.items[0] as Row | undefined;
+    if (!prior) throw fail('not_found', `line for variant ${variantId} was not found`, { variant_id: variantId });
+    await ctx.sdk.data.delete({ table: 'cart_lines', id: String(prior.id) });
+    return { status: 200, body: { deleted: true, variant_id: variantId } };
+  },
+
+  async putAddresses(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const cartId = textOf(request?.params && (request.params as Record<string, Plain>).id, 'id');
+    const cart = await loadCart(ctx, cartId);
+    const body = asRecord(request?.body);
+    if (body === null) throw fail('bad_input', 'a JSON object body is required');
+    onlyKeys(body, ['email', 'shipping_address', 'billing_address'], 'body');
+
+    const patch: Record<string, Plain> = {};
+    if (body.email !== undefined && body.email !== null) {
+      patch.email = normalizeEmail(body.email);
+    }
+    if (body.shipping_address !== undefined && body.shipping_address !== null) {
+      patch.shipping_address = (await validateAddressThroughCustomers(
+        ctx,
+        body.shipping_address,
+        'shipping_address',
+      )) as unknown as Plain;
+    }
+    if (body.billing_address !== undefined && body.billing_address !== null) {
+      patch.billing_address = (await validateAddressThroughCustomers(
+        ctx,
+        body.billing_address,
+        'billing_address',
+      )) as unknown as Plain;
+    }
+    if (Object.keys(patch).length === 0) {
+      throw fail('bad_input', 'body must include email, shipping_address or billing_address');
+    }
+
+    const updated = (await ctx.sdk.data.update({
+      table: 'carts',
+      id: cartId,
+      patch,
+      expected_version: cart.version,
+    })) as Row;
+    return { status: 200, body: updated };
+  },
+
+  async putShipping(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const cartId = textOf(request?.params && (request.params as Record<string, Plain>).id, 'id');
+    const cart = await loadCart(ctx, cartId);
+    const body = asRecord(request?.body);
+    if (body === null) throw fail('bad_input', 'a JSON object body is required');
+    onlyKeys(body, ['option_id'], 'body');
+    const optionId = textOf(body.option_id, 'option_id');
+    const provider = 'shipping-manual';
+    const rates = await listShippingRates(ctx, cart, provider, [{ weight_grams: 500 }], shippingDestination(cart));
+    if (!rates.some((rate) => rate.rate_id === optionId)) {
+      throw fail('bad_input', `shipping option ${optionId} is not offered for this destination`, {
+        option_id: optionId,
+      });
+    }
+    const updated = (await ctx.sdk.data.update({
+      table: 'carts',
+      id: cartId,
+      patch: {
+        shipping_option_id: optionId,
+        shipping_provider: provider,
+      },
+      expected_version: cart.version,
+    })) as Row;
+    return { status: 200, body: updated };
+  },
+
+  async subtotal(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const body = asRecord(input) ?? {};
+    const cartId = textOf(body.cart_id, 'cart_id');
+    const cart = await loadCart(ctx, cartId);
+    const priced = await pricedLines(ctx, cart);
+    return { subtotal: priced.subtotal, currency: priced.currency };
+  },
+
+  async snapshot(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const body = asRecord(input) ?? {};
+    const cartId = textOf(body.cart_id, 'cart_id');
+    const cart = await loadCart(ctx, cartId);
+    const currency = String(cart.currency);
+    const priced = await pricedLines(ctx, cart);
+    if (priced.lines.length === 0) throw fail('bad_input', 'a cart with no lines cannot be snapshotted');
+
+    const requiresShipping = priced.lines.some((line) => variantRequiresShipping(priced.variants.get(line.variant_id)));
+    const shippingAddress = readStoredAddress(cart.shipping_address);
+    const billingAddress = readStoredAddress(cart.billing_address);
+    const shipTo = taxDestination(requiresShipping, shippingAddress, billingAddress);
+
+    type DraftLine = {
+      line_id: string;
+      variant_id: string;
+      title: string;
+      sku: string;
+      quantity: number;
+      unit_price: string;
+      includes_tax: boolean;
+      tax_class: string;
+      gross: string;
+    };
+    const draftLines: DraftLine[] = [];
+    const taxInputLines: Plain[] = [];
+    const pricedForTax: PricedLine[] = [];
+    let shippingWeight = 0;
+    for (const [index, line] of priced.lines.entries()) {
+      const variant = priced.variants.get(line.variant_id);
+      if (!variant) {
+        throw fail('not_found', `variant ${line.variant_id} was not found`, { variant_id: line.variant_id });
+      }
+      const lineId = `l${index + 1}`;
+      draftLines.push({
+        line_id: lineId,
+        variant_id: line.variant_id,
+        title: String(variant.product_title ?? ''),
+        sku: String(variant.sku ?? ''),
+        quantity: line.quantity,
+        unit_price: line.unit_price,
+        includes_tax: line.includes_tax,
+        tax_class: line.tax_class,
+        gross: line.gross,
+      });
+      taxInputLines.push({
+        line_id: lineId,
+        amount: line.gross,
+        tax_class: line.tax_class,
+        quantity: line.quantity,
+      });
+      pricedForTax.push({
+        line_id: lineId,
+        unit_price: line.unit_price,
+        quantity: line.quantity,
+        includes_tax: line.includes_tax,
+        tax_class: line.tax_class,
+      });
+      if (variantRequiresShipping(variant)) {
+        shippingWeight += Number(variant.weight_grams ?? 0) * line.quantity;
+      }
+    }
+
+    const optionId =
+      cart.shipping_option_id === null || cart.shipping_option_id === undefined
+        ? null
+        : String(cart.shipping_option_id);
+    const provider =
+      cart.shipping_provider === null || cart.shipping_provider === undefined
+        ? 'shipping-manual'
+        : String(cart.shipping_provider);
+
+    let shipping = '0';
+    let shippingProvider: string | null = null;
+    if (requiresShipping) {
+      if (shippingAddress === null) {
+        throw fail('bad_input', 'shipping_address is required', { field: 'shipping_address' });
+      }
+      if (optionId === null) {
+        throw fail('bad_input', 'a shipping option is required', { field: 'shipping_option_id' });
+      }
+      const rates = await listShippingRates(
+        ctx,
+        cart,
+        provider,
+        [{ weight_grams: shippingWeight }],
+        destinationFromAddress(shippingAddress),
+      );
+      const match = rates.find((rate) => rate.rate_id === optionId);
+      if (!match) throw fail('not_found', `shipping option ${optionId} was not found`, { option_id: optionId });
+      shipping = String(match.amount);
+      shippingProvider = provider;
+    }
+
+    const tax = (await ctx.sdk.slots.call({
+      slot: 'tax',
+      handler: 'calculate',
+      input: {
+        currency,
+        ship_to: shipTo,
+        lines: taxInputLines,
+        shipping,
+      },
+    })) as {
+      lines?: Array<{
+        line_id: string;
+        tax: string;
+        rate_bps: number;
+        name: string;
+        jurisdiction?: string | null;
+        rounding?: string;
+      }>;
+      shipping_tax?: string;
+      total_tax?: string;
+    };
+
+    const slotLines: SlotTaxLine[] = (tax.lines ?? []).map((entry) => ({
+      line_id: String(entry.line_id),
+      tax: String(entry.tax),
+      rate_bps: Number(entry.rate_bps),
+      name: String(entry.name),
+      jurisdiction: entry.jurisdiction ?? null,
+      rounding: entry.rounding,
+    }));
+    const applied = applyTax(
+      pricedForTax,
+      slotLines,
+      requiresShipping ? { amount: shipping, tax: String(tax.shipping_tax ?? '0') } : null,
+    );
+    const appliedById = new Map(applied.lines.map((line) => [line.line_id, line]));
+
+    const snapLines = draftLines.map((draft) => {
+      const taxed = appliedById.get(draft.line_id);
+      if (taxed === undefined) {
+        throw fail('internal_error', `missing tax result for line ${draft.line_id}`);
+      }
+      return {
+        line_id: draft.line_id,
+        variant_id: draft.variant_id,
+        title: draft.title,
+        sku: draft.sku,
+        quantity: draft.quantity,
+        unit_price: draft.unit_price,
+        line_total: taxed.line_total,
+        net: taxed.net,
+        tax: taxed.tax,
+        includes_tax: draft.includes_tax,
+        tax_class: draft.tax_class,
+        tax_lines: taxed.tax_lines,
+      };
+    });
+
+    const adjustmentRows = await adjustmentsFor(ctx, cartId);
+    const adjustments = adjustmentRows.map((row) => ({
+      kind: String(row.kind) as 'discount' | 'surcharge',
+      label: String(row.label),
+      amount: String(row.amount),
+      source: String(row.source),
+    }));
+    const money = totals({
+      lines: applied.lines.map((line) => ({ amount: line.net })),
+      shipping: applied.shipping,
+      tax: applied.tax_total,
+      adjustments,
+    });
+
+    return {
+      cart_id: cartId,
+      currency,
+      country: String(cart.country),
+      ship_to: shipTo,
+      requires_shipping: requiresShipping,
+      shipping_option_id: requiresShipping ? optionId : null,
+      shipping_provider: requiresShipping ? shippingProvider : null,
+      email: cart.email ?? null,
+      customer_id: cart.customer_id === null || cart.customer_id === undefined ? null : String(cart.customer_id),
+      shipping_address: shippingAddress,
+      billing_address: billingAddress,
+      lines: snapLines,
+      adjustments,
+      subtotal: money.subtotal,
+      shipping: money.shipping_total,
+      tax: money.tax_total,
+      shipping_tax: applied.shipping_tax,
+      discount_total: money.discount_total,
+      surcharge_total: money.surcharge_total,
+      total: money.total,
+    };
+  },
+
+  async setAdjustments(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const body = asRecord(input) ?? {};
+    onlyKeys(body, ['cart_id', 'source', 'adjustments'], 'input');
+    const cartId = textOf(body.cart_id, 'cart_id');
+    await loadCart(ctx, cartId);
+    const source = textOf(body.source, 'source');
+    if (source.length > 100) throw fail('bad_input', 'source must be at most 100 characters');
+    if (!Array.isArray(body.adjustments)) throw fail('bad_input', 'adjustments must be an array');
+
+    const parsed: Array<{ kind: string; label: string; amount: string }> = [];
+    for (const [index, raw] of body.adjustments.entries()) {
+      const row = asRecord(raw);
+      if (row === null) throw fail('bad_input', `adjustments[${index}] must be an object`);
+      onlyKeys(row, ['kind', 'label', 'amount'], `adjustments[${index}]`);
+      const kind = textOf(row.kind, `adjustments[${index}].kind`);
+      if (kind !== 'discount' && kind !== 'surcharge') {
+        throw fail('bad_input', `adjustments[${index}].kind must be discount or surcharge`);
+      }
+      parsed.push({
+        kind,
+        label: adjustmentLabel(row.label),
+        amount: positiveAmount(row.amount, `adjustments[${index}].amount`),
+      });
+    }
+
+    const existing = await adjustmentsFor(ctx, cartId);
+    for (const row of existing) {
+      if (String(row.source) !== source) continue;
+      await ctx.sdk.data.delete({ table: 'cart_adjustments', id: String(row.id) });
+    }
+    const inserted: Row[] = [];
+    for (const row of parsed) {
+      inserted.push(
+        (await ctx.sdk.data.insert({
+          table: 'cart_adjustments',
+          row: {
+            cart_id: cartId,
+            source,
+            kind: row.kind,
+            label: row.label,
+            amount: row.amount,
+          },
+        })) as Row,
+      );
+    }
+    return { cart_id: cartId, source, adjustments: inserted };
+  },
+
+  async createStoreCart(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const body = asRecord(request?.body);
+    if (body === null) throw fail('bad_input', 'a JSON object body is required');
+    onlyKeys(body, ['currency', 'country', 'region'], 'body');
+    const currency = currencyOf(body.currency);
+    const country = textOf(body.country, 'country').toUpperCase();
+    let region: string | null = null;
+    if (body.region !== undefined && body.region !== null) {
+      const value = textOf(body.region, 'region').toUpperCase();
+      if (!/^[A-Z0-9-]{1,10}$/.test(value)) {
+        throw fail('bad_input', 'region must be an ISO 3166-2 style code in capitals');
+      }
+      region = value;
+    }
+
+    let token: string | null = null;
+    let tokenHash: string | null = null;
+    if (CART_NEEDS_TOKEN) {
+      token = await ctx.sdk.crypto.random_bytes({ length: 32 });
+      tokenHash = await hashCartToken(ctx, token);
+    }
+
+    const created = (await ctx.sdk.data.insert({
+      table: 'carts',
+      row: {
+        currency,
+        country,
+        region,
+        shipping_option_id: null,
+        shipping_provider: null,
+        email: null,
+        shipping_address: null,
+        billing_address: null,
+        customer_id: null,
+        token_hash: tokenHash,
+      },
+    })) as Row;
+
+    const view = await storeCartView(ctx, String(created.id));
+    return {
+      status: 201,
+      headers: token === null ? {} : { 'x-cart-token': token },
+      body: view,
+    };
+  },
+
+  async getStoreCart(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const cartId = textOf(request?.params && (request.params as Record<string, Plain>).id, 'id');
+    await requireCartToken(request, ctx, cartId);
+    return { status: 200, body: await storeCartView(ctx, cartId) };
+  },
+
+  async putStoreLine(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const params = asRecord(request?.params) ?? {};
+    const cartId = textOf(params.id, 'id');
+    await requireCartToken(request, ctx, cartId);
+    await handlers.putLine(request, ctx);
+    return { status: 200, body: await storeCartView(ctx, cartId) };
+  },
+
+  async deleteStoreLine(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const params = asRecord(request?.params) ?? {};
+    const cartId = textOf(params.id, 'id');
+    await requireCartToken(request, ctx, cartId);
+    await handlers.deleteLine(request, ctx);
+    return { status: 200, body: await storeCartView(ctx, cartId) };
+  },
+
+  async putStoreAddresses(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const cartId = textOf(request?.params && (request.params as Record<string, Plain>).id, 'id');
+    await requireCartToken(request, ctx, cartId);
+    await handlers.putAddresses(request, ctx);
+    return { status: 200, body: await storeCartView(ctx, cartId) };
+  },
+
+  async putStoreShipping(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const cartId = textOf(request?.params && (request.params as Record<string, Plain>).id, 'id');
+    await requireCartToken(request, ctx, cartId);
+    await handlers.putShipping(request, ctx);
+    return { status: 200, body: await storeCartView(ctx, cartId) };
+  },
+
+  async listStoreShippingOptions(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const cartId = textOf(request?.params && (request.params as Record<string, Plain>).id, 'id');
+    const cart = await requireCartToken(request, ctx, cartId);
+    const rates = await listShippingRates(
+      ctx,
+      cart,
+      'shipping-manual',
+      [{ weight_grams: 500 }],
+      shippingDestination(cart),
+    );
+    return {
+      status: 200,
+      body: {
+        options: rates.map((rate) => ({
+          rate_id: rate.rate_id,
+          amount: rate.amount,
+          currency: rate.currency,
+          label: rate.label ?? null,
+        })),
+      },
+    };
+  },
+};

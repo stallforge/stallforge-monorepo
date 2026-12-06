@@ -170,6 +170,7 @@ if (env) {
         port,
         database: database.database,
         users: [database.runtime, database.owner],
+        container: server.containerName,
         run: server.run,
       });
       if (!pooler) {

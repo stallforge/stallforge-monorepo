@@ -1,0 +1,199 @@
+{
+  "about": "Written by hand from the response shapes in the Razorpay API documentation (see docs/plugins/payment-razorpay.md). Every identifier is fake. Never replace this with recorded live traffic.",
+  "order": {
+    "id": "order_fakeAAAA0001",
+    "entity": "order",
+    "amount": 29900,
+    "amount_paid": 0,
+    "amount_due": 29900,
+    "currency": "INR",
+    "receipt": "fake-receipt-0001",
+    "status": "created",
+    "attempts": 0,
+    "notes": [],
+    "created_at": 1893456000
+  },
+  "payment_authorized": {
+    "id": "pay_fakeBBBB0001",
+    "entity": "payment",
+    "amount": 29900,
+    "currency": "INR",
+    "status": "authorized",
+    "order_id": "order_fakeAAAA0001",
+    "method": "card",
+    "amount_refunded": 0,
+    "refund_status": null,
+    "captured": false,
+    "created_at": 1893456060
+  },
+  "payment_captured": {
+    "id": "pay_fakeBBBB0001",
+    "entity": "payment",
+    "amount": 29900,
+    "currency": "INR",
+    "status": "captured",
+    "order_id": "order_fakeAAAA0001",
+    "method": "card",
+    "amount_refunded": 0,
+    "refund_status": null,
+    "captured": true,
+    "created_at": 1893456060
+  },
+  "payment_failed": {
+    "id": "pay_fakeBBBB0001",
+    "entity": "payment",
+    "amount": 29900,
+    "currency": "INR",
+    "status": "failed",
+    "order_id": "order_fakeAAAA0001",
+    "method": "card",
+    "amount_refunded": 0,
+    "refund_status": null,
+    "captured": false,
+    "created_at": 1893456060
+  },
+  "refund": {
+    "id": "rfnd_fakeCCCC0001",
+    "entity": "refund",
+    "amount": 29900,
+    "currency": "INR",
+    "payment_id": "pay_fakeBBBB0001",
+    "status": "processed",
+    "created_at": 1893456120
+  },
+  "error_duplicate_receipt": {
+    "error": {
+      "code": "BAD_REQUEST_ERROR",
+      "description": "Duplicate request. This request has already been processed."
+    }
+  },
+  "error_not_authorized_state": {
+    "error": {
+      "code": "BAD_REQUEST_ERROR",
+      "description": "Payment is not in authorized state."
+    }
+  },
+  "error_refund_over_captured": {
+    "error": {
+      "code": "BAD_REQUEST_ERROR",
+      "description": "The refund amount provided is greater than amount captured."
+    }
+  },
+  "error_authentication": {
+    "error": {
+      "code": "BAD_REQUEST_ERROR",
+      "description": "Authentication failed"
+    }
+  },
+  "webhook_payment_authorized": {
+    "entity": "event",
+    "account_id": "acc_fakeDDDD0001",
+    "event": "payment.authorized",
+    "contains": ["payment"],
+    "payload": {
+      "payment": {
+        "entity": {
+          "id": "pay_fakeBBBB0001",
+          "entity": "payment",
+          "amount": 29900,
+          "currency": "INR",
+          "status": "authorized",
+          "order_id": "order_fakeAAAA0001",
+          "captured": false
+        }
+      }
+    },
+    "created_at": 1893456061
+  },
+  "webhook_payment_captured": {
+    "entity": "event",
+    "account_id": "acc_fakeDDDD0001",
+    "event": "payment.captured",
+    "contains": ["payment"],
+    "payload": {
+      "payment": {
+        "entity": {
+          "id": "pay_fakeBBBB0001",
+          "entity": "payment",
+          "amount": 29900,
+          "currency": "INR",
+          "status": "captured",
+          "order_id": "order_fakeAAAA0001",
+          "captured": true
+        }
+      }
+    },
+    "created_at": 1893456062
+  },
+  "webhook_payment_failed": {
+    "entity": "event",
+    "account_id": "acc_fakeDDDD0001",
+    "event": "payment.failed",
+    "contains": ["payment"],
+    "payload": {
+      "payment": {
+        "entity": {
+          "id": "pay_fakeBBBB0001",
+          "entity": "payment",
+          "amount": 29900,
+          "currency": "INR",
+          "status": "failed",
+          "order_id": "order_fakeAAAA0001",
+          "captured": false
+        }
+      }
+    },
+    "created_at": 1893456062
+  },
+  "webhook_payment_pending": {
+    "entity": "event",
+    "account_id": "acc_fakeDDDD0001",
+    "event": "payment.pending",
+    "contains": ["payment"],
+    "payload": {
+      "payment": {
+        "entity": {
+          "id": "pay_fakeBBBB0001",
+          "entity": "payment",
+          "amount": 29900,
+          "currency": "INR",
+          "status": "pending",
+          "order_id": "order_fakeAAAA0001",
+          "captured": false
+        }
+      }
+    },
+    "created_at": 1893456062
+  },
+  "webhook_order_paid": {
+    "entity": "event",
+    "account_id": "acc_fakeDDDD0001",
+    "event": "order.paid",
+    "contains": ["payment", "order"],
+    "payload": {
+      "payment": {
+        "entity": {
+          "id": "pay_fakeBBBB0001",
+          "entity": "payment",
+          "amount": 29900,
+          "currency": "INR",
+          "status": "captured",
+          "order_id": "order_fakeAAAA0001",
+          "captured": true
+        }
+      },
+      "order": {
+        "entity": {
+          "id": "order_fakeAAAA0001",
+          "entity": "order",
+          "amount": 29900,
+          "amount_paid": 29900,
+          "amount_due": 0,
+          "currency": "INR",
+          "status": "paid"
+        }
+      }
+    },
+    "created_at": 1893456063
+  }
+}

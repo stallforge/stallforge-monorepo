@@ -65,6 +65,21 @@ test('createScopeResolver and listScopes', async (t) => {
   assert.deepEqual(await listScopes(env.store), [PLATFORM_SCOPE]);
 });
 
+test('createScopeResolver.run binds a store for the async chain only', async (t) => {
+  const env = await sqliteEnv(t);
+  const resolver = createScopeResolver({ store: env.store });
+  await ensureDefaultScope(env.store, { settings: env.settings, actor: env.actor });
+  await resolver.refresh();
+  const defaults = resolver.current();
+  const other = { tenant: defaults.tenant, store: 'store_other' };
+  const seen = await resolver.run(other, async () => {
+    await Promise.resolve();
+    return resolver.current();
+  });
+  assert.deepEqual(seen, other);
+  assert.deepEqual(resolver.current(), defaults);
+});
+
 test('two concurrent ensureDefaultScope calls create one default of each', { skip: skipPg }, async (t) => {
   const slot = await openSlot();
   const database = await scratchDatabase(slot);

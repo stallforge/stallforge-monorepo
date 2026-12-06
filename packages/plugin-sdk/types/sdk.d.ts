@@ -36,6 +36,11 @@ export interface NumbersArea {
   void(input: VoidInput): Promise<VoidResult>;
 }
 
+export interface InboundArea {
+  /** Claims a provider event once for this plugin and store. The first call answers `first: true`, later calls `false`. */
+  once(input: { event_id: string }): Promise<{ first: boolean }>;
+}
+
 export interface EventsArea {
   emit(name: string, payload?: Plain): Promise<{ delivered: number }>;
   on(name: string, handler: string): Promise<null>;
@@ -105,9 +110,26 @@ export interface PluginsArea {
   call(input: PluginsCallInput): Promise<Plain>;
 }
 
+export interface StatesListResult {
+  states: string[];
+  transitions: { from: string; to: string }[];
+}
+
+export interface StatesCheckInput {
+  dimension: string;
+  from: string;
+  to: string;
+}
+
+export interface StatesArea {
+  list(dimension: string): Promise<StatesListResult>;
+  check(input: StatesCheckInput): Promise<{ allowed: true }>;
+}
+
 export interface Sdk {
   readonly data: DataArea;
   readonly numbers: NumbersArea;
+  readonly inbound: InboundArea;
   readonly events: EventsArea;
   readonly jobs: JobsArea;
   readonly settings: SettingsArea;
@@ -117,6 +139,7 @@ export interface Sdk {
   readonly i18n: I18nArea;
   readonly slots: SlotsArea;
   readonly plugins: PluginsArea;
+  readonly states: StatesArea;
 }
 
 export interface PluginContext {

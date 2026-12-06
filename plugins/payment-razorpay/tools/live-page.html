@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Razorpay test-mode checkout</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 36rem;
+        margin: 3rem auto;
+        padding: 0 1rem;
+        line-height: 1.5;
+      }
+      button {
+        font: inherit;
+        padding: 0.5rem 1.25rem;
+      }
+      #status {
+        margin-top: 1.5rem;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Razorpay test-mode checkout</h1>
+    <p>
+      This page is served on the loopback address by the live-run tool. Pay with a Razorpay test card that asks for
+      3-D Secure and choose Success on the mock bank page. The page sends the three values Checkout returns back to
+      the tool, which completes the order on the server.
+    </p>
+    <p id="order"></p>
+    <button id="pay" type="button" disabled>Pay</button>
+    <p id="status" role="status"></p>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <script>
+      const status = document.getElementById('status');
+      const pay = document.getElementById('pay');
+      const show = (text) => {
+        status.textContent = text;
+      };
+
+      async function report(path, body) {
+        const response = await fetch(path, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        return response.json();
+      }
+
+      async function main() {
+        const config = await (await fetch('/config')).json();
+        document.getElementById('order').textContent =
+          `Order ${config.order_id} for ${(config.amount / 100).toFixed(2)} ${config.currency}.`;
+        const checkout = new window.Razorpay({
+          key: config.key_id,
+          order_id: config.order_id,
+          amount: config.amount,
+          currency: config.currency,
+          name: 'Test-mode store',
+          description: 'Owner-run live checkout',
+          handler: async (answer) => {
+            show('Payment returned; completing the order on the server...');
+            const result = await report('/callback', {
+              razorpay_payment_id: answer.razorpay_payment_id,
+              razorpay_order_id: answer.razorpay_order_id,
+              razorpay_signature: answer.razorpay_signature,
+            });
+            show(result.message);
+          },
+          modal: {
+            ondismiss: () => show('Checkout was closed without paying. Press Pay to try again.'),
+          },
+        });
+        checkout.on('payment.failed', (answer) => {
+          show(`Payment failed: ${answer.error?.reason ?? 'unknown reason'}. Press Pay to try again.`);
+        });
+        pay.addEventListener('click', () => checkout.open());
+        pay.disabled = false;
+      }
+
+      main().catch(() => show('Could not load the checkout; see the terminal running the live-run tool.'));
+    </script>
+  </body>
+</html>

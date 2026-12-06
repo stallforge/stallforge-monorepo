@@ -1,18 +1,17 @@
 ---
-
 title: Tax slot
 section: Slots
 order: 30
 ---
 
-# Tax slot
+# Tax Slot
 
-One tax provider per store. It computes tax for lines in integer minor units and records placed orders. Field tables and plugin cases live in the generated [tax slot contract](../../packages/contracts/specs/slot-tax.md).
+One tax provider serves each store, computing line and shipping tax in integer minor units and recording placed orders. Field tables and plugin cases live in `packages/contracts/specs/slot-tax.md`, and the built-in provider is the [Manual Tax Plugin](../plugins/tax-manual.md).
 
-## calculate
+## Compute Line and Shipping Tax With `calculate`
 
-Computes tax for each line and for shipping. Input is currency, ship-to (country, optional ISO 3166-2 region, optional postal code), lines and optional shipping amount. Output is per-line tax (with optional jurisdiction and rounding), shipping tax and total tax. Errors: `bad_input`, `not_configured`, `unavailable`.
+`calculate` takes currency, ship-to address (`country`, optional ISO 3166-2 `region`, optional `postal_code`), lines, and optional shipping amount, returning per-line tax (with optional jurisdiction and rounding), shipping tax, and total tax. Possible errors are `bad_input`, `not_configured`, and `unavailable`.
 
-## record
+## Record Placed Order Tax With `record`
 
-Tells the provider that an order with this tax was placed. Input is order id, currency and total tax. Output is whether the record was accepted. Errors: `bad_input`, `unavailable`.
+`record` informs the provider that an order with a computed tax total was placed, taking order id, currency, and total tax, and returning whether the record was accepted or failing with `bad_input` or `unavailable`.

@@ -1,0 +1,19 @@
+{
+  "allow": [
+    "id",
+    "number",
+    "state",
+    "payment_state",
+    "currency",
+    "subtotal",
+    "shipping_total",
+    "tax_total",
+    "total",
+    "attempt_id",
+    "client",
+    "amount",
+    "status",
+    "code",
+    "redirect_url"
+  ]
+}

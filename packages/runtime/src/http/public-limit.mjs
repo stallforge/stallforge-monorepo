@@ -1,8 +1,27 @@
-// Per-process token bucket for public routes, keyed by tenant, store and client; plus the client address resolver.
+// Per-process token bucket for public and publishable routes, keyed by tenant, store, key and client IP.
 import net from 'node:net';
 import { PLATFORM_SCOPE } from '../tenancy/scope.mjs';
 
 export const DEFAULT_LIMIT = Object.freeze({ capacity: 60, perSecond: 10 });
+export const PUBLISHABLE_DEFAULT = Object.freeze({ capacity: 10, per_second: 10 });
+export const PUBLISHABLE_STRICT = Object.freeze({ capacity: 1, per_second: 1 });
+
+/** Bucket name for a limiter dimension. Always includes tenant and store. */
+export function limitBucketKey({ tenant, store, kind, id, routeId = '' }) {
+  const where = `${tenant ?? PLATFORM_SCOPE.tenant}:${store ?? PLATFORM_SCOPE.store}`;
+  const own = routeId ? `:${routeId}` : '';
+  return `${where}:${kind}:${id ?? 'unknown'}${own}`;
+}
+
+function publishableLimit(route) {
+  if (route?.rateLimit !== undefined && route?.rateLimit !== null) {
+    const per =
+      typeof route.rateLimit === 'number' ? route.rateLimit : (route.rateLimit.per_second ?? route.rateLimit.perSecond);
+    if (Number.isInteger(per) && per >= 1) return { capacity: per, per_second: per };
+  }
+  if (route?.idempotency === 'required') return { ...PUBLISHABLE_STRICT };
+  return { ...PUBLISHABLE_DEFAULT };
+}
 
 export function createPublicLimiter({
   capacity = DEFAULT_LIMIT.capacity,
@@ -14,7 +33,7 @@ export function createPublicLimiter({
 
   function take(key, limit = {}) {
     const cap = limit.capacity ?? capacity;
-    const rate = limit.per_second ?? perSecond;
+    const rate = limit.per_second ?? limit.perSecond ?? perSecond;
     const now = clock();
     let bucket = buckets.get(key);
     if (bucket === undefined) {
@@ -34,10 +53,21 @@ export function createPublicLimiter({
   }
 
   return Object.freeze({
-    check({ route, ip, scope }) {
+    check({ route, ip, scope, keyId } = {}) {
       const where = scope ?? PLATFORM_SCOPE;
-      const own = route?.rateLimit === undefined ? '' : `:${route.id}`;
-      return take(`${where.tenant}:${where.store}:${ip ?? 'unknown'}${own}`, route?.rateLimit);
+      const tenant = where.tenant ?? where.tenant_id;
+      const store = where.store ?? where.store_id;
+      const publishable = keyId !== undefined && keyId !== null;
+      const limit = publishable ? publishableLimit(route) : (route?.rateLimit ?? undefined);
+      const own = route?.rateLimit === undefined && route?.idempotency !== 'required' ? '' : (route?.id ?? '');
+
+      if (publishable) {
+        const byKey = take(limitBucketKey({ tenant, store, kind: 'key', id: keyId, routeId: own }), limit);
+        if (!byKey.allowed) return byKey;
+        return take(limitBucketKey({ tenant, store, kind: 'ip', id: ip ?? 'unknown', routeId: own }), limit);
+      }
+
+      return take(limitBucketKey({ tenant, store, kind: 'ip', id: ip ?? 'unknown', routeId: own }), limit ?? {});
     },
     size: () => buckets.size,
   });

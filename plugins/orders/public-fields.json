@@ -1,0 +1,3 @@
+{
+  "allow": ["id", "number", "state", "payment_state", "currency", "subtotal", "shipping_total", "tax_total", "total"]
+}

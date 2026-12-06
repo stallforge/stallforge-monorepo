@@ -4,9 +4,12 @@ import { createWriteBuffer } from '../cache/write-buffer.mjs';
 import { createActors } from './actors.mjs';
 import { createApiKeys } from './api-keys.mjs';
 import { createAuthorizer } from './authorize.mjs';
+import { CUSTOMER_ACTOR_TYPE, createCustomerSessions } from './customer-session.mjs';
 import { createPolicies } from './policies.mjs';
 import { createResolver } from './resolver.mjs';
 import { createRoles } from './roles.mjs';
+
+export { CUSTOMER_ACTOR_TYPE, createCustomerSessions };
 
 export function createRbac({ store, audit, cache, clock = () => new Date(), ttlSeconds = 300, bufferOptions = {} }) {
   const memory = cache ?? createMemoryCache();

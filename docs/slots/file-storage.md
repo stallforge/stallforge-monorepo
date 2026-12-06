@@ -1,46 +1,45 @@
 ---
-
 title: File storage slot
 section: Slots
 order: 20
 ---
 
-# File storage slot
+# File Storage Slot
 
-Stores files by path with base64 content, entity tags and prefix listing. Whole-file handlers sit beside streaming upload and ranged read so large files never need to live whole in memory. Field tables and plugin cases live in the generated [file-storage slot contract](../../packages/contracts/specs/slot-file-storage.md).
+File storage providers store files by path with base64 content, entity tags, and prefix listing. Whole-file handlers sit beside streaming upload and ranged read so large files never live whole in memory. Field tables and plugin cases live in `packages/contracts/specs/slot-file-storage.md`.
 
-## put
+## Store a Whole File With `put`
 
-Stores a file, replacing any earlier file at the path. Input is path, base64 content and optional content type. Output is path, size and etag. Errors: `bad_input`, `payload_too_large`.
+`put` stores a file, replacing any earlier file at the path. Input takes path, base64 content, and optional content type; output returns path, size, and etag, failing with `bad_input` or `payload_too_large`.
 
-## get
+## Read a Whole File With `get`
 
-Reads a whole file. Input is the path. Output is base64 content, content type, size and etag. Errors: `not_found`.
+`get` reads a whole file by path, returning base64 content, content type, size, and etag, or failing with `not_found`.
 
-## delete
+## Remove a File With `delete`
 
-Removes a file. Input is the path. Output is whether a file was deleted. Errors: `bad_input`.
+`delete` removes a file at a path and reports whether a file was deleted, failing with `bad_input`.
 
-## list
+## List Stored Paths With `list`
 
-Lists files under a prefix, one page at a time. Input is optional prefix, limit and cursor. Output is items and the next cursor. Errors: `bad_input`, `bad_cursor`.
+`list` pages through stored files under an optional prefix with limit and cursor, returning items and the next cursor, or failing with `bad_input` or `bad_cursor`.
 
-## beginUpload
+## Start a Chunked Upload With `beginUpload`
 
-Starts a chunked upload. Input is optional path hint and content type. Output is an upload id. Errors: `bad_input`.
+`beginUpload` starts a chunked upload from an optional path hint and content type, returning an upload id or failing with `bad_input`.
 
-## writeChunk
+## Append Upload Bytes With `writeChunk`
 
-Appends one ordered chunk. Input is upload id, offset and base64 content. Output is bytes received so far. Errors: `not_found`, `bad_input`, `payload_too_large`.
+`writeChunk` appends one ordered chunk given an upload id, offset, and base64 content, returning total bytes received so far or failing with `not_found`, `bad_input`, or `payload_too_large`.
 
-## commitUpload
+## Publish a Chunked Upload With `commitUpload`
 
-Finishes an upload and publishes the stored path. Input is upload id and optional expected size. Output is path, size and etag. Errors: `not_found`, `bad_input`, `payload_too_large`.
+`commitUpload` finishes an upload by upload id and optional expected size, returning path, size, and etag or failing with `not_found`, `bad_input`, or `payload_too_large`.
 
-## abortUpload
+## Discard an Open Upload With `abortUpload`
 
-Discards an open upload. Input is the upload id. Output is whether an upload was aborted. Errors: `bad_input`.
+`abortUpload` cancels an open upload by upload id and reports whether an upload was aborted, failing with `bad_input`.
 
-## readChunk
+## Read a Byte Range With `readChunk`
 
-Reads a byte range of a stored file. Input is path, offset and length. Output is base64 content, size, etag and content type. Errors: `not_found`, `bad_input`.
+`readChunk` reads a byte range by path, offset, and length, returning base64 content, size, etag, and content type, or failing with `not_found` or `bad_input`.

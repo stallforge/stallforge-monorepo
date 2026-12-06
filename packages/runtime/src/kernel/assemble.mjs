@@ -23,9 +23,10 @@ import { createWriteGate } from '../gate/gate.mjs';
 import { createGatedStore } from '../gate/gated-store.mjs';
 import { createMaintenance } from '../gate/maintenance.mjs';
 import { createMaintenanceRoutes } from '../gate/maintenance.routes.mjs';
-import { routes as coreRoutes } from '../http/core.routes.mjs';
+import { createCoreRoutes } from '../http/core.routes.mjs';
 import { createRouteLayer } from '../http/layer.mjs';
 import { createLifecycle } from '../http/lifecycle.mjs';
+import { createPublishableGate } from '../http/publishable.mjs';
 import { startServer } from '../http/server.mjs';
 import { createAppSwap } from '../http/swap.mjs';
 import { createLogger } from '../log/index.mjs';
@@ -45,6 +46,7 @@ import { openConnection, readConnection } from '../store/boot-connection.mjs';
 import { prepareSystemStore, readBootRecord } from '../store/index.mjs';
 import { createAnchorStore } from '../store/retired-store.mjs';
 import { ensureDefaultScope } from '../tenancy/default-scope.mjs';
+import { createStoreScopeResolver } from '../tenancy/request-scope.mjs';
 import { createConsumers } from '../worker/consumers.mjs';
 import { createBackground } from './background.mjs';
 import { checkBootRecord, tokenMatcher } from './boot-checks.mjs';
@@ -356,11 +358,27 @@ export async function createKernel(options = {}) {
         publicLimit: services.publicLimiter,
         clientIp: services.clientIp,
         requestScope: services.requestScope,
+        bindScope: (scope, fn) => services.scopeResolver.run(scope, fn),
+        resolveStoreScope: createStoreScopeResolver({ store, rbac, requestScope: services.requestScope }),
         warnings: () => instanceWarnings,
         services: { auth, setup, readiness, metricsToken: tokenMatcher(config.metricsToken) },
       });
+      const mediaGate = createPublishableGate({
+        store,
+        limiter: services.publicLimiter,
+        bindScope: (scope, fn) => services.scopeResolver.run(scope, fn),
+      });
       registerRoutes(layer, [
-        ...coreRoutes,
+        ...createCoreRoutes(() => ({
+          store,
+          apiKeys: rbac.apiKeys,
+          actors: rbac.actors,
+          settings,
+          slots: loader?.host?.slots ?? null,
+          gate: mediaGate,
+          scope: () => services.scopeSupplier('core'),
+          clock,
+        })),
         ...authRoutes,
         ...setupRoutes,
         ...activationRoutes,
@@ -399,6 +417,9 @@ export async function createKernel(options = {}) {
         backend: backendControl.backend,
         hostOptions: services.hostOptions,
         scope: services.scopeSupplier,
+        publicLimiter: services.publicLimiter,
+        bindScope: (scope, fn) => services.scopeResolver.run(scope, fn),
+        responseCache: services.responseCache,
       }),
     );
     if (loader.host?.events) services.bindEvents(loader.host.events);

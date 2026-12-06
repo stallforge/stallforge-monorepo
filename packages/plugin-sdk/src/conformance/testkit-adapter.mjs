@@ -1,19 +1,23 @@
 // The host adapter over the fake host and the testkit loader. It is the reference for every other adapter.
 import { createHost } from '../host-fake.mjs';
 import { loadPlugin, unloadPlugin } from '../loader.mjs';
+import { checkNetworkOption } from '../network-option.mjs';
 import { createLoopbackTransport } from '../transport-loopback.mjs';
 
 export function createTestkitAdapter() {
   return {
     name: 'testkit',
-    async create({ limits = {} } = {}) {
-      const host = createHost({ limits });
+    async create({ limits = {}, numberSeries = [], network } = {}) {
+      checkNetworkOption(network);
+      const host = createHost({ limits, numberSeries, ...network });
       const transport = createLoopbackTransport(host);
       const loaded = new Map();
       return {
         host,
         async load(dir) {
-          const result = await loadPlugin({ dir, host, transport });
+          // Core plugin sources may split handlers across sibling modules; the published
+          // bundle is still one file. Relative imports stay refused for production loads.
+          const result = await loadPlugin({ dir, host, transport, allowRelative: true });
           if (result.state === 'active') loaded.set(result.plugin.name, result);
           return { name: result.plugin?.name ?? null, state: result.state, code: result.code, errors: result.errors };
         },

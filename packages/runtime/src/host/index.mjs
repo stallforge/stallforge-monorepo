@@ -17,6 +17,7 @@ import { bad, HostError, toHostError } from './errors.mjs';
 import { createEvents } from './events.mjs';
 import { createJobs } from './jobs.mjs';
 import { createNetworkArea } from './network.mjs';
+import { createStatesArea } from './states.mjs';
 import { createWebhooks } from './webhooks.mjs';
 
 const platform = (_plugin) => ({ tenant: null, store: null });
@@ -94,6 +95,13 @@ export function createHostAreas({
     loader,
     scope: (plugin) => currentScope(plugin),
   });
+  const states = createStatesArea({
+    bridge: {
+      manifestOf,
+      isActive: (name) => loader.isActive(name),
+      list: () => (typeof loader.list === 'function' ? loader.list() : []),
+    },
+  });
   const sinks = new Map();
 
   async function invoke(plugin, qualified, args) {
@@ -102,7 +110,8 @@ export function createHostAreas({
     const manifest = manifestOf(plugin);
     if (manifest === null) throw new HostError('unknown_plugin', `plugin ${plugin} is not attached`);
     const needed = METHODS[qualified];
-    if (!(manifest.capabilities ?? []).includes(needed)) {
+    // A method mapped to null needs no capability (states.list / states.check).
+    if (needed !== null && !(manifest.capabilities ?? []).includes(needed)) {
       await audit.recordNow({
         actor: { type: 'plugin', id: plugin },
         action: 'capability.denied',
@@ -149,6 +158,8 @@ export function createHostAreas({
           return await slots.call(plugin, method, args);
         case 'plugins':
           return await plugins.call(plugin, method, args);
+        case 'states':
+          return await states.call(plugin, method, args);
         default:
           throw new HostError('unavailable', `area ${area} is not available`);
       }
@@ -208,6 +219,7 @@ export function createHostAreas({
     webhooks,
     secrets,
     i18n,
+    slots,
     setScope(next) {
       currentScope = typeof next === 'function' ? next : () => ({ ...next });
     },

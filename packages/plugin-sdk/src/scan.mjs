@@ -53,8 +53,12 @@ export const DRIVER_NODE_BUILTINS = Object.freeze([
   'zlib',
   'module',
 ]);
+// Built-ins a bundled file-storage plugin may import on top of the default list. Opt-in by name; the host applies it
+// only to image plugins of type file-storage.
+export const STORAGE_NODE_BUILTINS = Object.freeze(['fs', 'fs/promises', 'crypto']);
 export const SCAN_PROFILES = Object.freeze({
   'database-driver': Object.freeze({ allowNode: DRIVER_NODE_BUILTINS, allowProcessEnv: true }),
+  storage: Object.freeze({ allowNode: STORAGE_NODE_BUILTINS, allowProcessEnv: false }),
 });
 const ALLOWED_NODE = new Set(['buffer', 'util', 'events', 'path', 'url', 'assert', 'string_decoder']);
 const REGEX_AFTER = new Set([
@@ -235,11 +239,13 @@ export function scan(source, { capabilities, allowRelative = false, profile } = 
     const close = closing(k + 1);
     return close > 0 && is(close + 1, 'punct', '{');
   };
+  // The SDK root, its money helpers, and the package "imports" aliases core plugins use for those.
+  const allowedSdk = new Set([SDK_PACKAGE, `${SDK_PACKAGE}/money`, '#sdk', '#sdk/money']);
   const specifier = (value, at) => {
     imports.push(value);
     const node = value.startsWith('node:');
     const base = node ? value.slice(5) : value;
-    if (value === SDK_PACKAGE) return;
+    if (allowedSdk.has(value)) return;
     if (rules?.allowNode.includes(base)) {
       // allowed by the profile
     } else if (FORBIDDEN.has(base)) {
@@ -362,11 +368,13 @@ export function scan(source, { capabilities, allowRelative = false, profile } = 
     }
   }
 
-  const usedCapabilities = [...new Set([...used.keys()].map((key) => METHODS[key]))].sort();
+  const usedCapabilities = [
+    ...new Set([...used.keys()].map((key) => METHODS[key]).filter((capability) => capability !== null)),
+  ].sort();
   if (Array.isArray(capabilities)) {
     const declared = new Set(capabilities);
     for (const [key, at] of used)
-      if (!declared.has(METHODS[key]))
+      if (METHODS[key] !== null && !declared.has(METHODS[key]))
         add(
           errors,
           'undeclared-capability',

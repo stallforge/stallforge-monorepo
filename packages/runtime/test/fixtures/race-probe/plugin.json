@@ -1,0 +1,21 @@
+{
+  "manifest_version": 0,
+  "name": "race-probe",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "probe",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "capabilities": ["plugins:call"],
+  "dependencies": [{ "plugin": "inventory", "range": "^0.1.0" }, { "plugin": "orders", "range": "^0.1.0" }],
+  "policies": [{ "resource": "race-probe", "operations": ["run"] }],
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/call",
+      "handler": "callService",
+      "policy": "race-probe:run",
+      "idempotency": "optional"
+    }
+  ]
+}

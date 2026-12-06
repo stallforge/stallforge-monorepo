@@ -34,5 +34,6 @@ export declare function writeBundle(input: {
   manifest: Record<string, unknown>;
   bundle: Uint8Array;
   sourceTag?: string | null;
+  sourceDir?: string | null;
 }): { dir: string; entry: RegistryEntry };
 export declare function verifyBundle(dir: string): { ok: boolean; problems: string[]; entry: RegistryEntry | null };

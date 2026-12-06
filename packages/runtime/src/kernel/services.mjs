@@ -1,7 +1,9 @@
 // Kernel data-plane services: outbox, relay, queue, locks, cache, idempotency, numbers, limits and scope.
 import { randomUUID } from 'node:crypto';
 import { createMemoryCache } from '../cache/memory-cache.mjs';
+import { createInboundArea } from '../host/inbound.mjs';
 import { createClientIpResolver, createPublicLimiter } from '../http/public-limit.mjs';
+import { createResponseCache } from '../http/response-cache.mjs';
 import { createInboundEvents } from '../idempotency/inbound.mjs';
 import { createIdempotency } from '../idempotency/store.mjs';
 import { createNumbersArea } from '../numbers/area.mjs';
@@ -57,6 +59,12 @@ export function createServices({
     pollMs: config.cachePollMs ?? 1000,
     log,
   });
+  const responseCache = createResponseCache({
+    cache: sharedCache,
+    clock: () => clock().getTime(),
+  });
+  /** @type {null | (() => void)} */
+  let unwatchEvents = null;
   const idempotency = createIdempotency({ store, clock, scope: () => resolver.current() });
   const inbound = createInboundEvents({ store, clock, scope: () => resolver.current() });
   const numbers = createNumbers({ store, clock });
@@ -70,7 +78,13 @@ export function createServices({
     store,
     outbox,
     events: {
-      deliver: (envelope, opts) => liveEvents.deliver(envelope, opts),
+      deliver: (envelope, opts) => {
+        const deliverScope = opts?.scope;
+        if (deliverScope && typeof resolver.run === 'function') {
+          return resolver.run(deliverScope, () => liveEvents.deliver(envelope, opts));
+        }
+        return liveEvents.deliver(envelope, opts);
+      },
     },
     runnerId: instanceId,
     log,
@@ -103,7 +117,10 @@ export function createServices({
   const hostOptions = {
     outbox,
     tickLock: (input) => jobTicks.claim(input),
-    areas: { numbers: createNumbersArea({ numbers, scope: scopeSupplier }) },
+    areas: {
+      numbers: createNumbersArea({ numbers, scope: scopeSupplier }),
+      inbound: createInboundArea({ inbound }),
+    },
     allowRun,
   };
 
@@ -142,6 +159,7 @@ export function createServices({
     queue,
     locks,
     sharedCache,
+    responseCache,
     idempotency,
     inbound,
     numbers,
@@ -156,6 +174,18 @@ export function createServices({
     backendControl,
     bindEvents(next) {
       liveEvents = next;
+      unwatchEvents?.();
+      unwatchEvents = null;
+      if (typeof next?.watch === 'function') {
+        unwatchEvents = next.watch((envelope) => {
+          void responseCache.handleEvent(envelope.name, envelope.scope).catch((error) => {
+            log.warn('response_cache_invalidate_failed', {
+              event: envelope.name,
+              code: /** @type {{ code?: string }} */ (error)?.code ?? 'failed',
+            });
+          });
+        });
+      }
     },
   };
 }

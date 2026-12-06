@@ -57,6 +57,7 @@ export async function buildCorePlugin(dir, { run } = {}) {
     raw: result.raw,
     manifest: result.manifest,
     bundle: result.bundle,
+    sourceDir: dir,
   });
   const verified = verifyBundle(written.dir);
   if (!verified.ok) {

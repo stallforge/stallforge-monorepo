@@ -1,0 +1,25 @@
+{
+  "manifest_version": 0,
+  "name": "seam-probe",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "probe",
+  "sdk": "^0.4.0",
+  "entry": "src/index.mjs",
+  "capabilities": ["slots:call", "plugins:call"],
+  "dependencies": [
+    { "plugin": "catalog", "range": "^0.1.0" },
+    { "plugin": "pricing", "range": "^0.1.0" },
+    { "plugin": "inventory", "range": "^0.1.0" }
+  ],
+  "policies": [{ "resource": "probe", "operations": ["run"] }],
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/run",
+      "handler": "run",
+      "policy": "probe:run",
+      "idempotency": "optional"
+    }
+  ]
+}

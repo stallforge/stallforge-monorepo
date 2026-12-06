@@ -10,6 +10,9 @@
   "files": [
     "bin",
     "src",
+    "template",
+    "template/templates/_common/test",
+    "template/templates/example/test",
     "types"
   ],
   "exports": {
@@ -38,6 +41,8 @@
   "scripts": {
     "lint": "biome check --error-on-warnings .",
     "typecheck": "tsc -p tsconfig.json",
+    "templates:check": "node tools/sync-template.mjs --check",
+    "templates:write": "node tools/sync-template.mjs --write",
     "test": "node --test \"test/**/*.test.mjs\"",
     "brand:check": "node ../../scripts/brand-check.mjs --root ../..",
     "plan-ids:check": "node ../../scripts/no-plan-ids.mjs --root ../.."
@@ -45,7 +50,6 @@
   "dependencies": {
     "@stallforge/contracts": "0.4.0",
     "@stallforge/plugin-sdk": "0.4.0",
-    "@stallforge/plugin-template": "0.1.0",
     "rolldown": "1.3.4"
   },
   "repository": {

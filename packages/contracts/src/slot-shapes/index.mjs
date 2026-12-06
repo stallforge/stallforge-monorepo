@@ -128,15 +128,24 @@ export function checkShape(shape, { slots = REGISTRY.slots } = {}) {
       }
       if (stepReferences(step.input).length === 0)
         for (const text of compiled.handler(step.handler).inputProblems(step.input)) out.push(`${here}: input ${text}`);
-      if (step.expect.error !== undefined) {
-        if (!handler.errors.includes(step.expect.error))
-          out.push(`${here}: error "${step.expect.error}" is not in the handler's error list`);
-        if (step.as !== undefined) out.push(`${here}: a step that expects an error cannot be named`);
-      } else {
-        const known = new Set(Object.keys(handler.output).map((key) => key.replace(/\?$/, '')));
-        for (const key of Object.keys(step.expect.output))
+      const known = new Set(Object.keys(handler.output).map((key) => key.replace(/\?$/, '')));
+      const branches = step.expect.any_of ?? [step.expect];
+      let mayError = false;
+      for (const branch of branches) {
+        if (branch.error !== undefined) {
+          mayError = true;
+          if (!handler.errors.includes(branch.error))
+            out.push(`${here}: error "${branch.error}" is not in the handler's error list`);
+          continue;
+        }
+        const fields = branch.output ?? branch.not_output ?? {};
+        for (const key of Object.keys(fields))
           if (!known.has(key)) out.push(`${here}: "${key}" is not an output field of ${step.handler}`);
-        if (step.as !== undefined) earlier.add(step.as);
+      }
+      if (mayError) {
+        if (step.as !== undefined) out.push(`${here}: a step that expects an error cannot be named`);
+      } else if (step.as !== undefined) {
+        earlier.add(step.as);
       }
     });
   }

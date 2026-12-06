@@ -137,8 +137,9 @@ test('fake payment: the provider tokens map onto the contract, and capture then 
   const loaded = await loadPlugin({ dir: paymentDir, ...fixture });
   assert.equal(loaded.state, 'active', loaded.errors.join('; '));
   const call = (handler, input) => fixture.host.callHandler('fake-payment', handler, input);
+  let nextOrder = 1;
   const session = (method = 'automatic') =>
-    call('createSession', { order_id: 'o1', amount: '1000', currency: 'USD', capture_method: method });
+    call('createSession', { order_id: `o${nextOrder++}`, amount: '1000', currency: 'USD', capture_method: method });
   const refused = (code) => (error) => error.code === code;
 
   const declined = await session();
@@ -286,4 +287,128 @@ test('runSlotSuite hands inputDefaults to the plugin cases', async () => {
     report.results.filter((item) => item.status !== 'pass'),
     [],
   );
+});
+
+// A database plugin whose ping reports the number its one declared provider host answers.
+const FETCH_PROBE = `export default { async activate() {}, async dispose() {} };
+export const handlers = {
+  async ping(_input, ctx) {
+    const answer = await ctx.sdk.network.fetch('https://provider.invalid/ping', { response: 'text' });
+    return { ok: answer.status === 200, latency_ms: Number(answer.body_text) };
+  },
+};
+`;
+
+async function probeNetwork(network) {
+  const dir = makePluginDir({
+    manifest: baseManifest({
+      name: 'fetch-probe',
+      type: 'database',
+      entry: 'index.mjs',
+      capabilities: ['network:fetch'],
+      network: { domains: ['provider.invalid'] },
+      slots: [{ slot: 'database', mode: 'exclusive' }],
+    }),
+    files: { 'index.mjs': FETCH_PROBE },
+  });
+  const suite = pingSuite({});
+  suite.shape.handlers[0] = { ...suite.shape.handlers[0], output: { ok: 'bool', latency_ms: 'int:0' } };
+  const seen = [];
+  const results = await runPluginCases(suite, dir, {
+    network,
+    afterLoad: async (_loaded, fixture) => {
+      const original = fixture.host.callHandler.bind(fixture.host);
+      fixture.host.callHandler = async (...args) => {
+        const out = await original(...args);
+        seen.push(out.latency_ms);
+        return out;
+      };
+    },
+  });
+  return { results, seen };
+}
+
+test('the network option routes the plugin fetches of every case to the given fetchImpl', async () => {
+  const urls = [];
+  const { results, seen } = await probeNetwork({
+    fetchImpl: async (url) => {
+      urls.push(String(url));
+      return new Response('7', { status: 200 });
+    },
+  });
+  assert.deepEqual(
+    results.filter((item) => item.status !== 'pass'),
+    [],
+  );
+  assert.deepEqual(seen, [7]);
+  assert.deepEqual(urls, ['https://provider.invalid/ping']);
+});
+
+test('a network option that is not a plain object of fetchImpl and allowLoopback throws a TypeError', async () => {
+  for (const bad of [null, 'fetch', 5, ['x'], { fetchImpl: 'no' }, { allowLoopback: 'yes' }, { proxy: true }]) {
+    await assert.rejects(() => probeNetwork(bad), TypeError, JSON.stringify(bad));
+    await assert.rejects(
+      () => runSlotSuite('database', referenceDir(root, 'database'), { network: bad }),
+      TypeError,
+      JSON.stringify(bad),
+    );
+  }
+});
+
+test('shape cases support not_output and any_of branches', async () => {
+  const dir = makePluginDir({
+    manifest: baseManifest({
+      name: 'expect-probe',
+      type: 'database',
+      entry: 'index.mjs',
+      slots: [{ slot: 'database', mode: 'exclusive' }],
+    }),
+    files: {
+      'index.mjs': `export default { async activate() {}, async dispose() {} };
+export const handlers = {
+  async ping(input) {
+    if (input.connection?.local === true) throw Object.assign(new Error('nope'), { code: 'bad_input' });
+    return { ok: true, latency_ms: 4 };
+  },
+};`,
+    },
+  });
+  const base = defineSuite('database');
+  const ping = { ...base.shape.handlers.find((h) => h.name === 'ping'), output: { ok: 'bool', latency_ms: 'int:0' } };
+  const runCase = (steps) =>
+    runPluginCases(
+      {
+        ...base,
+        handlers: ['ping'],
+        shape: { ...base.shape, handlers: [ping] },
+        cases: [{ id: 'branch-probe', summary: 'checks expect branch variants', steps }],
+        extraCases: [],
+      },
+      dir,
+    );
+
+  const ok = await runCase([
+    { handler: 'ping', input: {}, expect: { not_output: { ok: false } } },
+    {
+      handler: 'ping',
+      input: {
+        connection: {
+          runtime_url: 'postgresql://app_runtime@db.invalid/shop',
+          pooled: false,
+          tls_mode: 'verify-full',
+          local: true,
+        },
+      },
+      expect: { any_of: [{ output: { ok: true } }, { error: 'bad_input' }] },
+    },
+  ]);
+  assert.equal(ok.find((item) => item.id === 'case:branch-probe').status, 'pass');
+
+  const badNot = await runCase([{ handler: 'ping', input: {}, expect: { not_output: { ok: true } } }]);
+  assert.equal(badNot.find((item) => item.id === 'case:branch-probe').status, 'fail');
+
+  const badAny = await runCase([
+    { handler: 'ping', input: {}, expect: { any_of: [{ output: { ok: false } }, { error: 'bad_input' }] } },
+  ]);
+  assert.equal(badAny.find((item) => item.id === 'case:branch-probe').status, 'fail');
 });

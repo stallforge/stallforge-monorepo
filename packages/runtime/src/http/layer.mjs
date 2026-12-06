@@ -7,7 +7,7 @@ import { silentLogger } from '../obs/log.mjs';
 import { registerHttpMetrics } from '../obs/metrics.mjs';
 import { finishSpan, withSpan } from '../obs/trace.mjs';
 import { createValidator } from '../validate/validator.mjs';
-import { canonicalBodyHash, parseJsonBody, readBody } from './body.mjs';
+import { canonicalBodyHash, parseJsonBody, readBody, streamBody } from './body.mjs';
 import { HttpError, toHttpError } from './errors.mjs';
 import { isRoute } from './route.mjs';
 
@@ -48,14 +48,16 @@ function normalizeResult(result) {
   const status = result.status ?? 200;
   if (
     typeof result !== 'object' ||
-    (result.body !== undefined && result.text !== undefined) ||
+    [result.body, result.text, result.stream].filter((part) => part !== undefined).length > 1 ||
     !Number.isInteger(status) ||
     status < 200 ||
     status > 599
   ) {
-    throw new TypeError('a handler returns { status (200 to 599), headers, body } or { status, headers, text }');
+    throw new TypeError(
+      'a handler returns { status (200 to 599), headers, body }, { status, headers, text } or { status, headers, stream }',
+    );
   }
-  return { status, headers: result.headers ?? {}, body: result.body, text: result.text };
+  return { status, headers: result.headers ?? {}, body: result.body, text: result.text, stream: result.stream };
 }
 
 function errorResult(error, requestId) {
@@ -68,7 +70,12 @@ function buildResponse(result, { requestId, versionHeaders, isPublic, replayed, 
   const headers = new Headers();
   for (const [name, value] of Object.entries(result.headers ?? {})) {
     const lower = name.toLowerCase();
-    if (RESERVED.has(lower) || (lower === 'cache-control' && !isPublic)) continue;
+    if (
+      (RESERVED.has(lower) && !(lower === 'content-length' && result.stream !== undefined)) ||
+      (lower === 'cache-control' && !isPublic)
+    ) {
+      continue;
+    }
     for (const item of [].concat(value)) headers.append(lower, String(item));
   }
   headers.set('x-content-type-options', 'nosniff');
@@ -84,6 +91,8 @@ function buildResponse(result, { requestId, versionHeaders, isPublic, replayed, 
   if (result.status !== 204 && result.status !== 304 && result.text !== undefined) {
     payload = result.text;
     if (!headers.has('content-type')) headers.set('content-type', 'text/plain; charset=utf-8');
+  } else if (result.status !== 204 && result.status !== 304 && result.stream !== undefined) {
+    payload = result.stream;
   } else if (result.status !== 204 && result.status !== 304 && result.body !== undefined) {
     payload = JSON.stringify(result.body);
     headers.set('content-type', 'application/json; charset=utf-8');
@@ -108,6 +117,8 @@ export function createRouteLayer(options = {}) {
     clientIp = (_request, env) => env?.incoming?.socket?.remoteAddress ?? null,
     publicLimit = null,
     requestScope = null,
+    bindScope = null,
+    resolveStoreScope = null,
     warnings = null,
   } = options;
   if (typeof getStage !== 'function') throw new TypeError('createRouteLayer needs getStage()');
@@ -143,6 +154,7 @@ export function createRouteLayer(options = {}) {
       path: r.path,
       stages: [...r.stages],
       policy: r.policy,
+      ...(r.policy?.publishable === true ? { embed: r.embed === true } : {}),
     }));
 
   async function deny(route, actor, requestId, reason, code, message) {
@@ -225,10 +237,11 @@ export function createRouteLayer(options = {}) {
         }
       }
 
-      const bytes = await readBody(request, route.maxBodyBytes ?? maxBodyBytes);
+      const streaming = route.bodyMode === 'stream';
+      const bytes = streaming ? new Uint8Array(0) : await readBody(request, route.maxBodyBytes ?? maxBodyBytes);
       let body;
-      if (route.bodyMode === 'raw') {
-        // The bytes stay exactly as received; the handler reads ctx.rawBody. Nothing is parsed or validated here.
+      if (route.bodyMode === 'raw' || streaming) {
+        // raw keeps the bytes for ctx.rawBody; a stream is read by the handler through ctx.bodyStream
       } else if (bytes.byteLength > 0) {
         if (entry.body === null && route.bodyMode !== 'json')
           throw new HttpError('bad_input', 'This route does not take a body.');
@@ -246,76 +259,128 @@ export function createRouteLayer(options = {}) {
       const query = check(entry.query, readQuery(request.url), 'query');
       if (entry.body !== null) body = check(entry.body, body, 'body');
 
-      if (route.policy !== null && route.policy.public !== true) {
+      // Publishable routes are authorized by the publishable gate (via route.prepare when available), not by a staff session.
+      let prepared = null;
+      let resolvedStore = null;
+      if (route.prepare) {
+        prepared = await route.prepare({
+          method: route.method,
+          headers,
+          ip,
+          host: headers.host ?? null,
+        });
+      } else if (route.policy !== null && route.policy.public !== true && route.policy.publishable !== true) {
         actor = (await resolveActor()) ?? null;
         state.actorId = actor?.id ?? null;
         if (actor === null)
           throw await deny(route, null, requestId, 'unauthenticated', 'unauthenticated', 'Sign in to use this route.');
+        if (route.scoped === true && route.scope === undefined && typeof resolveStoreScope === 'function') {
+          resolvedStore = await resolveStoreScope({ headers, actor });
+        }
         if (route.policy.permission !== undefined) {
-          const scope = route.scope === undefined ? {} : route.scope({ params, query, body });
+          const scope =
+            route.scope !== undefined
+              ? await route.scope({ params, query, body, headers, actor })
+              : resolvedStore !== null
+                ? {
+                    ...(resolvedStore.tenantId ? { tenant_id: resolvedStore.tenantId } : {}),
+                    ...(resolvedStore.storeId ? { store_id: resolvedStore.storeId } : {}),
+                  }
+                : {};
           if ((await authorize(actor, route.policy.permission, { route: route.id, scope, requestId })) !== true) {
             throw await deny(route, actor, requestId, 'forbidden', 'forbidden', 'You may not do this.');
           }
         }
-      }
-
-      let idempotencyKey = null;
-      let held = null;
-      if (route.idempotency !== 'none') {
-        const key = request.headers.get('idempotency-key');
-        if (key === null && route.idempotency === 'required')
-          throw new HttpError('idempotency_key_missing', 'This route needs an Idempotency-Key header.');
-        if (key !== null) {
-          if (!IDEMPOTENCY_KEY.test(key))
-            throw new HttpError('bad_input', 'Idempotency-Key must be 1 to 255 visible ASCII characters.');
-          idempotencyKey = key;
-          held = await idempotency?.begin({
-            key,
-            method: route.method,
-            route: route.path,
-            routeId: route.id,
-            actor,
-            bodyHash: canonicalBodyHash(body),
-            requestId,
-          });
-          if (held?.replay !== undefined) {
-            state.replayed = true;
-            return held.replay;
-          }
+        if (resolvedStore !== null && (resolvedStore.fromHeaders || actor.scope?.store_id !== undefined)) {
+          await resolvedStore.verifyActive?.();
         }
       }
 
-      const can = async (permission, scope = {}) => {
-        const who = await safeActor();
-        return who !== null && (await authorize(who, permission, { route: route.id, scope, requestId })) === true;
-      };
-      const ctx = Object.freeze({
-        requestId,
-        method: route.method,
-        route: route.path,
-        stage,
-        params,
-        query,
-        body,
-        rawBody: route.bodyMode === 'raw' ? Buffer.from(bytes) : null,
-        headers,
-        ip,
-        actor,
-        resolveActor: safeActor,
-        can,
-        idempotencyKey,
-        services: handlerServices,
-        logger: logger.child({ request_id: requestId }),
+      const activeScope =
+        prepared !== null && prepared !== undefined
+          ? { tenant: prepared.tenant, store: prepared.store }
+          : resolvedStore?.tenantId && resolvedStore?.storeId
+            ? { tenant: resolvedStore.tenantId, store: resolvedStore.storeId }
+            : null;
+      const scopeRunner = prepared?.bindScope ?? bindScope;
+      const extraHeaders = prepared?.headers ?? null;
+      const extraCtx =
+        prepared !== null && prepared !== undefined
+          ? {
+              tenant: prepared.tenant,
+              store: prepared.store,
+              ...(prepared.publishable !== undefined ? { publishable: prepared.publishable } : {}),
+            }
+          : activeScope !== null
+            ? { tenant: activeScope.tenant, store: activeScope.store, scope: activeScope }
+            : {};
+      const runScopedWork =
+        activeScope !== null && typeof scopeRunner === 'function' ? (fn) => scopeRunner(activeScope, fn) : (fn) => fn();
+      const mergeExtraHeaders = (res) =>
+        extraHeaders === null ? res : { ...res, headers: { ...(res.headers ?? {}), ...extraHeaders } };
+
+      return await runScopedWork(async () => {
+        let idempotencyKey = null;
+        let held = null;
+        if (route.idempotency !== 'none') {
+          const key = request.headers.get('idempotency-key');
+          if (key === null && route.idempotency === 'required')
+            throw new HttpError('idempotency_key_missing', 'This route needs an Idempotency-Key header.');
+          if (key !== null) {
+            if (!IDEMPOTENCY_KEY.test(key))
+              throw new HttpError('bad_input', 'Idempotency-Key must be 1 to 255 visible ASCII characters.');
+            idempotencyKey = key;
+            held = await idempotency?.begin({
+              key,
+              method: route.method,
+              route: route.path,
+              routeId: route.id,
+              actor,
+              bodyHash: canonicalBodyHash(body),
+              requestId,
+            });
+            if (held?.replay !== undefined) {
+              state.replayed = true;
+              return mergeExtraHeaders(held.replay);
+            }
+          }
+        }
+
+        const can = async (permission, scope = {}) => {
+          const who = await safeActor();
+          return who !== null && (await authorize(who, permission, { route: route.id, scope, requestId })) === true;
+        };
+        const ctx = Object.freeze({
+          requestId,
+          method: route.method,
+          route: route.path,
+          stage,
+          params,
+          query,
+          body,
+          rawBody: route.bodyMode === 'raw' ? Buffer.from(bytes) : null,
+          bodyStream: streaming ? streamBody(request, { maxBytes: route.maxBodyBytes, signal: request.signal }) : null,
+          headers,
+          ip,
+          actor,
+          resolveActor: safeActor,
+          can,
+          idempotencyKey,
+          services: handlerServices,
+          logger: logger.child({ request_id: requestId }),
+          ...extraCtx,
+        });
+        let result;
+        try {
+          result = normalizeResult(await route.handler(ctx));
+        } catch (error) {
+          await held?.release();
+          throw error;
+        }
+        const finalResult = mergeExtraHeaders(result);
+        if (held) await (finalResult.status >= 500 ? held.release() : held.complete(finalResult));
+        return finalResult;
       });
-      let result;
-      try {
-        result = normalizeResult(await route.handler(ctx));
-      } catch (error) {
-        await held?.release();
-        throw error;
-      }
-      if (held) await (result.status >= 500 ? held.release() : held.complete(result));
-      return result;
     } catch (error) {
       const failure = toHttpError(error);
       if (failure.code === 'internal_error')
@@ -335,7 +400,7 @@ export function createRouteLayer(options = {}) {
     const response = buildResponse(result, {
       requestId,
       versionHeaders: state.versionHeaders,
-      isPublic: route?.policy?.public === true,
+      isPublic: route?.policy?.public === true || route?.policy?.publishable === true,
       replayed: state.replayed,
       warningList,
     });

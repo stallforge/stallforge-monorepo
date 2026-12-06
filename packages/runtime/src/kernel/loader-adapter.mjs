@@ -3,12 +3,28 @@
 import { createSqliteDataBackend } from '../data/sqlite-backend.mjs';
 import { createHostAreas } from '../host/index.mjs';
 import { createWebhookRoutes } from '../host/webhook.routes.mjs';
+import { createPublishableGate } from '../http/publishable.mjs';
 import { createLoader } from '../loader/index.mjs';
 import { createSettings } from '../settings/settings.mjs';
 import { createKernelExtension } from './extension.mjs';
 
 export function createKernelLoader(context, options = {}) {
-  const { config, logger, store, audit, rbac, vault, registerRoutes, clock, stage, dormancy, allowRun } = context;
+  const {
+    config,
+    logger,
+    store,
+    audit,
+    rbac,
+    vault,
+    registerRoutes,
+    clock,
+    stage,
+    dormancy,
+    allowRun,
+    publicLimiter = null,
+    bindScope = null,
+    responseCache = null,
+  } = context;
   const {
     network = {},
     backend = context.backend ?? createSqliteDataBackend({ store, clock }),
@@ -25,6 +41,7 @@ export function createKernelLoader(context, options = {}) {
   const bridge = {
     manifestOf: (name) => core.manifestOf(name),
     isActive: (name) => core.get(name)?.state === 'active',
+    list: () => core.list().map((plugin) => plugin.name),
     call: (plugin, handler, input) => core.callHandler(plugin, handler, input),
     claimants: (slot) =>
       core
@@ -56,6 +73,7 @@ export function createKernelLoader(context, options = {}) {
   const parts = { limits, host, audit, log: logger, getLoader: () => api, config, store, stage };
   const ext = extension === null ? {} : extension(parts);
 
+  const publishableGate = createPublishableGate({ store, limiter: publicLimiter, bindScope });
   core = createLoader({
     store,
     audit,
@@ -73,6 +91,8 @@ export function createKernelLoader(context, options = {}) {
     invoke: host.invoke,
     onDetached: (name) => host.detach(name),
     timerCount: ext.timerCount,
+    publishableGate,
+    responseCache,
     log: logger,
     clock,
   });

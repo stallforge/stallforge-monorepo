@@ -1,0 +1,119 @@
+{
+  "manifest_version": 0,
+  "name": "inventory",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "inventory",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": ["data:own", "events:emit", "settings:read"],
+  "policies": [{ "resource": "inventory", "operations": ["write", "read"] }],
+  "settings": [
+    {
+      "key": "hold_checkout_seconds",
+      "type": "number",
+      "label": "Checkout hold in seconds",
+      "default": 900
+    },
+    {
+      "key": "hold_pending_seconds",
+      "type": "number",
+      "label": "Pending payment hold in seconds",
+      "default": 259200
+    }
+  ],
+  "tables": [
+    {
+      "name": "locations",
+      "columns": [
+        { "name": "name", "type": "text" },
+        { "name": "priority", "type": "integer" },
+        { "name": "active", "type": "boolean" }
+      ],
+      "unique": [["name"]],
+      "indexes": [{ "columns": ["priority"] }]
+    },
+    {
+      "name": "levels",
+      "columns": [
+        { "name": "variant_id", "type": "text" },
+        { "name": "location_id", "type": "text" },
+        { "name": "available", "type": "integer" },
+        { "name": "manage_inventory", "type": "boolean" },
+        { "name": "allow_backorder", "type": "boolean" }
+      ],
+      "unique": [["variant_id", "location_id"]],
+      "indexes": [{ "columns": ["variant_id"] }, { "columns": ["location_id"] }]
+    },
+    {
+      "name": "reservations",
+      "columns": [
+        { "name": "attempt_id", "type": "text" },
+        { "name": "variant_id", "type": "text" },
+        { "name": "location_id", "type": "text" },
+        { "name": "quantity", "type": "integer" },
+        { "name": "state", "type": "text" },
+        { "name": "expires_at", "type": "timestamp_iso" },
+        { "name": "backorder", "type": "boolean" },
+        { "name": "hold_kind", "type": "text", "nullable": true }
+      ],
+      "unique": [["attempt_id", "variant_id"]],
+      "indexes": [{ "columns": ["attempt_id"] }, { "columns": ["state"] }, { "columns": ["expires_at"] }]
+    },
+    {
+      "name": "movements",
+      "columns": [
+        { "name": "variant_id", "type": "text" },
+        { "name": "location_id", "type": "text" },
+        { "name": "delta", "type": "integer" },
+        { "name": "reason", "type": "text" },
+        { "name": "ref", "type": "text" }
+      ],
+      "indexes": [{ "columns": ["variant_id"] }, { "columns": ["ref"] }]
+    }
+  ],
+  "events": { "emits": ["stock.changed"] },
+  "routes": [
+    {
+      "method": "PUT",
+      "path": "/levels",
+      "handler": "putLevel",
+      "policy": "inventory:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/levels",
+      "handler": "getLevels",
+      "policy": "inventory:read"
+    },
+    {
+      "method": "GET",
+      "path": "/movements",
+      "handler": "getMovements",
+      "policy": "inventory:read"
+    },
+    {
+      "method": "PUT",
+      "path": "/locations",
+      "handler": "putLocation",
+      "policy": "inventory:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/locations",
+      "handler": "getLocations",
+      "policy": "inventory:read"
+    }
+  ],
+  "services": [
+    { "name": "reserve", "handler": "reserve" },
+    { "name": "release", "handler": "release" },
+    { "name": "commit", "handler": "commit" },
+    { "name": "extend_hold", "handler": "extendHold" },
+    { "name": "sweep_expired", "handler": "sweepExpired" }
+  ],
+  "jobs": [{ "id": "expire-holds", "handler": "expireHoldsJob", "every_ms": 60000 }]
+}
