@@ -57,6 +57,10 @@ The built-in rate table, tax classes, includes-tax prices and shipping tax class
 
 Zones, flat / free-over / pickup options and the server-side threshold are documented in [Manual shipping plugin](plugins/shipping-manual.md).
 
+## Cart
+
+Cart lines, addresses, the no-shipping rule, quantity rules, adjustment lines and the server-side snapshot are documented in [Cart plugin](plugins/cart.md).
+
 ## Customers
 
 Customer and address fields, guest checkout, built-in address validation and the customer session token model are documented in [Customers plugin](plugins/customers.md).
