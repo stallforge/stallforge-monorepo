@@ -83,3 +83,15 @@ Each placed order draws a customer-facing number from a per-store series: `order
 ## Staff Drafts
 
 `POST /orders/draft` (policy `orders:write`, idempotency required) with `{ cart_id }` snapshots the cart and writes an order in state `draft` with its lines and a `draft_created` change. The draft has no number, no stock reservation and no payment row. `POST /orders/:id/convert` (same policy, idempotency required) with `{ payment: { provider, token } }` reserves stock, authorizes payment, allocates a number and moves the order from `draft` to `open` through the validated transition. A short stock line is `conflict` and leaves the draft unchanged. Converting a non-draft order is `conflict`; the same idempotency key twice returns the same result. `DELETE /orders/:id` removes a draft and its child rows; any other state is `conflict`.
+
+## Try It
+
+With PostgreSQL 18 available and `PG_TEST_URL` plus `PG_PLUGIN_BUNDLE` set (the same values the runtime e2e suite uses), run:
+
+```bash
+npm run test:e2e -w @stallforge/runtime
+```
+
+That suite includes `orders.e2e.test.mjs`, which proves checkout states and ledgers, pending payment with `payment_event`, the three capture modes, refunds, test-mode purge, and draft conversion on PostgreSQL.
+
+See also [Cart](cart.md) for the priced snapshot drafts and checkout use, and [Start here](../start-here.md) for running the local suite.
