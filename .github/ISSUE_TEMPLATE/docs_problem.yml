@@ -1,0 +1,31 @@
+name: Documentation problem
+description: A page is wrong, unclear, out of date or missing.
+title: "docs: "
+labels: ["documentation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not post secrets, keys, tokens or real customer data in this issue. Use obviously fake test data.
+        Do not report a security vulnerability here. Follow [the security policy](https://github.com/stallforge/stallforge-monorepo/security/policy) and report it privately.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version or commit hash of the documentation you read.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: The page you read and the steps you followed.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What the page should have said or done, and what happened instead.
+    validations:
+      required: true

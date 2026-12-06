@@ -83,6 +83,10 @@ The local feed notification channel and the [Notification slot](slots/notificati
 
 The six core extension contracts cover [Database slot](slots/database.md), [Payment slot](slots/payment.md), [Fulfillment slot](slots/fulfillment.md), [Tax slot](slots/tax.md), [Notification slot](slots/notification.md), and [File storage slot](slots/file-storage.md). Contract suites, the slot coverage check, and the two-tenant PostgreSQL commerce verification run are documented in [Testing and verification](testing.md).
 
+## The alpha
+
+The platform is in an invite-only alpha. [The invite-only alpha](alpha.md) says what you can rely on and how to report a problem.
+
 ## About the name
 
 Stallforge is a placeholder product name until the owner confirms it is final.
