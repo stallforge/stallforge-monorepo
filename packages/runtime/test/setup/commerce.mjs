@@ -286,6 +286,41 @@ export async function bootCommerce(t, options = {}) {
 }
 
 /**
+ * Store validated cart addresses (and optional email) for checkout and snapshot.
+ * @param {{ call: Function }} commerce
+ * @param {string} cartId
+ * @param {{ email?: string, country?: string, region?: string | null, postal_code?: string, city?: string, shipping_only?: boolean, billing_only?: boolean }} [opts]
+ */
+export async function putCartAddresses(commerce, cartId, opts = {}) {
+  const country = opts.country ?? 'US';
+  const region = opts.region === undefined ? (country === 'US' ? 'US-CA' : null) : opts.region;
+  const address = {
+    first_name: 'Ada',
+    last_name: 'Lovelace',
+    line1: '1 Main St',
+    city: opts.city ?? (country === 'US' ? 'Sacramento' : 'City'),
+    postal_code: opts.postal_code ?? (country === 'US' ? '95814' : '00000'),
+    country,
+    ...(region ? { region } : {}),
+  };
+  /** @type {Record<string, unknown>} */
+  const body = { email: opts.email ?? 'buyer@example.com' };
+  if (opts.billing_only) {
+    body.billing_address = address;
+  } else if (opts.shipping_only) {
+    body.shipping_address = address;
+  } else {
+    body.shipping_address = address;
+    body.billing_address = address;
+  }
+  const answer = await commerce.call('PUT', `/plugins/cart/carts/${cartId}/addresses`, { body });
+  if (answer.status !== 200) {
+    throw new Error(`put cart addresses failed: ${await answer.clone().text()}`);
+  }
+  return answer;
+}
+
+/**
  * Create a country zone and a flat shipping option. Returns `{ zoneId, optionId }`.
  * @param {{ call: Function }} commerce
  * @param {{ countries?: string[], regions?: string[], amount?: string, currency?: string, label?: string, estimated_days?: number | null, type?: string, threshold?: string, location_id?: string, sort?: number }} [opts]

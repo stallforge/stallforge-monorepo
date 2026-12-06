@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { bootCommerce, seedManualShipping, skipPg } from '../setup/commerce.mjs';
+import { bootCommerce, putCartAddresses, seedManualShipping, skipPg } from '../setup/commerce.mjs';
 
 const BUNDLE = process.env.PG_PLUGIN_BUNDLE ?? '';
 
@@ -169,6 +169,12 @@ test('tax: rate table, classes and stored tax lines through checkout on PostgreS
   await commerce.call('PUT', `/plugins/cart/carts/${cartKaId}/shipping`, {
     body: { option_id: inOptionId },
   });
+  await putCartAddresses(commerce, cartKaId, {
+    country: 'IN',
+    region: 'IN-KA',
+    postal_code: '560001',
+    city: 'Bengaluru',
+  });
 
   const orderKa = await placeOrder(commerce, {
     cartId: cartKaId,
@@ -203,6 +209,7 @@ test('tax: rate table, classes and stored tax lines through checkout on PostgreS
   await commerce.call('PUT', `/plugins/cart/carts/${cartUsId}/shipping`, {
     body: { option_id: usOptionId },
   });
+  await putCartAddresses(commerce, cartUsId);
   const orderUs = await placeOrder(commerce, {
     cartId: cartUsId,
     key: `tax-us-${randomBytes(3).toString('hex')}`,
@@ -246,6 +253,12 @@ test('tax: rate table, classes and stored tax lines through checkout on PostgreS
   });
   await commerce.call('PUT', `/plugins/cart/carts/${cartIncId}/shipping`, {
     body: { option_id: inOptionId },
+  });
+  await putCartAddresses(commerce, cartIncId, {
+    country: 'IN',
+    region: null,
+    postal_code: '560001',
+    city: 'Bengaluru',
   });
   const orderInc = await placeOrder(commerce, {
     cartId: cartIncId,

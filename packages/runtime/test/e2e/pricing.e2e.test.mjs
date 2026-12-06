@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { bootCommerce, seedManualShipping, skipPg } from '../setup/commerce.mjs';
+import { bootCommerce, putCartAddresses, seedManualShipping, skipPg } from '../setup/commerce.mjs';
 
 const BUNDLE = process.env.PG_PLUGIN_BUNDLE ?? '';
 
@@ -73,6 +73,7 @@ async function makeCart(commerce, variantId, quantity, optionId) {
   await commerce.call('PUT', `/plugins/cart/carts/${cartId}/shipping`, {
     body: { option_id: optionId },
   });
+  await putCartAddresses(commerce, cartId);
   return cartId;
 }
 
@@ -142,20 +143,23 @@ test('pricing: tiers, quantity rules and price.changed through checkout on Postg
   const ordersBefore = await commerce.readRows('orders', 'orders', {});
   const orderCountBefore = ordersBefore.items.length;
 
-  const cartBad = await makeCart(commerce, variantId, 3, optionId);
-  const refuseKey = `prc-bad-${randomBytes(4).toString('hex')}`;
-  const refused = await commerce.call('POST', '/plugins/orders/checkout', {
-    headers: { 'Idempotency-Key': refuseKey },
-    body: { cart_id: cartBad, payment: { provider: 'payment-manual', token: 'test' } },
+  const cartBadRes = await commerce.call('POST', '/plugins/cart/carts', {
+    body: { currency: 'USD', country: 'US' },
+  });
+  assert.equal(cartBadRes.status, 201, await cartBadRes.clone().text());
+  const cartBad = (await cartBadRes.json()).id;
+  const refused = await commerce.call('POST', `/plugins/cart/carts/${cartBad}/lines`, {
+    body: { variant_id: variantId, quantity: 3 },
   });
   assert.equal(refused.status, 400, await refused.clone().text());
   const refusedBody = await refused.json();
   assert.equal(refusedBody.error?.code, 'bad_input');
+  assert.match(String(refusedBody.error?.message ?? ''), new RegExp(variantId));
 
   const ordersAfter = await commerce.readRows('orders', 'orders', {});
   assert.equal(ordersAfter.items.length, orderCountBefore);
-  const reservations = await commerce.readRows('inventory', 'reservations', { attempt_id: refuseKey });
-  assert.equal(reservations.items.length, 0);
+  const reservations = await commerce.readRows('inventory', 'reservations', {});
+  assert.equal(reservations.items.filter((row) => String(row.cart_id ?? '') === cartBad).length, 0);
   const afterRefuse = await commerce.readRows('inventory', 'levels', { variant_id: variantId });
   assert.equal(afterRefuse.items[0].available, availableBefore);
 

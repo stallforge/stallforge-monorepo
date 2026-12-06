@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { bootCommerce, seedManualShipping, skipPg } from '../setup/commerce.mjs';
+import { bootCommerce, putCartAddresses, seedManualShipping, skipPg } from '../setup/commerce.mjs';
 
 const BUNDLE = process.env.PG_PLUGIN_BUNDLE ?? '';
 
@@ -76,6 +76,7 @@ test('checkout: place an order on PostgreSQL with replay and failure paths', {
   await commerce.call('PUT', `/plugins/cart/carts/${cartId}/shipping`, {
     body: { option_id: optionId },
   });
+  await putCartAddresses(commerce, cartId);
 
   const snap = await commerce.callService('cart', 'snapshot', { cart_id: cartId });
   assert.equal(snap.lines[0].unit_price, '1999');
@@ -188,6 +189,7 @@ test('checkout: place an order on PostgreSQL with replay and failure paths', {
   await commerce.call('PUT', `/plugins/cart/carts/${cart2Id}/shipping`, {
     body: { option_id: optionId },
   });
+  await putCartAddresses(commerce, cart2Id);
   const repriceKey = `reprice-${randomBytes(3).toString('hex')}`;
   const repriced = await commerce.call('POST', '/plugins/orders/checkout', {
     headers: { 'Idempotency-Key': repriceKey },
@@ -208,6 +210,7 @@ test('checkout: place an order on PostgreSQL with replay and failure paths', {
   await commerce.call('PUT', `/plugins/cart/carts/${cart3Id}/shipping`, {
     body: { option_id: optionId },
   });
+  await putCartAddresses(commerce, cart3Id);
   const beforeFail = await commerce.readRows('inventory', 'levels', { variant_id: variantId });
   const availableBefore = beforeFail.items[0].available;
   const failKey = `fail-${randomBytes(3).toString('hex')}`;

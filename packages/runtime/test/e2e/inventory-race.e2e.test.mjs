@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { bootCommerce, seedManualShipping, skipPg } from '../setup/commerce.mjs';
+import { bootCommerce, putCartAddresses, seedManualShipping, skipPg } from '../setup/commerce.mjs';
 
 const BUNDLE = process.env.PG_PLUGIN_BUNDLE ?? '';
 
@@ -60,15 +60,7 @@ async function seedSellable(commerce, opts = {}) {
     },
   });
 
-  const { optionId } = await seedManualShipping(commerce, {
-    label: `Flat ${randomBytes(2).toString('hex')}`,
-    amount: '100',
-    currency: 'USD',
-    estimated_days: 2,
-    countries: ['US'],
-  });
-
-  return { variantId, optionId, sku };
+  return { variantId, sku };
 }
 
 /**
@@ -81,12 +73,15 @@ async function seedCart(commerce, { variantId, optionId, quantity = 1 }) {
   });
   assert.equal(cartRes.status, 201, await cartRes.clone().text());
   const cartId = (await cartRes.json()).id;
-  await commerce.call('POST', `/plugins/cart/carts/${cartId}/lines`, {
+  const lined = await commerce.call('POST', `/plugins/cart/carts/${cartId}/lines`, {
     body: { variant_id: variantId, quantity },
   });
-  await commerce.call('PUT', `/plugins/cart/carts/${cartId}/shipping`, {
+  assert.ok(lined.status === 200 || lined.status === 201, await lined.clone().text());
+  await putCartAddresses(commerce, cartId);
+  const shipped = await commerce.call('PUT', `/plugins/cart/carts/${cartId}/shipping`, {
     body: { option_id: optionId },
   });
+  assert.equal(shipped.status, 200, await shipped.clone().text());
   return cartId;
 }
 
@@ -97,9 +92,18 @@ test('inventory race: concurrent holds, priority order and expiry on PostgreSQL'
   const commerce = await bootCommerce(t);
   const scope = commerce.scope();
 
+  // One US zone for the whole boot so later cases do not hide the option behind an older zone.
+  const { optionId } = await seedManualShipping(commerce, {
+    label: `Flat ${randomBytes(2).toString('hex')}`,
+    amount: '100',
+    currency: 'USD',
+    estimated_days: 2,
+    countries: ['US'],
+  });
+
   // --- twenty concurrent checkouts for five units ---
   {
-    const { variantId, optionId } = await seedSellable(commerce, { stock: 5 });
+    const { variantId } = await seedSellable(commerce, { stock: 5 });
     const carts = await Promise.all(
       Array.from({ length: 20 }, () => seedCart(commerce, { variantId, optionId, quantity: 1 })),
     );
@@ -132,7 +136,7 @@ test('inventory race: concurrent holds, priority order and expiry on PostgreSQL'
 
   // --- priority order and no split under concurrency ---
   {
-    const { variantId, optionId } = await seedSellable(commerce, { stock: 0 });
+    const { variantId } = await seedSellable(commerce, { stock: 0 });
     await commerce.call('PUT', '/plugins/inventory/locations', {
       body: { name: 'overflow', priority: 1, active: true },
     });

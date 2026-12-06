@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { bootCommerce, seedManualShipping, skipPg } from '../setup/commerce.mjs';
+import { bootCommerce, putCartAddresses, seedManualShipping, skipPg } from '../setup/commerce.mjs';
 
 const BUNDLE = process.env.PG_PLUGIN_BUNDLE ?? '';
 
@@ -180,6 +180,7 @@ test('customers: addresses, guest validate, duplicate email, scope and guest che
   await commerce.call('PUT', `/plugins/cart/carts/${cartId}/shipping`, {
     body: { option_id: optionId },
   });
+  await putCartAddresses(commerce, cartId);
 
   const key = `cus-${randomBytes(4).toString('hex')}`;
   const orderRes = await commerce.call('POST', '/plugins/orders/checkout', {

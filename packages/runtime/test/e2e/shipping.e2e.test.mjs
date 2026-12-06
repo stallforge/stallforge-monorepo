@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { bootCommerce, skipPg } from '../setup/commerce.mjs';
+import { bootCommerce, putCartAddresses, skipPg } from '../setup/commerce.mjs';
 
 const BUNDLE = process.env.PG_PLUGIN_BUNDLE ?? '';
 
@@ -69,6 +69,12 @@ async function makeCart(commerce, { variantId, quantity, country = 'US', region 
   const cartId = (await cartRes.json()).id;
   await commerce.call('POST', `/plugins/cart/carts/${cartId}/lines`, {
     body: { variant_id: variantId, quantity },
+  });
+  await putCartAddresses(commerce, cartId, {
+    country,
+    region: region ?? (country === 'US' ? 'US-CA' : null),
+    postal_code: country === 'US' ? '95814' : '100-0001',
+    city: country === 'US' ? 'Sacramento' : 'Tokyo',
   });
   return cartId;
 }
@@ -167,11 +173,12 @@ test('shipping: zones, free-over threshold, pickup and unmatched destination on 
   const orderPickup = await placeOrder(commerce, cartPickup, `shp-pickup-${randomBytes(3).toString('hex')}`);
   assert.equal(shippingTotal(orderPickup), '0');
 
-  // 4) Destination no zone covers: empty rates and option selection refused (no order placed).
+  // 4) Destination no zone covers: option selection refused; snapshot without an option is bad_input.
   const cartNone = await makeCart(commerce, { variantId, quantity: 1, country: 'JP' });
-  const snapNone = await commerce.callService('cart', 'snapshot', { cart_id: cartNone });
-  assert.equal(snapNone.shipping_option_id, null);
-  assert.equal(snapNone.shipping, '0');
+  await assert.rejects(
+    () => commerce.callService('cart', 'snapshot', { cart_id: cartNone }),
+    (error) => error?.code === 'bad_input' || String(error?.message ?? error).includes('shipping option'),
+  );
   const refused = await commerce.call('PUT', `/plugins/cart/carts/${cartNone}/shipping`, {
     body: { option_id: flatId },
   });
