@@ -26,6 +26,7 @@ import { createMaintenanceRoutes } from '../gate/maintenance.routes.mjs';
 import { createCoreRoutes } from '../http/core.routes.mjs';
 import { createRouteLayer } from '../http/layer.mjs';
 import { createLifecycle } from '../http/lifecycle.mjs';
+import { createPublishableGate } from '../http/publishable.mjs';
 import { startServer } from '../http/server.mjs';
 import { createAppSwap } from '../http/swap.mjs';
 import { createLogger } from '../log/index.mjs';
@@ -359,8 +360,21 @@ export async function createKernel(options = {}) {
         warnings: () => instanceWarnings,
         services: { auth, setup, readiness, metricsToken: tokenMatcher(config.metricsToken) },
       });
+      const mediaGate = createPublishableGate({
+        store,
+        limiter: services.publicLimiter,
+        bindScope: (scope, fn) => services.scopeResolver.run(scope, fn),
+      });
       registerRoutes(layer, [
-        ...createCoreRoutes(() => ({ store, apiKeys: rbac.apiKeys, actors: rbac.actors })),
+        ...createCoreRoutes(() => ({
+          store,
+          apiKeys: rbac.apiKeys,
+          actors: rbac.actors,
+          settings,
+          slots: loader?.host?.slots ?? null,
+          gate: mediaGate,
+          clock,
+        })),
         ...authRoutes,
         ...setupRoutes,
         ...activationRoutes,

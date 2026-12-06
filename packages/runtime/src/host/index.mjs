@@ -219,6 +219,7 @@ export function createHostAreas({
     webhooks,
     secrets,
     i18n,
+    slots,
     setScope(next) {
       currentScope = typeof next === 'function' ? next : () => ({ ...next });
     },
