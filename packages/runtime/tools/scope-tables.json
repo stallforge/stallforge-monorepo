@@ -119,6 +119,14 @@
     {
       "table": "job_ticks",
       "reason": "instance-level once-per-tick job ledger"
+    },
+    {
+      "table": "publishable_keys",
+      "reason": "looked up by key hash before a store scope exists"
+    },
+    {
+      "table": "store_hosts",
+      "reason": "looked up by request host before a store scope exists"
     }
   ]
 }
