@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { bootCommerce, skipPg } from '../setup/commerce.mjs';
+import { bootCommerce, seedManualShipping, skipPg } from '../setup/commerce.mjs';
 
 const BUNDLE = process.env.PG_PLUGIN_BUNDLE ?? '';
 
@@ -139,29 +139,20 @@ test('tax: rate table, classes and stored tax lines through checkout on PostgreS
   await seedStock(commerce, standardVariantId);
   await seedStock(commerce, reducedVariantId);
 
-  const inOption = await commerce.call('PUT', '/plugins/shipping-manual/options', {
-    body: {
-      label: 'IN Flat',
-      amount: '100',
-      currency: 'INR',
-      estimated_days: 3,
-      countries: ['IN'],
-    },
+  const { optionId: inOptionId } = await seedManualShipping(commerce, {
+    label: 'IN Flat',
+    amount: '100',
+    currency: 'INR',
+    estimated_days: 3,
+    countries: ['IN'],
   });
-  assert.equal(inOption.status, 201, await inOption.clone().text());
-  const inOptionId = (await inOption.json()).id;
-
-  const usOption = await commerce.call('PUT', '/plugins/shipping-manual/options', {
-    body: {
-      label: 'US Flat',
-      amount: '100',
-      currency: 'INR',
-      estimated_days: 5,
-      countries: ['US'],
-    },
+  const { optionId: usOptionId } = await seedManualShipping(commerce, {
+    label: 'US Flat',
+    amount: '100',
+    currency: 'INR',
+    estimated_days: 5,
+    countries: ['US'],
   });
-  assert.equal(usOption.status, 201, await usOption.clone().text());
-  const usOptionId = (await usOption.json()).id;
 
   // Regional destination: standard picks IN-KA at 2000 bps; reduced picks country-wide 500.
   const cartKa = await commerce.call('POST', '/plugins/cart/carts', {

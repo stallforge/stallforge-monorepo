@@ -79,6 +79,14 @@ async function seedCart(host: Host, sku: string, amount: string, quantity = 1) {
       allow_backorder: false,
     },
   });
+  const zone = await host.callRoute('shipping-manual', {
+    method: 'PUT',
+    path: '/zones',
+    params: {},
+    query: {},
+    headers: {},
+    body: { name: 'US', countries: ['US'] },
+  });
   const option = await host.callRoute('shipping-manual', {
     method: 'PUT',
     path: '/options',
@@ -86,11 +94,12 @@ async function seedCart(host: Host, sku: string, amount: string, quantity = 1) {
     query: {},
     headers: {},
     body: {
+      zone_id: (zone.body as { id: string }).id,
+      type: 'flat',
       label: 'US Flat',
       amount: '500',
       currency: 'USD',
       estimated_days: 3,
-      countries: ['US'],
     },
   });
   const optionId = (option.body as { id: string }).id;

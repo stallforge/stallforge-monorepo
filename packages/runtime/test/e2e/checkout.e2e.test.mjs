@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { bootCommerce, skipPg } from '../setup/commerce.mjs';
+import { bootCommerce, seedManualShipping, skipPg } from '../setup/commerce.mjs';
 
 const BUNDLE = process.env.PG_PLUGIN_BUNDLE ?? '';
 
@@ -56,17 +56,13 @@ test('checkout: place an order on PostgreSQL with replay and failure paths', {
       allow_backorder: false,
     },
   });
-  const optionRes = await commerce.call('PUT', '/plugins/shipping-manual/options', {
-    body: {
-      label: 'US Flat',
-      amount: '599',
-      currency: 'USD',
-      estimated_days: 3,
-      countries: ['US'],
-    },
+  const { optionId } = await seedManualShipping(commerce, {
+    label: 'US Flat',
+    amount: '599',
+    currency: 'USD',
+    estimated_days: 3,
+    countries: ['US'],
   });
-  assert.equal(optionRes.status, 201, await optionRes.clone().text());
-  const optionId = (await optionRes.json()).id;
 
   const cartRes = await commerce.call('POST', '/plugins/cart/carts', {
     body: { currency: 'USD', country: 'US' },

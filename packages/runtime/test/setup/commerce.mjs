@@ -284,3 +284,43 @@ export async function bootCommerce(t, options = {}) {
     scope: currentScope,
   };
 }
+
+/**
+ * Create a country zone and a flat shipping option. Returns `{ zoneId, optionId }`.
+ * @param {{ call: Function }} commerce
+ * @param {{ countries?: string[], regions?: string[], amount?: string, currency?: string, label?: string, estimated_days?: number | null, type?: string, threshold?: string, location_id?: string, sort?: number }} [opts]
+ */
+export async function seedManualShipping(commerce, opts = {}) {
+  const countries = opts.countries ?? ['US'];
+  const zoneRes = await commerce.call('PUT', '/plugins/shipping-manual/zones', {
+    body: {
+      name: opts.zoneName ?? `Zone ${countries.join('-')}`,
+      countries,
+      ...(opts.regions ? { regions: opts.regions } : {}),
+    },
+  });
+  if (zoneRes.status !== 201 && zoneRes.status !== 200) {
+    throw new Error(`seed zone failed: ${await zoneRes.clone().text()}`);
+  }
+  const zoneId = (await zoneRes.json()).id;
+  const type = opts.type ?? 'flat';
+  const body = {
+    zone_id: zoneId,
+    type,
+    label: opts.label ?? 'Flat',
+    currency: opts.currency ?? 'USD',
+    estimated_days: opts.estimated_days === undefined ? 3 : opts.estimated_days,
+    ...(opts.sort !== undefined ? { sort: opts.sort } : {}),
+  };
+  if (type === 'pickup') {
+    body.location_id = opts.location_id ?? 'main';
+  } else {
+    body.amount = opts.amount ?? '500';
+  }
+  if (type === 'free_over') body.threshold = opts.threshold ?? '5000';
+  const optionRes = await commerce.call('PUT', '/plugins/shipping-manual/options', { body });
+  if (optionRes.status !== 201 && optionRes.status !== 200) {
+    throw new Error(`seed option failed: ${await optionRes.clone().text()}`);
+  }
+  return { zoneId, optionId: (await optionRes.json()).id };
+}

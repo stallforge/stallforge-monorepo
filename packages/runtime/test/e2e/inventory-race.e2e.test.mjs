@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { bootCommerce, skipPg } from '../setup/commerce.mjs';
+import { bootCommerce, seedManualShipping, skipPg } from '../setup/commerce.mjs';
 
 const BUNDLE = process.env.PG_PLUGIN_BUNDLE ?? '';
 
@@ -60,17 +60,13 @@ async function seedSellable(commerce, opts = {}) {
     },
   });
 
-  const optionRes = await commerce.call('PUT', '/plugins/shipping-manual/options', {
-    body: {
-      label: `Flat ${randomBytes(2).toString('hex')}`,
-      amount: '100',
-      currency: 'USD',
-      estimated_days: 2,
-      countries: ['US'],
-    },
+  const { optionId } = await seedManualShipping(commerce, {
+    label: `Flat ${randomBytes(2).toString('hex')}`,
+    amount: '100',
+    currency: 'USD',
+    estimated_days: 2,
+    countries: ['US'],
   });
-  assert.equal(optionRes.status, 201, await optionRes.clone().text());
-  const optionId = (await optionRes.json()).id;
 
   return { variantId, optionId, sku };
 }

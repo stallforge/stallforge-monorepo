@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { bootCommerce, skipPg } from '../setup/commerce.mjs';
+import { bootCommerce, seedManualShipping, skipPg } from '../setup/commerce.mjs';
 
 const BUNDLE = process.env.PG_PLUGIN_BUNDLE ?? '';
 
@@ -51,17 +51,14 @@ async function seedStock(commerce, variantId, available) {
 }
 
 async function seedShipping(commerce) {
-  const optionRes = await commerce.call('PUT', '/plugins/shipping-manual/options', {
-    body: {
-      label: 'US Flat',
-      amount: '500',
-      currency: 'USD',
-      estimated_days: 3,
-      countries: ['US'],
-    },
+  const { optionId } = await seedManualShipping(commerce, {
+    label: 'US Flat',
+    amount: '500',
+    currency: 'USD',
+    estimated_days: 3,
+    countries: ['US'],
   });
-  assert.equal(optionRes.status, 201, await optionRes.clone().text());
-  return (await optionRes.json()).id;
+  return optionId;
 }
 
 async function makeCart(commerce, variantId, quantity, optionId) {
