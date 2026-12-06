@@ -16,6 +16,7 @@ export function createRelay({
   /** @type {ReturnType<typeof setInterval> | null} */
   let timer = null;
   let busy = false;
+  let inFlight = Promise.resolve();
 
   async function handled(scope, id) {
     const rows = await runScoped(store, scope, (tx) =>
@@ -73,7 +74,7 @@ export function createRelay({
     }
   }
 
-  async function tick() {
+  async function runTick() {
     const totals = { claimed: 0, done: 0, retry: 0, dead: 0, errors: 0, completion_retry: 0 };
     for (const scope of await scopes()) {
       const before = await outbox.counts(scope).catch(() => ({ blocked: 0 }));
@@ -99,6 +100,12 @@ export function createRelay({
     return totals;
   }
 
+  function tick() {
+    const next = inFlight.then(runTick, runTick);
+    inFlight = next.catch(() => undefined);
+    return next;
+  }
+
   function start(intervalMs = 500) {
     if (timer !== null) return;
     timer = setInterval(async () => {
@@ -121,6 +128,7 @@ export function createRelay({
     if (timer !== null) clearInterval(timer);
     timer = null;
     while (busy) await new Promise((resolve) => setTimeout(resolve, 10));
+    await inFlight;
   }
 
   return { tick, start, stop };
