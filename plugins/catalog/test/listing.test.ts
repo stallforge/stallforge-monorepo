@@ -282,6 +282,108 @@ test('onStockChanged recomputes product availability idempotently', async () => 
   });
 });
 
+test('store product routes return only published fields and hide drafts', async () => {
+  await withCatalog(async (host) => {
+    const published = await createProduct(host, {
+      title: 'Live Mug',
+      handle: 'live-mug',
+      status: 'published',
+      description: 'Shown on the storefront',
+      images: ['https://cdn.example/mug.jpg'],
+      variants: [{ sku: 'LIVE-1', options: { Size: 'M' }, requires_shipping: true }],
+    });
+    await host.callRoute('catalog', {
+      method: 'PUT',
+      path: `/products/${published.id}/options`,
+      params: { id: published.id },
+      query: {},
+      headers: {},
+      body: { values: [{ name: 'Size', value: 'M' }] },
+    });
+    const tag = await host.callRoute('catalog', {
+      method: 'POST',
+      path: '/tags',
+      params: {},
+      query: {},
+      headers: {},
+      body: { name: 'Outdoor', handle: 'outdoor' },
+    });
+    assert.equal(tag.status, 201, JSON.stringify(tag.body));
+    await host.callRoute('catalog', {
+      method: 'PUT',
+      path: `/products/${published.id}/links`,
+      params: { id: published.id },
+      query: {},
+      headers: {},
+      body: { tag_ids: [(tag.body as { id: string }).id] },
+    });
+    const draft = await createProduct(host, {
+      title: 'Hidden Mug',
+      handle: 'hidden-mug',
+      status: 'draft',
+      variants: [{ sku: 'HIDE-1' }],
+    });
+
+    const listed = await host.callRoute('catalog', {
+      method: 'GET',
+      path: '/store/products',
+      params: {},
+      query: {},
+      headers: {},
+      body: null,
+    });
+    assert.equal(listed.status, 200, JSON.stringify(listed.body));
+    const items = (listed.body as { items: Array<Record<string, unknown>> }).items;
+    assert.deepEqual(
+      items.map((item) => item.id),
+      [published.id],
+    );
+    const storeItem = items[0];
+    assert.deepEqual(Object.keys(storeItem).sort(), [
+      'description',
+      'handle',
+      'id',
+      'images',
+      'options',
+      'tags',
+      'title',
+      'variants',
+    ]);
+    assert.equal(storeItem.status, undefined);
+    assert.equal(storeItem.available, undefined);
+    assert.equal(storeItem.price_min_minor, undefined);
+    assert.deepEqual(storeItem.tags, [{ id: (tag.body as { id: string }).id, handle: 'outdoor', name: 'Outdoor' }]);
+    assert.deepEqual(storeItem.options, [{ name: 'Size', values: ['M'] }]);
+    const variants = storeItem.variants as Array<Record<string, unknown>>;
+    assert.equal(variants.length, 1);
+    assert.deepEqual(Object.keys(variants[0]).sort(), ['id', 'options', 'requires_shipping', 'sku']);
+    assert.equal(variants[0].tax_class, undefined);
+    assert.equal(variants[0].weight_grams, undefined);
+
+    const got = await host.callRoute('catalog', {
+      method: 'GET',
+      path: `/store/products/${published.id}`,
+      params: { id: published.id },
+      query: {},
+      headers: {},
+      body: null,
+    });
+    assert.equal(got.status, 200);
+    assert.equal((got.body as { handle: string }).handle, 'live-mug');
+    assert.equal((got.body as { status?: string }).status, undefined);
+
+    const missing = await host.callRoute('catalog', {
+      method: 'GET',
+      path: `/store/products/${draft.id}`,
+      params: { id: draft.id },
+      query: {},
+      headers: {},
+      body: null,
+    });
+    assert.equal(missing.status, 404);
+  });
+});
+
 test('option filter matches option_values rows', async () => {
   await withCatalog(async (host) => {
     const red = await createProduct(host, {

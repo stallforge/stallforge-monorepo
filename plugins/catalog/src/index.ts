@@ -25,6 +25,7 @@ import {
   strictInt,
   textOf,
 } from './shared.ts';
+import { getStoreProduct, listStoreProducts } from './store.ts';
 
 type VariantInput = {
   sku: string;
@@ -209,6 +210,8 @@ export const handlers = {
   },
 
   listProducts,
+  listStoreProducts,
+  getStoreProduct,
 
   async getProduct(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     const params = asRecord(request?.params) ?? {};

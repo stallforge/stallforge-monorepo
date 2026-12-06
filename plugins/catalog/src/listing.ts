@@ -276,14 +276,26 @@ async function passesSecondaryFilters(
   return true;
 }
 
-export async function listProducts(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+export type ListProductsOptions = {
+  /** When set, only rows with this status are listed (storefront published filter). */
+  status?: string;
+};
+
+export async function listProducts(
+  request: Record<string, Plain>,
+  ctx: PluginContext,
+  options: ListProductsOptions = {},
+): Promise<Plain> {
   const query = parseQuery(asRecord(request?.query) ?? {});
   const driver = pickDriver(query);
 
   const candidateIds = await productIdsFromDriver(ctx, driver);
   let products: Row[];
   if (candidateIds === null) {
-    products = await listAll(ctx, 'products', query.available === undefined ? {} : { available: query.available });
+    const where: Where = {};
+    if (options.status !== undefined) where.status = options.status;
+    if (query.available !== undefined) where.available = query.available;
+    products = await listAll(ctx, 'products', where);
   } else {
     const unique = [...new Set(candidateIds)];
     products = [];
@@ -299,6 +311,7 @@ export async function listProducts(request: Record<string, Plain>, ctx: PluginCo
 
   const filtered: Row[] = [];
   for (const product of products) {
+    if (options.status !== undefined && String(product.status) !== options.status) continue;
     if (await passesSecondaryFilters(ctx, product, query, driver)) filtered.push(product);
   }
 

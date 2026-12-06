@@ -146,6 +146,20 @@
       "policy": "catalog:read"
     },
     {
+      "method": "GET",
+      "path": "/store/products",
+      "handler": "listStoreProducts",
+      "policy": "publishable",
+      "public_fields": "public-fields.json"
+    },
+    {
+      "method": "GET",
+      "path": "/store/products/:id",
+      "handler": "getStoreProduct",
+      "policy": "publishable",
+      "public_fields": "public-fields.json"
+    },
+    {
       "method": "PUT",
       "path": "/products/:id",
       "handler": "updateProduct",
