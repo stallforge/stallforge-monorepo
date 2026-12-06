@@ -644,8 +644,15 @@ async function finalize(sdk: CheckoutSdk, attempt: Row): Promise<void> {
   }
   maybeKill('commit');
   if (current.emitted !== true) {
-    await sdk.events.emit('order.placed', { order_id: orderId });
+    // The event cannot join a data write, so the flag is claimed first: of two callers finishing at once only the
+    // one whose versioned update wins announces the order; the other reads again and finds it announced.
     current = await patchAttempt(sdk, current, { emitted: true });
+    try {
+      await sdk.events.emit('order.placed', { order_id: orderId });
+    } catch (error) {
+      await patchAttempt(sdk, current, { emitted: false }).catch(() => undefined);
+      throw error;
+    }
   }
   maybeKill('emit');
   await captureAfterPlacement(sdk, { orderId, attemptId });

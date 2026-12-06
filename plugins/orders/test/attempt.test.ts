@@ -202,6 +202,47 @@ describe('completeAttempt', () => {
     assert.equal(s.emitted.filter((event) => event.name === 'order.placed').length, 1);
   });
 
+  test('two callers finishing the same placed attempt at once announce the order once', async () => {
+    const s = await opened();
+    const events = s.sdk.events as { emit: (name: string, payload?: unknown) => Promise<unknown> };
+    const emit = events.emit;
+    let other: Promise<unknown> | null = null;
+    events.emit = async (name, payload) => {
+      const sent = await emit(name, payload);
+      // The second caller runs to the end between the first caller's announcement and anything it writes next.
+      if (name === 'order.placed' && other === null) {
+        other = completeAttempt(s.sdk, { attempt_id: 'att-1', source: 'webhook' });
+        await other;
+      }
+      return sent;
+    };
+    const result = await completeAttempt(s.sdk, browser);
+    assert.equal(result.state, 'placed');
+    assert.deepEqual(await other, result);
+    assert.equal((await s.rows('orders')).length, 1);
+    assert.equal(s.emitted.filter((event) => event.name === 'order.placed').length, 1);
+    assert.equal((await attemptRow(s)).emitted, true);
+  });
+
+  test('an announcement that fails is not marked sent, so the next call announces the order', async () => {
+    const s = await opened();
+    const events = s.sdk.events as { emit: (name: string, payload?: unknown) => Promise<unknown> };
+    const emit = events.emit;
+    events.emit = async (name, payload) => {
+      if (name === 'order.placed') {
+        events.emit = emit;
+        throw Object.assign(new Error('the outbox is not reachable'), { code: 'unavailable' });
+      }
+      return emit(name, payload);
+    };
+    await assert.rejects(completeAttempt(s.sdk, browser), { code: 'unavailable' });
+    assert.equal((await attemptRow(s)).emitted, false);
+    const again = await completeAttempt(s.sdk, { attempt_id: 'att-1', source: 'webhook' });
+    assert.equal(again.state, 'placed');
+    assert.equal(s.emitted.filter((event) => event.name === 'order.placed').length, 1);
+    assert.equal((await attemptRow(s)).emitted, true);
+  });
+
   test('a forged callback with a code other than card_declined leaves the attempt open for the real one', async () => {
     const s = await opened();
     s.provider.authorizeAnswer = { status: 'declined', code: 'signature_mismatch', redirect_url: null };
