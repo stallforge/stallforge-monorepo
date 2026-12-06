@@ -23,60 +23,85 @@ async function withHost(run: (host: Host) => Promise<void>) {
 const call = (host: Host, handler: string, input: Record<string, unknown>) =>
   host.callHandler('shipping-manual', handler, input);
 
-async function putOption(
+const route = (
   host: Host,
-  body: {
-    label: string;
-    amount: string;
-    currency: string;
-    estimated_days: number;
-    countries: string[];
-    active?: boolean;
-  },
-) {
-  const answer = await host.callRoute('shipping-manual', {
-    method: 'PUT',
-    path: '/options',
-    params: {},
+  method: string,
+  pathName: string,
+  body: unknown = null,
+  params: Record<string, string> = {},
+) =>
+  host.callRoute('shipping-manual', {
+    method,
+    path: pathName,
+    params,
     query: {},
     headers: {},
     body,
   });
+
+async function putZone(host: Host, body: { name: string; countries: string[]; regions?: string[]; active?: boolean }) {
+  const answer = await route(host, 'PUT', '/zones', body);
   assert.ok(answer.status === 200 || answer.status === 201, JSON.stringify(answer.body));
-  return answer.body as { id: string; label: string; countries: string[] };
+  return answer.body as { id: string; name: string; countries: string[]; regions: string[] };
 }
 
-test('listRates returns options for the destination country; unmatched returns empty rates', async () => {
+async function putOption(
+  host: Host,
+  body: {
+    zone_id: string;
+    type: 'flat' | 'free_over' | 'pickup';
+    label: string;
+    amount?: string;
+    currency: string;
+    estimated_days?: number | null;
+    tax_class?: string;
+    threshold?: string;
+    location_id?: string;
+    sort?: number;
+    active?: boolean;
+  },
+) {
+  const answer = await route(host, 'PUT', '/options', body);
+  assert.ok(answer.status === 200 || answer.status === 201, JSON.stringify(answer.body));
+  return answer.body as { id: string; label: string; zone_id: string; type: string };
+}
+
+test('listRates returns the winning zone options; unmatched returns empty rates', async () => {
   await withHost(async (host) => {
+    const us = await putZone(host, { name: 'United States', countries: ['US', 'PR'] });
+    const eu = await putZone(host, { name: 'EU', countries: ['DE', 'FR'] });
     await putOption(host, {
+      zone_id: us.id,
+      type: 'flat',
       label: 'US Ground',
       amount: '500',
       currency: 'USD',
       estimated_days: 5,
-      countries: ['US', 'PR'],
+      sort: 0,
     });
     await putOption(host, {
+      zone_id: eu.id,
+      type: 'flat',
       label: 'EU Parcel',
       amount: '1200',
       currency: 'EUR',
       estimated_days: 7,
-      countries: ['DE', 'FR'],
     });
 
-    const us = (await call(host, 'listRates', {
+    const usRates = (await call(host, 'listRates', {
       order_id: 'o1',
       destination: { country: 'US' },
       parcels: [{ weight_grams: 500 }],
     })) as {
-      rates: Array<{ rate_id: string; label: string; amount: string; currency: string; estimated_days: number }>;
+      rates: Array<{ rate_id: string; label: string; amount: string; currency: string; estimated_days: number | null }>;
     };
-    assert.equal(us.rates.length, 1);
-    assert.equal(us.rates[0].label, 'US Ground');
-    assert.equal(us.rates[0].amount, '500');
-    assert.equal(us.rates[0].currency, 'USD');
-    assert.equal(us.rates[0].estimated_days, 5);
-    assert.equal(typeof us.rates[0].rate_id, 'string');
-    assert.ok(us.rates[0].rate_id.length > 0);
+    assert.equal(usRates.rates.length, 1);
+    assert.equal(usRates.rates[0].label, 'US Ground');
+    assert.equal(usRates.rates[0].amount, '500');
+    assert.equal(usRates.rates[0].currency, 'USD');
+    assert.equal(usRates.rates[0].estimated_days, 5);
+    assert.equal(typeof usRates.rates[0].rate_id, 'string');
+    assert.ok(usRates.rates[0].rate_id.length > 0);
 
     const none = (await call(host, 'listRates', {
       order_id: 'o2',
@@ -84,6 +109,103 @@ test('listRates returns options for the destination country; unmatched returns e
       parcels: [{ weight_grams: 500 }],
     })) as { rates: unknown[] };
     assert.deepEqual(none.rates, []);
+  });
+});
+
+test('region specificity wins; free_over keeps its amount when no cart money is wired', async () => {
+  await withHost(async (host) => {
+    const country = await putZone(host, { name: 'US', countries: ['US'] });
+    const west = await putZone(host, { name: 'US West', countries: ['US'], regions: ['CA', 'OR'] });
+    await putOption(host, {
+      zone_id: country.id,
+      type: 'flat',
+      label: 'Nationwide',
+      amount: '800',
+      currency: 'USD',
+      sort: 0,
+    });
+    await putOption(host, {
+      zone_id: west.id,
+      type: 'free_over',
+      label: 'West Free Over',
+      amount: '600',
+      currency: 'USD',
+      threshold: '5000',
+      sort: 0,
+    });
+    await putOption(host, {
+      zone_id: west.id,
+      type: 'pickup',
+      label: 'Store pickup',
+      currency: 'USD',
+      location_id: 'main',
+      sort: 1,
+    });
+
+    const rates = (await call(host, 'listRates', {
+      order_id: 'cart-1',
+      destination: { country: 'US', region: 'CA' },
+      parcels: [{ weight_grams: 500 }],
+    })) as { rates: Array<{ label: string; amount: string }> };
+    assert.equal(rates.rates.length, 2);
+    assert.equal(rates.rates[0].label, 'West Free Over');
+    assert.equal(rates.rates[0].amount, '600');
+    assert.equal(rates.rates[1].label, 'Store pickup');
+    assert.equal(rates.rates[1].amount, '0');
+  });
+});
+
+test('invalid country codes, negative amounts and misplaced thresholds are bad_input', async () => {
+  await withHost(async (host) => {
+    const badZone = await route(host, 'PUT', '/zones', { name: 'Bad', countries: ['USA'] });
+    assert.equal((badZone.body as { error?: { code?: string } }).error?.code, 'bad_input');
+
+    const zone = await putZone(host, { name: 'US', countries: ['US'] });
+    const negative = await route(host, 'PUT', '/options', {
+      zone_id: zone.id,
+      type: 'flat',
+      label: 'Neg',
+      amount: '-1',
+      currency: 'USD',
+    });
+    assert.equal((negative.body as { error?: { code?: string } }).error?.code, 'bad_input');
+
+    const threshold = await route(host, 'PUT', '/options', {
+      zone_id: zone.id,
+      type: 'flat',
+      label: 'Flat',
+      amount: '100',
+      currency: 'USD',
+      threshold: '5000',
+    });
+    assert.equal((threshold.body as { error?: { code?: string } }).error?.code, 'bad_input');
+  });
+});
+
+test('deleting a zone deletes its options in one batch', async () => {
+  await withHost(async (host) => {
+    const zone = await putZone(host, { name: 'US', countries: ['US'] });
+    await putOption(host, {
+      zone_id: zone.id,
+      type: 'flat',
+      label: 'A',
+      amount: '100',
+      currency: 'USD',
+    });
+    await putOption(host, {
+      zone_id: zone.id,
+      type: 'flat',
+      label: 'B',
+      amount: '200',
+      currency: 'USD',
+    });
+    const deleted = await route(host, 'DELETE', `/zones/${zone.id}`, null, { id: zone.id });
+    assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
+    const options = await route(host, 'GET', '/options');
+    assert.equal(options.status, 200);
+    assert.deepEqual((options.body as { items: unknown[] }).items, []);
+    const zones = await route(host, 'GET', '/zones');
+    assert.deepEqual((zones.body as { items: unknown[] }).items, []);
   });
 });
 
@@ -127,7 +249,7 @@ test('createShipment, getTracking and cancelShipment round-trip through the ship
 });
 
 test('the fulfillment slot suite passes against this plugin', async () => {
-  const report = await runSlotSuite('fulfillment', dir);
+  const report = await runSlotSuite('fulfillment', dir, { allowRelative: true });
   const failed = report.results.filter((item) => item.status !== 'pass');
   assert.deepEqual(failed, [], failed.map((item) => `${item.id}: ${item.message}`).join('; '));
   assert.equal(report.ok, true);

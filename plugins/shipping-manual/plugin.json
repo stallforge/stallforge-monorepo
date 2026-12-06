@@ -8,7 +8,7 @@
   "entry": "src/index.ts",
   "required": true,
   "capabilities": ["data:own"],
-  "policies": [{ "resource": "shipping", "operations": ["write"] }],
+  "policies": [{ "resource": "shipping", "operations": ["read", "write"] }],
   "slots": [
     {
       "slot": "fulfillment",
@@ -17,16 +17,31 @@
   ],
   "tables": [
     {
-      "name": "options",
+      "name": "zones",
       "columns": [
-        { "name": "label", "type": "text" },
-        { "name": "amount", "type": "money" },
-        { "name": "currency", "type": "text" },
-        { "name": "estimated_days", "type": "integer" },
+        { "name": "name", "type": "text" },
         { "name": "countries", "type": "json" },
+        { "name": "regions", "type": "json" },
         { "name": "active", "type": "boolean" }
       ],
       "indexes": [{ "columns": ["active"] }]
+    },
+    {
+      "name": "options",
+      "columns": [
+        { "name": "zone_id", "type": "text" },
+        { "name": "type", "type": "text" },
+        { "name": "label", "type": "text" },
+        { "name": "amount", "type": "money" },
+        { "name": "currency", "type": "text" },
+        { "name": "estimated_days", "type": "integer", "nullable": true },
+        { "name": "tax_class", "type": "text" },
+        { "name": "threshold", "type": "money", "nullable": true },
+        { "name": "location_id", "type": "text", "nullable": true },
+        { "name": "sort", "type": "integer" },
+        { "name": "active", "type": "boolean" }
+      ],
+      "indexes": [{ "columns": ["zone_id"] }, { "columns": ["active"] }]
     },
     {
       "name": "shipments",
@@ -43,10 +58,41 @@
   "routes": [
     {
       "method": "PUT",
+      "path": "/zones",
+      "handler": "putZone",
+      "policy": "shipping:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/zones",
+      "handler": "listZones",
+      "policy": "shipping:read"
+    },
+    {
+      "method": "DELETE",
+      "path": "/zones/:id",
+      "handler": "deleteZone",
+      "policy": "shipping:write"
+    },
+    {
+      "method": "PUT",
       "path": "/options",
       "handler": "putOption",
       "policy": "shipping:write",
       "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/options",
+      "handler": "listOptions",
+      "policy": "shipping:read"
+    },
+    {
+      "method": "DELETE",
+      "path": "/options/:id",
+      "handler": "deleteOption",
+      "policy": "shipping:write"
     }
   ]
 }
