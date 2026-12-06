@@ -16,15 +16,23 @@ export function rebuildProblem(name, hashes) {
     : null;
 }
 
+/** Scan profile for official plugin kinds that need Node built-ins beyond the default set. */
+function scanProfile(manifest) {
+  if (manifest?.type === 'database') return 'database-driver';
+  if (manifest?.type === 'file-storage') return 'storage';
+  return undefined;
+}
+
 // Scans the built bundle (what ships) and, when given, the source entry (capability use survives there in full).
 // Capability findings are derived here so every message names the capability.
 /** @param {{ name: string, manifest: any, bundleText: string, sourceText?: string | null }} input */
 export function scanBundle({ name, manifest, bundleText, sourceText = null }) {
   const declared = manifest.capabilities;
-  const bundle = scan(bundleText, { capabilities: declared });
+  const profile = scanProfile(manifest);
+  const bundle = scan(bundleText, { capabilities: declared, profile });
   const used = new Set(bundle.used_capabilities);
   if (sourceText !== null)
-    for (const item of scan(sourceText, { capabilities: declared, allowRelative: true }).used_capabilities)
+    for (const item of scan(sourceText, { capabilities: declared, allowRelative: true, profile }).used_capabilities)
       used.add(item);
   const errors = bundle.errors
     .filter((finding) => !CAPABILITY_RULES.has(finding.rule))
