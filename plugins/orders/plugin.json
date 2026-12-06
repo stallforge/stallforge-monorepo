@@ -24,6 +24,10 @@
     {
       "plugin": "inventory",
       "range": "^0.1.0"
+    },
+    {
+      "plugin": "customers",
+      "range": "^0.1.0"
     }
   ],
   "policies": [
@@ -138,7 +142,12 @@
         { "name": "is_test", "type": "boolean" }
       ],
       "unique": [["series", "number"], ["attempt_id"]],
-      "indexes": [{ "columns": ["state"] }, { "columns": ["attempt_id"] }, { "columns": ["is_test"] }]
+      "indexes": [
+        { "columns": ["state"] },
+        { "columns": ["attempt_id"] },
+        { "columns": ["is_test"] },
+        { "columns": ["number"] }
+      ]
     },
     {
       "name": "order_lines",
@@ -229,6 +238,14 @@
       "policy": "publishable",
       "public_fields": "public-fields.json",
       "idempotency": "required",
+      "rate_limit": 1
+    },
+    {
+      "method": "POST",
+      "path": "/store/lookup",
+      "handler": "storeLookup",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
       "rate_limit": 1
     },
     {

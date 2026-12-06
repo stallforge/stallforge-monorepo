@@ -1,6 +1,7 @@
 import type { Plain, PluginContext, PluginModule } from '#sdk';
 import { asRecord, fail, handleCheckout, headersOf, onlyKeys, publicCheckoutBody, textOf } from './checkout.ts';
 import { convertDraft, createDraft, defaultConvertSteps, deleteDraft } from './draft.ts';
+import { lookupOrder } from './lookup.ts';
 import { purgeTestOrders } from './numbering.ts';
 import { captureOnFulfillment, captureOrder, paymentEvent, refundOrder } from './payments.ts';
 import { actorOf, type OrdersSdk, parseTransitionBody, STATE_COLUMN, transitionOrder } from './transitions.ts';
@@ -45,6 +46,10 @@ export const handlers = {
 
   async storeCheckout(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     return publicCheckoutBody(await handleCheckout(request, ctx));
+  },
+
+  async storeLookup(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return lookupOrder(request, ctx);
   },
 
   async getOrder(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
