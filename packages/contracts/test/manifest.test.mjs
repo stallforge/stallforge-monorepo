@@ -139,6 +139,24 @@ test('numbers:use is a valid capability and an unknown capability is still refus
   assert.ok(refused.errors.some((error) => error.includes('/capabilities')));
 });
 
+test('network.integer_amount_host must name one declared domain and is kept by normalization', () => {
+  const base = { ...fixture('hello'), capabilities: [...fixture('hello').capabilities, 'network:fetch'] };
+  const network = { domains: ['api.example.test', 'other.example.test'] };
+  const ok = validateManifest({ ...base, network: { ...network, integer_amount_host: 'api.example.test' } });
+  assert.equal(ok.ok, true, ok.errors.join('; '));
+  assert.equal(ok.manifest.network.integer_amount_host, 'api.example.test');
+  const plain = validateManifest({ ...base, network });
+  assert.equal(plain.ok, true, plain.errors.join('; '));
+  assert.equal('integer_amount_host' in plain.manifest.network, false);
+  const undeclared = validateManifest({ ...base, network: { ...network, integer_amount_host: 'third.example.test' } });
+  assert.equal(undeclared.ok, false);
+  assert.ok(undeclared.details.some((d) => d.path === '/network/integer_amount_host' && d.rule === 'reference'));
+  for (const bad of [['api.example.test'], 'API.EXAMPLE.TEST', '']) {
+    const refused = validateManifest({ ...base, network: { ...network, integer_amount_host: bad } });
+    assert.equal(refused.ok, false, JSON.stringify(bad));
+  }
+});
+
 test('inbound:use is a valid capability and a look-alike is refused', () => {
   const base = fixture('hello');
   const ok = validateManifest({ ...base, capabilities: [...base.capabilities, 'inbound:use'] });

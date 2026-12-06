@@ -170,6 +170,11 @@ function crossChecks(m) {
   duplicates(m.services ?? [], (s) => s.name, '/services', 'service');
   duplicates(m.services ?? [], (s) => s.handler, '/services', 'service handler');
 
+  const integerHost = m.network?.integer_amount_host;
+  if (integerHost !== undefined && !m.network.domains.includes(integerHost)) {
+    add('/network/integer_amount_host', 'reference', `"${integerHost}" is not one of network.domains`);
+  }
+
   if ((m.capabilities ?? []).includes('plugins:call') && (m.dependencies?.length ?? 0) === 0) {
     add('/capabilities', 'composition', 'plugins:call requires at least one entry in dependencies');
   }
@@ -203,7 +208,12 @@ export function normalizeManifest(manifest) {
     translations: structuredClone(manifest.translations ?? {}),
     webhooks: structuredClone(manifest.webhooks ?? []),
     jobs: structuredClone(manifest.jobs ?? []),
-    network: { domains: [...(manifest.network?.domains ?? [])] },
+    network: {
+      domains: [...(manifest.network?.domains ?? [])],
+      ...(manifest.network?.integer_amount_host === undefined
+        ? {}
+        : { integer_amount_host: manifest.network.integer_amount_host }),
+    },
   };
 }
 
