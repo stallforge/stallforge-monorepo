@@ -80,4 +80,4 @@ npm run plan-ids:check
 npm run docs:build
 ```
 
-For the full local CI sweep (`actionlint`, `zizmor`, Biome, `act`), run `npm run ci:local`.
+For the full local CI sweep (`actionlint`, `zizmor`, Biome, `act`), run `npm run ci:local`. See [Releasing packages](releasing.md) for tarball checks, workflow linting, and the npm trusted publishing setup.
