@@ -43,7 +43,8 @@
     "docs:build": "npm run build -w @stallforge/docs",
     "docs:check": "node scripts/docs-check.mjs",
     "docs:report": "node scripts/docs-check.mjs --report",
-    "docs:deploy": "node scripts/docs-deploy.mjs"
+    "docs:deploy": "node scripts/docs-deploy.mjs",
+    "phase:gate": "node scripts/phase-gate.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
