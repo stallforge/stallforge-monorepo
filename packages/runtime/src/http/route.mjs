@@ -43,6 +43,8 @@ export function defineRoute(definition) {
     bodyMode = 'schema',
     coerceQuery = false,
     scope,
+    scoped,
+    prepare,
     authenticate,
     gateExempt,
     rateLimit,
@@ -52,6 +54,8 @@ export function defineRoute(definition) {
   const id = `${String(method)} ${String(path)}`;
   const bad = (why) => new TypeError(`${id}: ${why}`);
   if (gateExempt !== undefined && typeof gateExempt !== 'boolean') throw bad('gateExempt must be a boolean');
+  if (scoped !== undefined && typeof scoped !== 'boolean') throw bad('scoped must be a boolean');
+  if (prepare !== undefined && typeof prepare !== 'function') throw bad('prepare must be a function');
   if (!METHODS.includes(method)) throw bad(`method must be one of ${METHODS.join(', ')}`);
   if (
     typeof path !== 'string' ||
@@ -164,6 +168,8 @@ export function defineRoute(definition) {
     maxBodyBytes,
     coerceQuery: coerceQuery === true,
     scope,
+    scoped: scoped === true,
+    prepare,
     authenticate,
     gateExempt: gateExempt === true,
     rateLimit: frozenRateLimit,

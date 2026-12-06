@@ -87,6 +87,7 @@ export function buildRoutes(
     const httpPath = `/plugins/${manifest.name}${route.path}`;
     let handler = pluginHandler(manifest, route, call);
     let publicFields;
+    let prepare;
 
     if (publishable) {
       publicFields = fieldFilter(route, pluginDir);
@@ -104,7 +105,15 @@ export function buildRoutes(
           invalidated_by: route.cache.invalidated_by,
         });
       }
-      if (gate !== null) {
+      if (gate !== null && typeof gate.prepare === 'function') {
+        prepare = (req) =>
+          gate.prepare(req, {
+            routeKey,
+            embed,
+            rateLimit: route.rate_limit,
+            idempotency: route.idempotency,
+          });
+      } else if (gate !== null) {
         handler = gate.wrap(handler, {
           routeKey,
           embed,
@@ -125,6 +134,8 @@ export function buildRoutes(
         stages,
         policy: policyOf(route.policy),
         bodyMode: 'json',
+        ...(!publishable ? { scoped: true } : {}),
+        ...(prepare !== undefined ? { prepare } : {}),
         ...(route.idempotency !== undefined ? { idempotency: route.idempotency } : {}),
         ...(publishable && route.rate_limit !== undefined ? { rateLimit: route.rate_limit } : {}),
         ...(embed ? { embed: true } : {}),

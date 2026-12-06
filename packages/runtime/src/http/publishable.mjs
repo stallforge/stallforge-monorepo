@@ -125,58 +125,69 @@ export function createPublishableGate({
     });
   }
 
+  async function prepare(ctx, { routeKey, embed = false, rateLimit, idempotency } = {}) {
+    const host = ctx.host ?? headerMap(ctx.headers).host ?? null;
+    const admitted = await admit({
+      method: ctx.method,
+      headers: ctx.headers,
+      host,
+      routeKey,
+      embed,
+    });
+    if (limiter !== null && embed !== true) {
+      const frozenRate =
+        rateLimit === undefined || rateLimit === null
+          ? undefined
+          : typeof rateLimit === 'number'
+            ? { capacity: rateLimit, per_second: rateLimit }
+            : rateLimit;
+      const verdict = limiter.check({
+        route: { id: routeKey, rateLimit: frozenRate, idempotency },
+        ip: ctx.ip ?? null,
+        scope: { tenant: admitted.tenant, store: admitted.store },
+        keyId: admitted.keyId ?? admitted.via,
+      });
+      if (!verdict.allowed) {
+        throw new HttpError('rate_limited', 'Too many requests.', {
+          headers: { 'retry-after': String(verdict.retryAfterSeconds) },
+        });
+      }
+    }
+    return Object.freeze({
+      tenant: admitted.tenant,
+      store: admitted.store,
+      headers: admitted.headers,
+      publishable: Object.freeze({ keyId: admitted.keyId ?? null, via: admitted.via }),
+      bindScope,
+    });
+  }
+
   function wrap(handler, { routeKey, embed = false, rateLimit, idempotency } = {}) {
     if (typeof handler !== 'function') throw new TypeError('wrap needs a handler function');
     return async (ctx) => {
-      const host = ctx.host ?? headerMap(ctx.headers).host ?? null;
-      const admitted = await admit({
-        method: ctx.method,
-        headers: ctx.headers,
-        host,
-        routeKey,
-        embed,
-      });
-      if (limiter !== null && embed !== true) {
-        const frozenRate =
-          rateLimit === undefined || rateLimit === null
-            ? undefined
-            : typeof rateLimit === 'number'
-              ? { capacity: rateLimit, per_second: rateLimit }
-              : rateLimit;
-        const verdict = limiter.check({
-          route: { id: routeKey, rateLimit: frozenRate, idempotency },
-          ip: ctx.ip ?? null,
-          scope: { tenant: admitted.tenant, store: admitted.store },
-          keyId: admitted.keyId ?? admitted.via,
-        });
-        if (!verdict.allowed) {
-          throw new HttpError('rate_limited', 'Too many requests.', {
-            headers: { 'retry-after': String(verdict.retryAfterSeconds) },
-          });
-        }
-      }
+      const prepared = await prepare(ctx, { routeKey, embed, rateLimit, idempotency });
       const next = Object.freeze({
         ...ctx,
-        tenant: admitted.tenant,
-        store: admitted.store,
-        publishable: Object.freeze({ keyId: admitted.keyId ?? null, via: admitted.via }),
+        tenant: prepared.tenant,
+        store: prepared.store,
+        publishable: prepared.publishable,
       });
       const finish = async () => {
         const result = await handler(next);
         if (result === undefined || result === null) {
-          return Object.freeze({ status: 204, headers: { ...admitted.headers } });
+          return Object.freeze({ status: 204, headers: { ...prepared.headers } });
         }
         return {
           ...result,
-          headers: { ...(result.headers ?? {}), ...admitted.headers },
+          headers: { ...(result.headers ?? {}), ...prepared.headers },
         };
       };
       if (typeof bindScope === 'function') {
-        return bindScope({ tenant: admitted.tenant, store: admitted.store }, finish);
+        return bindScope({ tenant: prepared.tenant, store: prepared.store }, finish);
       }
       return finish();
     };
   }
 
-  return Object.freeze({ admit, preflight, wrap });
+  return Object.freeze({ admit, preflight, prepare, wrap });
 }

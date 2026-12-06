@@ -446,3 +446,116 @@ test('idempotency hook sees key, template, actor and canonical body hash', async
   assert.deepEqual([none.status, none.json.key], [200, null]);
   void body;
 });
+
+test('layer binds scope before idempotency on prepared publishable and scoped routes', async () => {
+  const { AsyncLocalStorage } = await import('node:async_hooks');
+  const als = new AsyncLocalStorage();
+  const entries = new Map();
+  const idempotency = {
+    async begin({ key, bodyHash }) {
+      const scope = als.getStore();
+      const mapKey = `${scope?.tenant}:${scope?.store}:${key}`;
+      if (entries.has(mapKey)) return { replay: entries.get(mapKey) };
+      return {
+        complete(result) {
+          entries.set(mapKey, { status: result.status, headers: result.headers, body: result.body, bodyHash });
+        },
+        release() {},
+      };
+    },
+  };
+
+  const { layer } = makeLayer(
+    [
+      defineRoute({
+        method: 'POST',
+        path: '/t/pub-checkout',
+        stages: STAGES,
+        policy: { publishable: true },
+        publicFields: (value) => value,
+        idempotency: 'required',
+        schema: { body: nameBody },
+        prepare: async ({ headers }) => {
+          const tenant = headers['x-test-tenant'];
+          return {
+            tenant,
+            store: `s-${tenant}`,
+            headers: { 'access-control-allow-origin': `https://${tenant}.example`, vary: 'Origin' },
+            publishable: { keyId: `k-${tenant}`, via: 'key' },
+          };
+        },
+        handler: async (ctx) => ({ status: 201, body: { tenant: ctx.tenant, bound: als.getStore() } }),
+      }),
+      defineRoute({
+        method: 'POST',
+        path: '/t/scoped-op',
+        stages: STAGES,
+        policy: { permission: 'orders:write' },
+        scoped: true,
+        idempotency: 'required',
+        schema: { body: nameBody },
+        handler: async (ctx) => ({ status: 200, body: { scope: ctx.scope, bound: als.getStore() } }),
+      }),
+    ],
+    {
+      idempotency,
+      bindScope: (scope, fn) => als.run(scope, fn),
+      resolveStoreScope: async ({ headers }) => ({
+        tenantId: headers['x-tenant-id'],
+        storeId: headers['x-store-id'],
+        fromHeaders: true,
+        async verifyActive() {
+          if (headers['x-store-id'] === 'missing') {
+            const { HttpError } = await import('../../src/http/errors.mjs');
+            throw new HttpError('not_found', 'No such active store.');
+          }
+        },
+      }),
+      authorize: async (actor, _perm, { scope }) => {
+        if (actor.superuser) return true;
+        return scope?.tenant_id === 'tA' && scope?.store_id === 'sA';
+      },
+    },
+  );
+
+  // Same Idempotency-Key across two prepared publishable tenants does not collide, and replay preserves CORS headers.
+  const a1 = await call(layer, 'POST', '/t/pub-checkout', {
+    headers: { 'x-test-tenant': 'tA', 'idempotency-key': 'shared-key' },
+    body: { name: 'a' },
+  });
+  const b1 = await call(layer, 'POST', '/t/pub-checkout', {
+    headers: { 'x-test-tenant': 'tB', 'idempotency-key': 'shared-key' },
+    body: { name: 'b' },
+  });
+  const a2 = await call(layer, 'POST', '/t/pub-checkout', {
+    headers: { 'x-test-tenant': 'tA', 'idempotency-key': 'shared-key' },
+    body: { name: 'a' },
+  });
+  assert.equal(a1.status, 201);
+  assert.equal(b1.status, 201);
+  assert.equal(a1.json.tenant, 'tA');
+  assert.equal(b1.json.tenant, 'tB');
+  assert.equal(a2.headers.get('idempotent-replayed'), 'true');
+  assert.equal(a2.headers.get('access-control-allow-origin'), 'https://tA.example');
+
+  // Non-superuser hitting tB/missing gets 403 before verifyActive runs (no 404 existence oracle).
+  const denied = await call(layer, 'POST', '/t/scoped-op', {
+    headers: { ...as('staff'), 'x-tenant-id': 'tB', 'x-store-id': 'missing', 'idempotency-key': 'k-deny' },
+    body: { name: 'x' },
+  });
+  assert.equal(denied.status, 403);
+
+  // Superuser hitting nonexistent store gets 404 after authorization succeeds.
+  const notFound = await call(layer, 'POST', '/t/scoped-op', {
+    headers: { ...as('su'), 'x-tenant-id': 'tB', 'x-store-id': 'missing', 'idempotency-key': 'k-miss' },
+    body: { name: 'x' },
+  });
+  assert.equal(notFound.status, 404);
+
+  const ok = await call(layer, 'POST', '/t/scoped-op', {
+    headers: { ...as('su'), 'x-tenant-id': 'tB', 'x-store-id': 'sB', 'idempotency-key': 'k-ok' },
+    body: { name: 'ok' },
+  });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.json.bound, { tenant: 'tB', store: 'sB' });
+});

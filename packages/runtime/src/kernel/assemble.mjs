@@ -46,6 +46,7 @@ import { openConnection, readConnection } from '../store/boot-connection.mjs';
 import { prepareSystemStore, readBootRecord } from '../store/index.mjs';
 import { createAnchorStore } from '../store/retired-store.mjs';
 import { ensureDefaultScope } from '../tenancy/default-scope.mjs';
+import { createStoreScopeResolver } from '../tenancy/request-scope.mjs';
 import { createConsumers } from '../worker/consumers.mjs';
 import { createBackground } from './background.mjs';
 import { checkBootRecord, tokenMatcher } from './boot-checks.mjs';
@@ -357,6 +358,8 @@ export async function createKernel(options = {}) {
         publicLimit: services.publicLimiter,
         clientIp: services.clientIp,
         requestScope: services.requestScope,
+        bindScope: (scope, fn) => services.scopeResolver.run(scope, fn),
+        resolveStoreScope: createStoreScopeResolver({ store, rbac, requestScope: services.requestScope }),
         warnings: () => instanceWarnings,
         services: { auth, setup, readiness, metricsToken: tokenMatcher(config.metricsToken) },
       });

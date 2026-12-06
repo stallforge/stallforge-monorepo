@@ -47,7 +47,7 @@ export function createRelay({
     };
     let result;
     try {
-      result = await events.deliver(envelope, { skip });
+      result = await events.deliver(envelope, { skip, scope });
       if (result.delivered.length > 0) await remember(scope, row.id, result.delivered);
     } catch (error) {
       const code =

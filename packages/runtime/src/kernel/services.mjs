@@ -78,7 +78,13 @@ export function createServices({
     store,
     outbox,
     events: {
-      deliver: (envelope, opts) => liveEvents.deliver(envelope, opts),
+      deliver: (envelope, opts) => {
+        const deliverScope = opts?.scope;
+        if (deliverScope && typeof resolver.run === 'function') {
+          return resolver.run(deliverScope, () => liveEvents.deliver(envelope, opts));
+        }
+        return liveEvents.deliver(envelope, opts);
+      },
     },
     runnerId: instanceId,
     log,

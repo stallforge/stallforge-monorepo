@@ -117,6 +117,8 @@ export function createRouteLayer(options = {}) {
     clientIp = (_request, env) => env?.incoming?.socket?.remoteAddress ?? null,
     publicLimit = null,
     requestScope = null,
+    bindScope = null,
+    resolveStoreScope = null,
     warnings = null,
   } = options;
   if (typeof getStage !== 'function') throw new TypeError('createRouteLayer needs getStage()');
@@ -257,78 +259,128 @@ export function createRouteLayer(options = {}) {
       const query = check(entry.query, readQuery(request.url), 'query');
       if (entry.body !== null) body = check(entry.body, body, 'body');
 
-      // Publishable routes are authorized by the publishable gate on the handler, not by a staff session.
-      if (route.policy !== null && route.policy.public !== true && route.policy.publishable !== true) {
+      // Publishable routes are authorized by the publishable gate (via route.prepare when available), not by a staff session.
+      let prepared = null;
+      let resolvedStore = null;
+      if (route.prepare) {
+        prepared = await route.prepare({
+          method: route.method,
+          headers,
+          ip,
+          host: headers.host ?? null,
+        });
+      } else if (route.policy !== null && route.policy.public !== true && route.policy.publishable !== true) {
         actor = (await resolveActor()) ?? null;
         state.actorId = actor?.id ?? null;
         if (actor === null)
           throw await deny(route, null, requestId, 'unauthenticated', 'unauthenticated', 'Sign in to use this route.');
+        if (route.scoped === true && route.scope === undefined && typeof resolveStoreScope === 'function') {
+          resolvedStore = await resolveStoreScope({ headers, actor });
+        }
         if (route.policy.permission !== undefined) {
-          const scope = route.scope === undefined ? {} : route.scope({ params, query, body });
+          const scope =
+            route.scope !== undefined
+              ? await route.scope({ params, query, body, headers, actor })
+              : resolvedStore !== null
+                ? {
+                    ...(resolvedStore.tenantId ? { tenant_id: resolvedStore.tenantId } : {}),
+                    ...(resolvedStore.storeId ? { store_id: resolvedStore.storeId } : {}),
+                  }
+                : {};
           if ((await authorize(actor, route.policy.permission, { route: route.id, scope, requestId })) !== true) {
             throw await deny(route, actor, requestId, 'forbidden', 'forbidden', 'You may not do this.');
           }
         }
-      }
-
-      let idempotencyKey = null;
-      let held = null;
-      if (route.idempotency !== 'none') {
-        const key = request.headers.get('idempotency-key');
-        if (key === null && route.idempotency === 'required')
-          throw new HttpError('idempotency_key_missing', 'This route needs an Idempotency-Key header.');
-        if (key !== null) {
-          if (!IDEMPOTENCY_KEY.test(key))
-            throw new HttpError('bad_input', 'Idempotency-Key must be 1 to 255 visible ASCII characters.');
-          idempotencyKey = key;
-          held = await idempotency?.begin({
-            key,
-            method: route.method,
-            route: route.path,
-            routeId: route.id,
-            actor,
-            bodyHash: canonicalBodyHash(body),
-            requestId,
-          });
-          if (held?.replay !== undefined) {
-            state.replayed = true;
-            return held.replay;
-          }
+        if (resolvedStore !== null && (resolvedStore.fromHeaders || actor.scope?.store_id !== undefined)) {
+          await resolvedStore.verifyActive?.();
         }
       }
 
-      const can = async (permission, scope = {}) => {
-        const who = await safeActor();
-        return who !== null && (await authorize(who, permission, { route: route.id, scope, requestId })) === true;
-      };
-      const ctx = Object.freeze({
-        requestId,
-        method: route.method,
-        route: route.path,
-        stage,
-        params,
-        query,
-        body,
-        rawBody: route.bodyMode === 'raw' ? Buffer.from(bytes) : null,
-        bodyStream: streaming ? streamBody(request, { maxBytes: route.maxBodyBytes, signal: request.signal }) : null,
-        headers,
-        ip,
-        actor,
-        resolveActor: safeActor,
-        can,
-        idempotencyKey,
-        services: handlerServices,
-        logger: logger.child({ request_id: requestId }),
+      const activeScope =
+        prepared !== null && prepared !== undefined
+          ? { tenant: prepared.tenant, store: prepared.store }
+          : resolvedStore?.tenantId && resolvedStore?.storeId
+            ? { tenant: resolvedStore.tenantId, store: resolvedStore.storeId }
+            : null;
+      const scopeRunner = prepared?.bindScope ?? bindScope;
+      const extraHeaders = prepared?.headers ?? null;
+      const extraCtx =
+        prepared !== null && prepared !== undefined
+          ? {
+              tenant: prepared.tenant,
+              store: prepared.store,
+              ...(prepared.publishable !== undefined ? { publishable: prepared.publishable } : {}),
+            }
+          : activeScope !== null
+            ? { tenant: activeScope.tenant, store: activeScope.store, scope: activeScope }
+            : {};
+      const runScopedWork =
+        activeScope !== null && typeof scopeRunner === 'function' ? (fn) => scopeRunner(activeScope, fn) : (fn) => fn();
+      const mergeExtraHeaders = (res) =>
+        extraHeaders === null ? res : { ...res, headers: { ...(res.headers ?? {}), ...extraHeaders } };
+
+      return await runScopedWork(async () => {
+        let idempotencyKey = null;
+        let held = null;
+        if (route.idempotency !== 'none') {
+          const key = request.headers.get('idempotency-key');
+          if (key === null && route.idempotency === 'required')
+            throw new HttpError('idempotency_key_missing', 'This route needs an Idempotency-Key header.');
+          if (key !== null) {
+            if (!IDEMPOTENCY_KEY.test(key))
+              throw new HttpError('bad_input', 'Idempotency-Key must be 1 to 255 visible ASCII characters.');
+            idempotencyKey = key;
+            held = await idempotency?.begin({
+              key,
+              method: route.method,
+              route: route.path,
+              routeId: route.id,
+              actor,
+              bodyHash: canonicalBodyHash(body),
+              requestId,
+            });
+            if (held?.replay !== undefined) {
+              state.replayed = true;
+              return mergeExtraHeaders(held.replay);
+            }
+          }
+        }
+
+        const can = async (permission, scope = {}) => {
+          const who = await safeActor();
+          return who !== null && (await authorize(who, permission, { route: route.id, scope, requestId })) === true;
+        };
+        const ctx = Object.freeze({
+          requestId,
+          method: route.method,
+          route: route.path,
+          stage,
+          params,
+          query,
+          body,
+          rawBody: route.bodyMode === 'raw' ? Buffer.from(bytes) : null,
+          bodyStream: streaming ? streamBody(request, { maxBytes: route.maxBodyBytes, signal: request.signal }) : null,
+          headers,
+          ip,
+          actor,
+          resolveActor: safeActor,
+          can,
+          idempotencyKey,
+          services: handlerServices,
+          logger: logger.child({ request_id: requestId }),
+          ...extraCtx,
+        });
+        let result;
+        try {
+          result = normalizeResult(await route.handler(ctx));
+        } catch (error) {
+          await held?.release();
+          throw error;
+        }
+        const finalResult = mergeExtraHeaders(result);
+        if (held) await (finalResult.status >= 500 ? held.release() : held.complete(finalResult));
+        return finalResult;
       });
-      let result;
-      try {
-        result = normalizeResult(await route.handler(ctx));
-      } catch (error) {
-        await held?.release();
-        throw error;
-      }
-      if (held) await (result.status >= 500 ? held.release() : held.complete(result));
-      return result;
     } catch (error) {
       const failure = toHttpError(error);
       if (failure.code === 'internal_error')

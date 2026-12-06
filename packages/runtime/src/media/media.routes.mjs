@@ -38,6 +38,7 @@ export function createMediaRoutes(get) {
     path: '/media/uploads',
     stages: COMMERCE,
     policy: { permission: 'media:write' },
+    scoped: true,
     bodyMode: 'stream',
     maxBodyBytes: MEDIA_PROVIDER_MAX_BYTES,
     idempotency: 'none',
@@ -113,7 +114,17 @@ export function createMediaRoutes(get) {
     stages: COMMERCE,
     policy: { publishable: true },
     embed: true,
+    prepare: async (req) => {
+      const { gate } = get();
+      if (gate !== null && gate !== undefined && typeof gate.prepare === 'function') {
+        return gate.prepare(req, { routeKey: 'core:media.files', embed: true });
+      }
+      return null;
+    },
     handler: async (ctx) => {
+      if (ctx.tenant !== undefined && ctx.store !== undefined) {
+        return serveInner(ctx);
+      }
       const { gate } = get();
       if (gate !== null && gate !== undefined && typeof gate.wrap === 'function') {
         return gate.wrap(serveInner, { routeKey: 'core:media.files', embed: true })(ctx);
