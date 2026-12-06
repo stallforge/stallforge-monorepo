@@ -152,3 +152,115 @@ test('variants with manage_inventory false are skipped by reserve', async () => 
     assert.equal(await availableOf(host, 'v1'), 0);
   });
 });
+
+const NOW = '2030-01-01T00:00:00.000Z';
+const plus = (iso: string, seconds: number) => new Date(Date.parse(iso) + seconds * 1000).toISOString();
+
+test('extend_hold lengthens held reservations for pending payments', async () => {
+  await withHost(async (host) => {
+    await stock(host, 'v1', 5);
+    await stock(host, 'v2', 5);
+    await host.callHandler('inventory', 'reserve', {
+      attempt_id: 'a-pending',
+      lines: [
+        { variant_id: 'v1', quantity: 1 },
+        { variant_id: 'v2', quantity: 1 },
+      ],
+      hold_seconds: 60,
+      now: NOW,
+    });
+
+    const first = (await host.callHandler('inventory', 'extendHold', {
+      attempt_id: 'a-pending',
+      kind: 'pending',
+      now: NOW,
+    })) as { extended: number; expires_at: string };
+    assert.equal(first.extended, 2);
+    assert.equal(first.expires_at, plus(NOW, 259200));
+
+    const second = (await host.callHandler('inventory', 'extendHold', {
+      attempt_id: 'a-pending',
+      kind: 'pending',
+      now: plus(NOW, 3600),
+    })) as { extended: number; expires_at: string };
+    assert.equal(second.extended, 0);
+    assert.equal(second.expires_at, first.expires_at);
+  });
+});
+
+test('extend_hold uses the pending hold setting and never shortens', async () => {
+  await withHost(async (host) => {
+    await host.setSetting('inventory', 'hold_pending_seconds', 7200);
+    await stock(host, 'v1', 5);
+    await host.callHandler('inventory', 'reserve', {
+      attempt_id: 'a-setting',
+      lines: [{ variant_id: 'v1', quantity: 1 }],
+      hold_seconds: 60,
+      now: NOW,
+    });
+    const bySetting = (await host.callHandler('inventory', 'extendHold', {
+      attempt_id: 'a-setting',
+      kind: 'pending',
+      now: NOW,
+    })) as { expires_at: string };
+    assert.equal(bySetting.expires_at, plus(NOW, 7200));
+
+    await stock(host, 'v2', 5);
+    const longExpiry = plus(NOW, 999999);
+    await host.callHandler('inventory', 'reserve', {
+      attempt_id: 'a-long',
+      lines: [{ variant_id: 'v2', quantity: 1 }],
+      hold_seconds: 999999,
+      now: NOW,
+    });
+    const kept = (await host.callHandler('inventory', 'extendHold', {
+      attempt_id: 'a-long',
+      kind: 'pending',
+      now: NOW,
+    })) as { extended: number; expires_at: string };
+    assert.equal(kept.extended, 0);
+    assert.equal(kept.expires_at, longExpiry);
+  });
+});
+
+test('extend_hold leaves committed and released rows alone; unknown attempts are not_found', async () => {
+  await withHost(async (host) => {
+    await stock(host, 'v1', 10);
+    await host.callHandler('inventory', 'reserve', {
+      attempt_id: 'a-commit',
+      lines: [{ variant_id: 'v1', quantity: 1 }],
+      hold_seconds: 60,
+      now: NOW,
+    });
+    await host.callHandler('inventory', 'commit', { attempt_id: 'a-commit' });
+    const afterCommit = (await host.callHandler('inventory', 'extendHold', {
+      attempt_id: 'a-commit',
+      kind: 'pending',
+      now: NOW,
+    })) as { extended: number };
+    assert.equal(afterCommit.extended, 0);
+
+    await host.callHandler('inventory', 'reserve', {
+      attempt_id: 'a-release',
+      lines: [{ variant_id: 'v1', quantity: 1 }],
+      hold_seconds: 60,
+      now: NOW,
+    });
+    await host.callHandler('inventory', 'release', { attempt_id: 'a-release' });
+    const afterRelease = (await host.callHandler('inventory', 'extendHold', {
+      attempt_id: 'a-release',
+      kind: 'pending',
+      now: NOW,
+    })) as { extended: number };
+    assert.equal(afterRelease.extended, 0);
+
+    await assert.rejects(
+      () => host.callHandler('inventory', 'extendHold', { attempt_id: 'missing', kind: 'pending', now: NOW }),
+      (error: { code?: string }) => error.code === 'not_found',
+    );
+    await assert.rejects(
+      () => host.callHandler('inventory', 'extendHold', { attempt_id: 'a1', kind: 'forever', now: NOW }),
+      (error: { code?: string }) => error.code === 'bad_input',
+    );
+  });
+});

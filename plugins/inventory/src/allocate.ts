@@ -253,6 +253,79 @@ export async function holdSeconds(sdk: Sdk, kind: 'checkout' | 'pending', overri
     : DEFAULT_HOLD_SECONDS[kind];
 }
 
+export type ExtendHoldResult = {
+  attempt_id: string;
+  kind: 'checkout' | 'pending';
+  extended: number;
+  skipped: number;
+  expires_at: string | null;
+};
+
+/**
+ * Lengthens held reservations for an attempt (pending payments). Idempotent per kind:
+ * a second call with the same kind does not move the clock. Never shortens a hold.
+ * Only rows still in state `held` change; one version-guarded update per row.
+ */
+export async function extendHold(
+  sdk: Sdk,
+  input: { attempt_id: string; kind: 'checkout' | 'pending'; now?: Date },
+): Promise<ExtendHoldResult> {
+  const attemptId = input.attempt_id;
+  const kind = input.kind;
+  const seconds = await holdSeconds(sdk, kind);
+  const from = input.now ?? new Date();
+  const targetMs = from.getTime() + seconds * 1000;
+  const targetIso = new Date(targetMs).toISOString();
+
+  const rows = await listAll(sdk, 'reservations', { attempt_id: attemptId });
+  if (rows.length === 0) throw fail('not_found', `no reservation for attempt ${attemptId}`);
+
+  let extended = 0;
+  let skipped = 0;
+  const expiries: number[] = [];
+
+  for (const first of rows) {
+    let row = first;
+    for (let tries = 0; ; tries += 1) {
+      if (text(row, 'state') !== 'held') {
+        skipped += 1;
+        break;
+      }
+      if (row.hold_kind === kind) {
+        expiries.push(Date.parse(text(row, 'expires_at')));
+        skipped += 1;
+        break;
+      }
+      const keep = Date.parse(text(row, 'expires_at')) >= targetMs;
+      const patch: Record<string, string> = { hold_kind: kind };
+      if (!keep) patch.expires_at = targetIso;
+      try {
+        const next = (await sdk.data.update({
+          table: 'reservations',
+          id: row.id,
+          patch,
+          expected_version: row.version,
+        })) as Row;
+        expiries.push(Date.parse(text(next, 'expires_at')));
+        if (keep) skipped += 1;
+        else extended += 1;
+        break;
+      } catch (error) {
+        if (!isRace(error) || tries >= 1) throw error;
+        row = (await sdk.data.get({ table: 'reservations', id: row.id })) as Row;
+      }
+    }
+  }
+
+  return {
+    attempt_id: attemptId,
+    kind,
+    extended,
+    skipped,
+    expires_at: expiries.length > 0 ? new Date(Math.max(...expiries)).toISOString() : null,
+  };
+}
+
 export async function reserveHold(
   sdk: Sdk,
   input: { attempt_id: string; lines: HoldRequestLine[]; expires_at: string },

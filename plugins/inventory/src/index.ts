@@ -1,5 +1,14 @@
 import type { Plain, PluginContext, PluginModule } from '#sdk';
-import { fail, holdSeconds, type LevelInput, parseHoldLines, reserveHold, setLevel, settleHold } from './allocate.ts';
+import {
+  extendHold as extendHoldForAttempt,
+  fail,
+  holdSeconds,
+  type LevelInput,
+  parseHoldLines,
+  reserveHold,
+  setLevel,
+  settleHold,
+} from './allocate.ts';
 import { DEFAULT_SWEEP_LIMIT, expireHolds } from './expiry.ts';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
@@ -94,6 +103,18 @@ export const handlers = {
   async commit(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     await ensureMainLocation(ctx);
     return (await settleHold(ctx.sdk, attemptOf(input), 'committed')).result as unknown as Plain;
+  },
+
+  /** Service: lengthen a held attempt for checkout or pending payment waits. */
+  async extendHold(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureMainLocation(ctx);
+    const kind = input.kind;
+    if (kind !== 'checkout' && kind !== 'pending') throw fail('bad_input', 'kind must be checkout or pending');
+    return (await extendHoldForAttempt(ctx.sdk, {
+      attempt_id: attemptOf(input),
+      kind,
+      now: instantOf(input.now),
+    })) as unknown as Plain;
   },
 
   /** Service: tests and callers may pass `now`. */

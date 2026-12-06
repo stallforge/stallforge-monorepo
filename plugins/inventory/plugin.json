@@ -55,7 +55,8 @@
         { "name": "quantity", "type": "integer" },
         { "name": "state", "type": "text" },
         { "name": "expires_at", "type": "timestamp_iso" },
-        { "name": "backorder", "type": "boolean" }
+        { "name": "backorder", "type": "boolean" },
+        { "name": "hold_kind", "type": "text", "nullable": true }
       ],
       "unique": [["attempt_id", "variant_id"]],
       "indexes": [{ "columns": ["attempt_id"] }, { "columns": ["state"] }, { "columns": ["expires_at"] }]
@@ -111,6 +112,7 @@
     { "name": "reserve", "handler": "reserve" },
     { "name": "release", "handler": "release" },
     { "name": "commit", "handler": "commit" },
+    { "name": "extend_hold", "handler": "extendHold" },
     { "name": "sweep_expired", "handler": "sweepExpired" }
   ],
   "jobs": [{ "id": "expire-holds", "handler": "expireHoldsJob", "every_ms": 60000 }]
