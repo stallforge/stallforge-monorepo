@@ -14,6 +14,7 @@
     "README.md"
   ],
   "imports": {
+    "#contracts/*": "@stallforge/contracts/*",
     "#sdk": "@stallforge/plugin-sdk",
     "#sdk/*": "@stallforge/plugin-sdk/*"
   },
@@ -26,6 +27,7 @@
     "plan-ids:check": "node ../../scripts/no-plan-ids.mjs --root ../.."
   },
   "devDependencies": {
+    "@stallforge/contracts": "0.4.0",
     "@stallforge/plugin-sdk": "0.4.0",
     "@types/node": "26.6.11",
     "typescript": "7.0.2"

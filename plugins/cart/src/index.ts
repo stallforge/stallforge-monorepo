@@ -801,6 +801,7 @@ export const handlers = {
       shipping_option_id: requiresShipping ? optionId : null,
       shipping_provider: requiresShipping ? shippingProvider : null,
       email: cart.email ?? null,
+      customer_id: cart.customer_id === null || cart.customer_id === undefined ? null : String(cart.customer_id),
       shipping_address: shippingAddress,
       billing_address: billingAddress,
       lines: snapLines,

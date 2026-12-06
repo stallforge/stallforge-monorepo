@@ -1,4 +1,5 @@
-import type { Plain, PluginContext, PluginModule } from '#sdk';
+import type { Plain, PluginContext } from '#sdk';
+import { ensureInitialChange, type OrdersSdk, placementStates } from './transitions.ts';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
 
@@ -77,6 +78,9 @@ type Snapshot = {
   tax: string;
   total: string;
   lines: SnapLine[];
+  email?: string | null;
+  billing_address?: Plain | null;
+  customer_id?: string | null;
 };
 
 async function orderAnswer(ctx: PluginContext, orderId: string): Promise<Plain> {
@@ -174,8 +178,81 @@ async function ensureAuthorized(
   return next;
 }
 
+async function writeChildren(
+  ctx: PluginContext,
+  attempt: Row,
+  order: Row,
+  snap: Snapshot,
+  provider: string,
+  sessionId: string,
+): Promise<void> {
+  const linesPage = await ctx.sdk.data.list({
+    table: 'order_lines',
+    where: { order_id: String(order.id) },
+    limit: 1,
+  });
+  if (linesPage.items.length > 0) {
+    if (String(attempt.state) !== 'placed' || attempt.order_id !== order.id) {
+      await patchAttempt(ctx, attempt, {
+        state: 'placed',
+        order_id: String(order.id),
+        error_code: null,
+      });
+    }
+    return;
+  }
+  await ctx.sdk.data.batch({
+    preconditions: [{ kind: 'row_exists', table: 'checkout_attempts', id: String(attempt.id) }],
+    operations: [
+      ...snap.lines.map((line) => ({
+        op: 'insert' as const,
+        table: 'order_lines',
+        row: {
+          order_id: String(order.id),
+          variant_id: line.variant_id,
+          title: line.title,
+          sku: line.sku,
+          unit_price: line.unit_price,
+          quantity: line.quantity,
+          line_total: line.line_total,
+          tax_class: line.tax_class,
+          tax_lines: line.tax_lines,
+          currency: snap.currency,
+        },
+      })),
+      {
+        op: 'insert' as const,
+        table: 'payments',
+        row: {
+          order_id: String(order.id),
+          provider,
+          kind: 'authorization',
+          amount: snap.total,
+          status: 'succeeded',
+          provider_ref: sessionId,
+          op_key: `auth:${String(attempt.attempt_id)}`,
+        },
+      },
+      {
+        op: 'update' as const,
+        table: 'checkout_attempts',
+        id: String(attempt.id),
+        patch: {
+          state: 'placed',
+          order_id: String(order.id),
+          error_code: null,
+        },
+        expected_version: attempt.version,
+      },
+    ],
+  });
+}
+
 async function ensurePlaced(ctx: PluginContext, attempt: Row, attemptId: string, snap: Snapshot): Promise<Row> {
-  if (String(attempt.state) === 'placed' && attempt.order_id) return attempt;
+  if (String(attempt.state) === 'placed' && attempt.order_id) {
+    await ensureInitialChange(ctx.sdk as unknown as OrdersSdk, String(attempt.order_id));
+    return attempt;
+  }
 
   const existingOrders = await ctx.sdk.data.list({
     table: 'orders',
@@ -183,12 +260,15 @@ async function ensurePlaced(ctx: PluginContext, attempt: Row, attemptId: string,
     limit: 1,
   });
   const existing = existingOrders.items[0] as Row | undefined;
+  const provider = String(attempt.payment_provider ?? 'payment-manual');
+  const sessionId = String(attempt.payment_session_id ?? '');
+
   if (existing) {
-    const next = await patchAttempt(ctx, attempt, {
-      state: 'placed',
-      order_id: String(existing.id),
-      error_code: null,
-    });
+    // Crash between order insert and initialChange: repair the ledger, then finish children.
+    await ensureInitialChange(ctx.sdk as unknown as OrdersSdk, String(existing.id));
+    maybeKill('initial_change');
+    await writeChildren(ctx, attempt, existing, snap, provider, sessionId);
+    const next = await loadAttempt(ctx, attemptId);
     maybeKill('placed');
     return next;
   }
@@ -201,88 +281,34 @@ async function ensurePlaced(ctx: PluginContext, attempt: Row, attemptId: string,
   maybeKill('allocate');
 
   const placedAt = new Date().toISOString();
-  const provider = String(attempt.payment_provider ?? 'payment-manual');
-  const sessionId = String(attempt.payment_session_id ?? '');
-
+  const dims = placementStates({ authorization: 'authorized' });
   const orderRow = {
     series: SERIES,
     number: allocated.number,
     currency: snap.currency,
-    state: 'open',
-    payment_state: 'authorized',
-    fulfillment_state: 'unfulfilled',
+    ...dims,
     subtotal: snap.subtotal,
     shipping_total: snap.shipping,
     tax_total: snap.tax,
     total: snap.total,
     ship_to: snap.ship_to,
+    email: snap.email ?? null,
+    billing_address: snap.billing_address ?? null,
+    customer_id: snap.customer_id ?? null,
     exchange_rate: '1',
     snapshot_version: SNAPSHOT_VERSION,
     attempt_id: attemptId,
     placed_at: placedAt,
   };
 
-  // Host assigns order id on insert; lines need that id. Insert order first, then batch the rest.
+  // Host assigns order id on insert; child rows need that id. Insert order, then the first change, then children.
   const order = (await ctx.sdk.data.insert({ table: 'orders', row: orderRow })) as Row;
   maybeKill('insert_order');
 
-  const linesPage = await ctx.sdk.data.list({
-    table: 'order_lines',
-    where: { order_id: String(order.id) },
-    limit: 1,
-  });
-  if (linesPage.items.length === 0) {
-    await ctx.sdk.data.batch({
-      preconditions: [{ kind: 'row_exists', table: 'checkout_attempts', id: String(attempt.id) }],
-      operations: [
-        ...snap.lines.map((line) => ({
-          op: 'insert' as const,
-          table: 'order_lines',
-          row: {
-            order_id: String(order.id),
-            variant_id: line.variant_id,
-            title: line.title,
-            sku: line.sku,
-            unit_price: line.unit_price,
-            quantity: line.quantity,
-            line_total: line.line_total,
-            tax_class: line.tax_class,
-            tax_lines: line.tax_lines,
-            currency: snap.currency,
-          },
-        })),
-        {
-          op: 'insert' as const,
-          table: 'payments',
-          row: {
-            order_id: String(order.id),
-            provider,
-            kind: 'authorization',
-            amount: snap.total,
-            status: 'authorized',
-            provider_ref: sessionId,
-          },
-        },
-        {
-          op: 'update' as const,
-          table: 'checkout_attempts',
-          id: String(attempt.id),
-          patch: {
-            state: 'placed',
-            order_id: String(order.id),
-            error_code: null,
-          },
-          expected_version: attempt.version,
-        },
-      ],
-    });
-  } else {
-    await patchAttempt(ctx, attempt, {
-      state: 'placed',
-      order_id: String(order.id),
-      error_code: null,
-    });
-  }
+  await ensureInitialChange(ctx.sdk as unknown as OrdersSdk, String(order.id), placedAt, 'system');
+  maybeKill('initial_change');
+
+  await writeChildren(ctx, attempt, order, snap, provider, sessionId);
 
   const next = await loadAttempt(ctx, attemptId);
   maybeKill('placed');
@@ -384,6 +410,8 @@ async function finalize(ctx: PluginContext, attempt: Row, attemptId: string): Pr
   return current;
 }
 
+export { asRecord, fail, headersOf, onlyKeys, textOf };
+
 function onlyKeys(body: Record<string, Plain>, allowed: string[], label: string): void {
   for (const key of Object.keys(body)) {
     if (!allowed.includes(key)) throw fail('bad_input', `${label} must not include ${key}`);
@@ -398,47 +426,3 @@ function headersOf(request: Record<string, Plain>): Record<string, string> {
   }
   return out;
 }
-
-// biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
-export default {
-  async activate(_ctx: PluginContext) {},
-  async dispose() {},
-} satisfies PluginModule;
-
-export const handlers = {
-  async checkout(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
-    const body = asRecord(request?.body);
-    if (body === null) throw fail('bad_input', 'a JSON object body is required');
-    onlyKeys(body, ['cart_id', 'payment'], 'body');
-    const cartId = textOf(body.cart_id, 'cart_id');
-    const payment = asRecord(body.payment);
-    if (payment === null) throw fail('bad_input', 'payment must be an object');
-    onlyKeys(payment, ['provider', 'token'], 'payment');
-    const provider = textOf(payment.provider, 'payment.provider');
-    const token = textOf(payment.token, 'payment.token');
-
-    const headers = headersOf(request);
-    const attemptId = headers['idempotency-key'];
-    if (!attemptId) throw fail('idempotency_key_missing', 'This route needs an Idempotency-Key header.');
-
-    return runCheckout(ctx, {
-      attempt_id: attemptId,
-      cart_id: cartId,
-      payment: { provider, token },
-    });
-  },
-
-  async getOrder(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
-    const params = asRecord(request?.params) ?? {};
-    const orderId = textOf(params.id, 'id');
-    let order: Row;
-    try {
-      order = (await ctx.sdk.data.get({ table: 'orders', id: orderId })) as Row;
-    } catch (error) {
-      if ((error as { code?: string })?.code === 'not_found') throw fail('not_found', `order ${orderId} was not found`);
-      throw error;
-    }
-    const lines = await ctx.sdk.data.list({ table: 'order_lines', where: { order_id: orderId }, limit: 200 });
-    return { status: 200, body: { ...order, lines: lines.items as Plain[] } };
-  },
-};
