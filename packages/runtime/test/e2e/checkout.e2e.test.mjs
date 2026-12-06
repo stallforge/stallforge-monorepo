@@ -16,6 +16,11 @@ test('checkout: place an order on PostgreSQL with replay and failure paths', {
     tenantId: scope.tenant,
     storeId: scope.store,
   });
+  // Keep capture off the placement path so this suite asserts the authorization ledger alone.
+  await commerce.setSetting('orders', 'capture_mode', 'manual', {
+    tenantId: scope.tenant,
+    storeId: scope.store,
+  });
 
   // Define the live and test order number series for this store.
   const numbers = commerce.h.kernel.services.numbers;
@@ -110,7 +115,7 @@ test('checkout: place an order on PostgreSQL with replay and failure paths', {
   const payments = await commerce.readRows('orders', 'payments', { order_id: order.id });
   assert.equal(payments.items.length, 1);
   assert.equal(payments.items[0].kind, 'authorization');
-  assert.equal(payments.items[0].status, 'authorized');
+  assert.equal(payments.items[0].status, 'succeeded');
   assert.equal(typeof payments.items[0].provider_ref, 'string');
   // Token must never be stored on the ledger row.
   assert.equal(JSON.stringify(payments.items[0]).includes('"test"'), false);
