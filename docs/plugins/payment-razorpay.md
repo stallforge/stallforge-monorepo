@@ -6,7 +6,7 @@ order: 60
 
 # Razorpay payment plugin
 
-The Razorpay plugin will be the reference payment provider: it opens Razorpay's hosted Checkout, so no card data reaches the platform, and it confirms every payment on the server. It is not built yet. The API facts it would rely on were checked in the Razorpay documentation first, and one of them (how request bodies may be encoded) needs an owner decision before any code is written. That question is described at the end of this page.
+The Razorpay plugin (`plugins/payment-razorpay`) is the reference payment provider: it opens Razorpay's hosted Checkout, so no card data reaches the platform, and it confirms every payment on the server. The API facts it relies on were checked in the Razorpay documentation before any code was written. How it sends Razorpay's integer amounts through the host is described in [Request bodies and the host money rule](#request-bodies-and-the-host-money-rule).
 
 ## API facts this plugin relies on
 
@@ -75,19 +75,18 @@ Sources: https://razorpay.com/docs/api/orders/create/, https://razorpay.com/docs
 
 ## Facts that remain unverified
 
-- **Form-encoded request bodies on the orders, capture and refund calls.** No page says they are accepted, and the error notes above expect a JSON integer. This blocks the build; see the next section.
+- Form-encoded request bodies on the orders, capture and refund calls. No page says they are accepted, and the error notes above expect a JSON integer, so the plugin does not use them.
+- A maximum length for the `X-Refund-Idempotency` key. The refunds page gives only the minimum (10 characters) and a 36-character UUID as its example, so the plugin sends a 36-character key.
 - Whether `receipt` accepts a colon. Checkout opens each tender's session with the order reference `<attempt id>:<tender number>`, so a UUID attempt id gives a 38-character receipt. That length fits, but a colon is outside the recommended set of letters, digits, underscores and hyphens.
 - Capture options on order create (`payment_capture`): not in the create page's parameters. Capture timing is a dashboard setting.
 - Rate limit numbers: the API overview names HTTP 429 and backoff, with no numbers.
 - The hosted Checkout script URL and the test cards that trigger 3-D Secure: not on the fetched pages.
 - The five-second webhook answer time and the 24-hour retry window: from the webhook best-practices page, not fetched again for this page.
 
-## Decision needed before the build
+## Request bodies and the host money rule
 
-The host refuses a JSON request body that holds a number in a field named `amount`, because platform money travels as strings of minor units. Razorpay documents `amount` as a JSON integer, so the plugin cannot send the documented JSON body through the host's network area unchanged. Form-encoded bodies would avoid the host rule, but the documentation does not confirm Razorpay accepts them.
+The host refuses a JSON request body that holds a number in a field named `amount`, because platform money travels as strings of minor units. Razorpay documents `amount` as a JSON integer, and the documentation does not confirm that form-encoded bodies are accepted.
 
-The plugin is not built until the owner chooses one of these paths:
+The owner chose a narrow, declared host option instead of relying on undocumented form encoding. A plugin manifest may name one of its `network.domains` as `network.integer_amount_host`. Only in JSON request bodies sent to that host may a field named exactly `amount` hold a non-negative safe integer. Floats, negative numbers, other money fields, the date rule, every other host and every answer stay refused as before. The Razorpay plugin declares `api.razorpay.com` for both. The contract change is described in `packages/contracts/rfc/0009-integer-amount-host.md`.
 
-1. Add a narrow, declared host option that allows integer amounts in the JSON body of requests to one declared provider host, still refusing floats and money anywhere else.
-2. Use form-encoded bodies anyway, accepting that this relies on behavior the documentation does not state. Only a live test-mode run would show whether it works.
-3. Another approach the owner prefers.
+The owner also chose to send the `X-Refund-Idempotency` header on every refund call as a second safeguard next to the plugin's own refund ledger. The header value is derived from the payment contract's `refund_key`, so a retry of the same refund always sends the same key and the same body.

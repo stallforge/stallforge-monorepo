@@ -1,0 +1,74 @@
+{
+  "manifest_version": 0,
+  "name": "payment-razorpay",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "payment",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "capabilities": ["data:own", "events:emit", "crypto:use", "network:fetch", "settings:read"],
+  "network": {
+    "domains": ["api.razorpay.com"],
+    "integer_amount_host": "api.razorpay.com"
+  },
+  "slots": [
+    {
+      "slot": "payment",
+      "mode": "multi"
+    }
+  ],
+  "settings": [
+    { "key": "key_id", "type": "string", "label": "Razorpay key id", "required": true },
+    { "key": "key_secret", "type": "secret", "label": "Razorpay key secret", "required": true },
+    { "key": "api_basic", "type": "secret", "label": "Base64 of key id, colon and key secret", "required": true },
+    { "key": "webhook_secret", "type": "secret", "label": "Razorpay webhook secret", "required": true }
+  ],
+  "tables": [
+    {
+      "name": "sessions",
+      "columns": [
+        { "name": "session_id", "type": "text" },
+        { "name": "order_ref", "type": "text" },
+        { "name": "rzp_order_id", "type": "text" },
+        { "name": "rzp_payment_id", "type": "text" },
+        { "name": "status", "type": "text" },
+        { "name": "amount", "type": "money" },
+        { "name": "currency", "type": "text" },
+        { "name": "capture_method", "type": "text" },
+        { "name": "paid_amount", "type": "money" },
+        { "name": "paid_currency", "type": "text" },
+        { "name": "captured", "type": "money" },
+        { "name": "refunded", "type": "money" }
+      ],
+      "unique": [["session_id"], ["order_ref"]],
+      "indexes": [{ "columns": ["rzp_order_id"] }]
+    },
+    {
+      "name": "refunds",
+      "columns": [
+        { "name": "refund_key", "type": "text" },
+        { "name": "session_id", "type": "text" },
+        { "name": "amount", "type": "money" },
+        { "name": "refunded_before", "type": "money" },
+        { "name": "status", "type": "text" },
+        { "name": "rzp_refund_id", "type": "text" }
+      ],
+      "unique": [["refund_key"]],
+      "indexes": [{ "columns": ["session_id"] }]
+    },
+    {
+      "name": "webhook_events",
+      "columns": [{ "name": "event_id", "type": "text" }],
+      "unique": [["event_id"]]
+    }
+  ],
+  "events": {
+    "emits": ["payment.status_changed"]
+  },
+  "webhooks": [
+    {
+      "name": "razorpay",
+      "handler": "handleWebhook"
+    }
+  ]
+}
