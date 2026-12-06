@@ -57,6 +57,10 @@ The built-in rate table, tax classes, includes-tax prices and shipping tax class
 
 Zones, flat / free-over / pickup options and the server-side threshold are documented in [Manual shipping plugin](plugins/shipping-manual.md).
 
+## Customers
+
+Customer and address fields, guest checkout, built-in address validation and the customer session token model are documented in [Customers plugin](plugins/customers.md).
+
 ## About the name
 
 Stallforge is a placeholder product name until the owner confirms it is final.
