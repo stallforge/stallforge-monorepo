@@ -1,5 +1,6 @@
 // Manifest validation with readable errors. Pure: no plugin code is read or run.
 import fs from 'node:fs';
+import path from 'node:path';
 import AjvModule from 'ajv/dist/2020.js';
 
 const Ajv2020 = AjvModule.default ?? AjvModule;
@@ -144,6 +145,20 @@ function crossChecks(m) {
   });
   duplicates(m.settings ?? [], (s) => s.key, '/settings', 'setting');
   duplicates(m.routes ?? [], (r) => `${r.method} ${r.path}`, '/routes', 'route');
+  (m.routes ?? []).forEach((route, i) => {
+    const at = `/routes/${i}`;
+    if (route.policy === 'publishable') {
+      if (route.public_fields === undefined)
+        add(`${at}/public_fields`, 'required', 'is required when the policy is publishable');
+      if (route.embed === true && route.method !== 'GET')
+        add(`${at}/embed`, 'embed_method', 'embed is only allowed on a GET route');
+      return;
+    }
+    for (const field of ['public_fields', 'embed', 'rate_limit']) {
+      if (route[field] !== undefined)
+        add(`${at}/${field}`, 'publishable_only', 'is only allowed when the policy is publishable');
+    }
+  });
   duplicates(m.jobs ?? [], (j) => j.id, '/jobs', 'job');
   duplicates(m.webhooks ?? [], (w) => w.name, '/webhooks', 'webhook');
   duplicates(m.screens ?? [], (s) => s.id, '/screens', 'screen');
@@ -207,4 +222,27 @@ export function validateManifestText(text) {
     return { ok: false, errors: [message], details: [{ path: '', rule: 'json', message }], manifest: null };
   }
   return validateManifest(parsed);
+}
+
+// Folder-aware check kept apart from validateManifest, which reads no plugin code or files. Returns error strings that
+// start with the field path. An allow-list must be a regular file inside the plugin folder; a link that leaves the folder
+// does not count.
+export function checkPublicFieldFiles(manifest, pluginDir) {
+  const problems = [];
+  const base = fs.realpathSync(pluginDir);
+  (manifest.routes ?? []).forEach((route, i) => {
+    if (route.policy !== 'publishable' || route.public_fields === undefined) return;
+    const where = `/routes/${i}/public_fields`;
+    try {
+      const real = fs.realpathSync(path.join(base, route.public_fields));
+      if (real !== base && !real.startsWith(base + path.sep)) {
+        problems.push(`${where}: ${route.public_fields} leaves the plugin folder`);
+      } else if (!fs.statSync(real).isFile()) {
+        problems.push(`${where}: ${route.public_fields} is not a file`);
+      }
+    } catch {
+      problems.push(`${where}: ${route.public_fields} does not exist in the plugin folder`);
+    }
+  });
+  return problems;
 }

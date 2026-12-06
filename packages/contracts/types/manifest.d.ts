@@ -53,7 +53,14 @@ export interface Route {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
   handler: string;
+  /** `public`, `publishable` or `plugin:action`. */
   policy: string;
+  /** Relative path of the JSON allow-list; required when policy is `publishable`. */
+  public_fields?: string;
+  /** Publishable GET routes only: resolved by host, with no Origin check. */
+  embed?: boolean;
+  /** Requests per second per client; publishable routes only. */
+  rate_limit?: number;
   idempotency?: 'required' | 'optional';
 }
 export interface Service {

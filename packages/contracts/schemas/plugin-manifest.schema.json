@@ -349,7 +349,18 @@
             "$ref": "#/$defs/handler"
           },
           "policy": {
-            "$ref": "#/$defs/policy"
+            "$ref": "#/$defs/route_policy"
+          },
+          "public_fields": {
+            "$ref": "#/$defs/relative_path"
+          },
+          "embed": {
+            "type": "boolean"
+          },
+          "rate_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
           },
           "idempotency": {
             "type": "string",
@@ -626,6 +637,10 @@
     "policy": {
       "type": "string",
       "pattern": "^(public|[a-z][a-z0-9-]{0,40}:[a-z][a-z0-9_-]{0,40})$"
+    },
+    "route_policy": {
+      "type": "string",
+      "pattern": "^(public|publishable|[a-z][a-z0-9-]{0,40}:[a-z][a-z0-9_-]{0,40})$"
     },
     "column_name_list": {
       "type": "array",
