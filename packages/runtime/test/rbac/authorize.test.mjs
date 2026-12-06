@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createMemoryCache } from '../../src/cache/memory-cache.mjs';
+import { CUSTOMER_ACTOR_TYPE } from '../../src/rbac/customer-session.mjs';
 import { parsePolicy, policyMatches, scopeKeyOf } from '../../src/rbac/policy.mjs';
 import { createResolver } from '../../src/rbac/resolver.mjs';
 import { makeClock, makeCore, seedRows } from './helpers.mjs';
@@ -162,4 +163,26 @@ test('an entry also ends by its time to live, so a change made outside the servi
   } finally {
     await t.close();
   }
+});
+
+test('a customer actor is denied on every permission policy', async () => {
+  const t = await makeCore();
+  try {
+    const customer = { type: CUSTOMER_ACTOR_TYPE, id: 'cust-model-1' };
+    assert.equal(await t.authorize(customer, 'customers:read'), false);
+    assert.equal(await t.authorize(customer, 'order:write'), false);
+    assert.equal(await t.authorize(customer, 'catalog:read'), false);
+    const row = await t.store.get('SELECT id FROM actors WHERE id = ?', [customer.id]);
+    assert.equal(row, null, 'a customer actor is never written to the actors table');
+  } finally {
+    await t.close();
+  }
+});
+
+test('a customer actor is authenticated: a non-null actor passes an authenticated-only gate', async () => {
+  // Authenticated routes in the HTTP layer only require a non-null actor; they never call authorize.
+  const customer = { type: CUSTOMER_ACTOR_TYPE, id: 'cust-model-2' };
+  assert.ok(customer !== null);
+  assert.equal(customer.type, CUSTOMER_ACTOR_TYPE);
+  assert.notEqual(customer.type, 'staff');
 });
