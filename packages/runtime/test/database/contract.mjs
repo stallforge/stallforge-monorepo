@@ -195,6 +195,19 @@ export function runStoreContract(name, open, { skip = false } = {}) {
     assert.deepEqual(await store.get('SELECT n FROM items WHERE id = ?', ['counter']), { n: 20 });
   });
 
+  test(`${name}: thirty parallel transactions queue past the provider open-transaction cap`, { skip }, async (t) => {
+    const store = await make(t);
+    await store.run('INSERT INTO items (id, note, n) VALUES (?, ?, ?)', ['burst', 'b', 0]);
+    await Promise.all(
+      Array.from({ length: 30 }, () =>
+        store.transaction(async (tx) => {
+          await tx.run('UPDATE items SET n = n + 1 WHERE id = ?', ['burst']);
+        }),
+      ),
+    );
+    assert.deepEqual(await store.get('SELECT n FROM items WHERE id = ?', ['burst']), { n: 30 });
+  });
+
   test(`${name}: INTEGER and BIGINT values read back as JavaScript numbers`, { skip }, async (t) => {
     const store = await make(t);
     await store.run('INSERT INTO items (id, note, n, big) VALUES (?, ?, ?, ?)', [

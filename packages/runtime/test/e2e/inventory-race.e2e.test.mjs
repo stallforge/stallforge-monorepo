@@ -130,6 +130,53 @@ test('inventory race: concurrent holds, priority order and expiry on PostgreSQL'
     assert.equal(ledger.items.filter((row) => row.reason === 'reserve').length, 5);
   }
 
+  // --- twenty concurrent checkouts while a background system-store transaction holds a slot ---
+  {
+    const { variantId } = await seedSellable(commerce, { stock: 2 });
+    const carts = await Promise.all(
+      Array.from({ length: 20 }, () => seedCart(commerce, { variantId, optionId, quantity: 1 })),
+    );
+    const entered = Promise.withResolvers();
+    const releaseHeld = Promise.withResolvers();
+    const heldTx = commerce.h.kernel.store.transaction(async (tx) => {
+      await tx.get('SELECT 1 AS ok');
+      entered.resolve();
+      await releaseHeld.promise;
+    });
+    await entered.promise;
+    let answers;
+    try {
+      answers = await Promise.all(
+        carts.map(async (cartId, index) => {
+          const response = await commerce.call('POST', '/plugins/orders/checkout', {
+            body: { cart_id: cartId, payment: { provider: 'payment-manual', token: 'test' } },
+            headers: { 'Idempotency-Key': `txcap-${index}-${randomBytes(2).toString('hex')}` },
+          });
+          return { status: response.status, body: await response.json() };
+        }),
+      );
+    } finally {
+      releaseHeld.resolve();
+      await heldTx;
+    }
+    const placed = answers.filter((answer) => answer.status === 201);
+    const refused = answers.filter((answer) => answer.status !== 201);
+    assert.equal(placed.length, 2, JSON.stringify(refused.slice(0, 3)));
+    assert.equal(refused.length, 18);
+    for (const answer of refused) {
+      assert.equal(answer.status, 409);
+      assert.equal(answer.body.error?.code, 'conflict');
+    }
+    const levels = await commerce.readRows('inventory', 'levels', { variant_id: variantId });
+    assert.equal(levels.items.length, 1);
+    assert.equal(levels.items[0].available, 0);
+    assert.ok(levels.items.every((row) => row.available >= 0));
+    const ledger = await commerce.readRows('inventory', 'movements', { variant_id: variantId });
+    const sum = ledger.items.reduce((total, row) => total + Number(row.delta), 0);
+    assert.equal(sum, 0);
+    assert.equal(ledger.items.filter((row) => row.reason === 'reserve').length, 2);
+  }
+
   // --- priority order and no split under concurrency ---
   {
     const { variantId } = await seedSellable(commerce, { stock: 0 });
