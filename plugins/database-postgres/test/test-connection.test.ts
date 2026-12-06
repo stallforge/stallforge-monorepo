@@ -140,6 +140,7 @@ else {
         port,
         database: h.database.database,
         users: [h.database.runtime, h.database.owner],
+        container: server.containerName,
         run: server.run,
       });
       if (!pooler) {

@@ -21,24 +21,63 @@ const freePort = () =>
     });
   });
 
+const isLoopback = (host) => host === '127.0.0.1' || host === 'localhost' || host === '::1';
+const isDockerDesktop = () =>
+  spawnSync('docker', ['info', '--format', '{{.OperatingSystem}}'], { encoding: 'utf8' }).stdout.trim() ===
+  'Docker Desktop';
+const containerBridgeIp = (container) => {
+  if (!container) return null;
+  const inspected = spawnSync('docker', ['inspect', '-f', '{{.NetworkSettings.IPAddress}}', container], {
+    encoding: 'utf8',
+  });
+  if (inspected.status !== 0) return null;
+  const ip = inspected.stdout.trim();
+  return ip || null;
+};
+
 /**
- * @param {{ host: string, port: string | number, database: string, users: string[], run?: { label: string, namePrefix: string, logDir?: string, register: Function, unregister: Function, wait: Function } }} options
+ * @param {{ host: string, port: string | number, database: string, users: string[], container?: string | null, run?: { label: string, namePrefix: string, logDir?: string, register: Function, unregister: Function, wait: Function } }} options
  */
-export async function startPgBouncer({ host, port, database, users, run }) {
+export async function startPgBouncer({ host, port, database, users, container, run }) {
   if (!imagePresent()) return null;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pgb-'));
   fs.chmodSync(dir, 0o755);
   const listen = await freePort();
-  // Reach the host-published Postgres port from the pooler container (works without true host networking).
-  const upstreamHost = host === '127.0.0.1' || host === 'localhost' || host === '::1' ? 'host.docker.internal' : host;
+  // Connect directly on the Docker bridge when a container name is known; otherwise use host networking on Linux
+  // or host.docker.internal on Docker Desktop so loopback-bound Postgres ports stay reachable from PgBouncer.
+  const bridgeIp = containerBridgeIp(container);
+  let upstreamHost;
+  let upstreamPort;
+  let listenAddr;
+  let networkArgs;
+  if (bridgeIp) {
+    upstreamHost = bridgeIp;
+    upstreamPort = 5432;
+    listenAddr = '0.0.0.0';
+    networkArgs = ['-p', `127.0.0.1:${listen}:${listen}`];
+  } else if (isLoopback(host) && !isDockerDesktop()) {
+    upstreamHost = '127.0.0.1';
+    upstreamPort = port;
+    listenAddr = '127.0.0.1';
+    networkArgs = ['--network', 'host'];
+  } else {
+    upstreamHost = isLoopback(host) ? 'host.docker.internal' : host;
+    upstreamPort = port;
+    listenAddr = '0.0.0.0';
+    networkArgs = [
+      '-p',
+      `127.0.0.1:${listen}:${listen}`,
+      ...(isLoopback(host) ? ['--add-host', 'host.docker.internal:host-gateway'] : []),
+    ];
+  }
   fs.writeFileSync(
     path.join(dir, 'pgbouncer.ini'),
     [
       '[databases]',
-      `${database} = host=${upstreamHost} port=${port}`,
+      `${database} = host=${upstreamHost} port=${upstreamPort}`,
       '',
       '[pgbouncer]',
-      'listen_addr = 0.0.0.0',
+      `listen_addr = ${listenAddr}`,
       `listen_port = ${listen}`,
       'auth_type = trust',
       'auth_file = /cfg/userlist.txt',
@@ -75,10 +114,7 @@ export async function startPgBouncer({ host, port, database, users, run }) {
     '--name',
     name,
     ...(run?.label ? ['--label', run.label] : []),
-    '-p',
-    `127.0.0.1:${listen}:${listen}`,
-    '--add-host',
-    'host.docker.internal:host-gateway',
+    ...networkArgs,
     '--entrypoint',
     'pgbouncer',
     PGBOUNCER_IMAGE,
