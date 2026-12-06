@@ -53,6 +53,10 @@ Locations, the movement ledger, holds, expiry and `stock.changed` are documented
 
 The built-in rate table, tax classes, includes-tax prices and shipping tax class setting are documented in [Manual tax plugin](plugins/tax-manual.md).
 
+## Shipping
+
+Zones, flat / free-over / pickup options and the server-side threshold are documented in [Manual shipping plugin](plugins/shipping-manual.md).
+
 ## About the name
 
 Stallforge is a placeholder product name until the owner confirms it is final.
