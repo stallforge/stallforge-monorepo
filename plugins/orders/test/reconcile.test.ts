@@ -112,6 +112,38 @@ describe('reconcileCheckouts: authorized attempts', () => {
     assert.equal(s.slotCalls('refund').length, 1);
     assert.equal((await s.rows('orders')).length, 0);
   });
+
+  test('an attempt that crashed mid-undo after the provider voided settles without a second voidPayment', async () => {
+    const s = await authorized();
+    s.stock.expire('att-1');
+    s.stock.reserveConflict = true;
+    const current = await attempt(s);
+    await s.sdk.data.update({
+      table: 'checkout_attempts',
+      id: current.id,
+      patch: { undo_reason: 'hold_expired' },
+      expected_version: current.version,
+    });
+    s.provider.status = 'canceled';
+    await s.seed('payments', {
+      order_id: null,
+      attempt_id: 'att-1',
+      tender: 0,
+      provider: 'p',
+      kind: 'void',
+      amount: '1000',
+      status: 'pending',
+      provider_ref: 'ps_1',
+      op_key: 'undo-void:att-1:0',
+      error_code: null,
+    });
+
+    const summary = await run(s, 5 * MIN);
+    assert.equal(summary.failed, 1);
+    assert.equal((await attempt(s)).state, 'failed');
+    assert.equal(s.slotCalls('voidPayment').length, 0);
+    assert.equal((await undoRows(s))[0]?.status, 'succeeded');
+  });
 });
 
 describe('reconcileCheckouts: open payment sessions', () => {

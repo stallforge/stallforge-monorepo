@@ -120,16 +120,37 @@ describe('undoPayment', () => {
     test(`two callers undoing the same payment at once both finish (void supported: ${voidSupported})`, async () => {
       const s = authorized();
       s.provider.voidSupported = voidSupported;
-      // Both callers reach each provider call before either one writes its step's result.
+      // Hold the first caller inside each provider effect until the second caller observes the claimed pending row.
       const slots = s.sdk.slots as { call: (input: { handler: string }) => Promise<unknown> };
+      const data = s.sdk.data as {
+        insert_if_absent: (
+          input: Record<string, unknown>,
+        ) => Promise<{ inserted: boolean; row: Record<string, unknown> }>;
+      };
       const call = slots.call;
-      const arrived = new Map<string, number>();
-      const waiting = new Map<string, () => void>();
+      const insertIfAbsent = data.insert_if_absent;
+      const effects = new Set(['voidPayment', 'capture', 'refund']);
+      const secondObserved = new Set<string>();
+      const inFlight = new Map<string, () => void>();
+      data.insert_if_absent = async (request) => {
+        const result = await insertIfAbsent(request);
+        if (!result.inserted) {
+          const kind = String(result.row.kind);
+          const handler = kind === 'void' ? 'voidPayment' : kind;
+          secondObserved.add(handler);
+          inFlight.get(handler)?.();
+          inFlight.delete(handler);
+        }
+        return result;
+      };
       slots.call = async (request) => {
-        const seen = (arrived.get(request.handler) ?? 0) + 1;
-        arrived.set(request.handler, seen);
-        if (seen === 1) await new Promise<void>((resolve) => waiting.set(request.handler, resolve));
-        else waiting.get(request.handler)?.();
+        if (
+          effects.has(request.handler) &&
+          !secondObserved.has(request.handler) &&
+          s.slotCalls(request.handler).length === 0
+        ) {
+          await new Promise<void>((resolve) => inFlight.set(request.handler, resolve));
+        }
         return call(request);
       };
       const outcome = voidSupported ? 'voided' : 'refunded';
@@ -144,6 +165,9 @@ describe('undoPayment', () => {
           ? ['undo-void:att-1:0=succeeded']
           : ['undo-capture:att-1:0=succeeded', 'undo-refund:att-1:0=succeeded', 'undo-void:att-1:0=not_supported'],
       );
+      assert.equal(s.slotCalls('voidPayment').length, 1, 'voidPayment runs once');
+      assert.equal(s.slotCalls('capture').length, voidSupported ? 0 : 1, 'capture runs at most once');
+      assert.equal(s.slotCalls('refund').length, voidSupported ? 0 : 1, 'refund runs at most once');
       assert.equal(s.provider.refunds.size, voidSupported ? 0 : 1, 'one refund under its key');
     });
   }
@@ -155,5 +179,158 @@ describe('undoPayment', () => {
     assert.deepEqual(await undoPayment(s.sdk, input), { outcome: 'failed', step: 'status' });
     assert.equal(s.slotCalls('capture').length, 0);
     assert.equal(s.emitted.length, 1);
+  });
+
+  test('a non-recovery caller seeing a pending step reports in_progress without calling the provider', async () => {
+    const s = authorized();
+    await s.seed('payments', {
+      order_id: null,
+      attempt_id: 'att-1',
+      tender: 0,
+      provider: 'p',
+      kind: 'void',
+      amount: '1000',
+      status: 'pending',
+      provider_ref: 'ps_1',
+      op_key: 'undo-void:att-1:0',
+      error_code: null,
+    });
+    assert.deepEqual(await undoPayment(s.sdk, { ...input, wait_ms: 0 }), { outcome: 'in_progress', step: 'void' });
+    assert.equal(providerEffects(s).length, 0);
+  });
+
+  test('recovery settles a crashed pending void from provider status or calls voidPayment once', async () => {
+    const applied = authorized();
+    applied.provider.status = 'canceled';
+    await applied.seed('payments', {
+      order_id: null,
+      attempt_id: 'att-1',
+      tender: 0,
+      provider: 'p',
+      kind: 'void',
+      amount: '1000',
+      status: 'pending',
+      provider_ref: 'ps_1',
+      op_key: 'undo-void:att-1:0',
+      error_code: null,
+    });
+    assert.deepEqual(await undoPayment(applied.sdk, { ...input, recover: true }), { outcome: 'voided', step: null });
+    assert.equal(applied.slotCalls('voidPayment').length, 0, 'provider already canceled');
+    assert.equal((await undoRows(applied))[0]?.status, 'succeeded');
+
+    const unapplied = authorized();
+    await unapplied.seed('payments', {
+      order_id: null,
+      attempt_id: 'att-1',
+      tender: 0,
+      provider: 'p',
+      kind: 'void',
+      amount: '1000',
+      status: 'pending',
+      provider_ref: 'ps_1',
+      op_key: 'undo-void:att-1:0',
+      error_code: null,
+    });
+    assert.deepEqual(
+      await Promise.all([
+        undoPayment(unapplied.sdk, { ...input, recover: true }),
+        undoPayment(unapplied.sdk, { ...input, recover: true }),
+      ]),
+      [
+        { outcome: 'voided', step: null },
+        { outcome: 'voided', step: null },
+      ],
+    );
+    assert.equal(unapplied.slotCalls('voidPayment').length, 1, 'overlapping recoveries call voidPayment once');
+  });
+
+  test('recovery settles crashed pending capture and refund steps from provider status without repeating effects', async () => {
+    const midCapture = authorized();
+    midCapture.provider.voidSupported = false;
+    midCapture.provider.status = 'captured';
+    midCapture.provider.captured = '1000';
+    await midCapture.seed('payments', {
+      order_id: null,
+      attempt_id: 'att-1',
+      tender: 0,
+      provider: 'p',
+      kind: 'void',
+      amount: '1000',
+      status: 'not_supported',
+      provider_ref: 'ps_1',
+      op_key: 'undo-void:att-1:0',
+      error_code: 'not_supported',
+    });
+    await midCapture.seed('payments', {
+      order_id: null,
+      attempt_id: 'att-1',
+      tender: 0,
+      provider: 'p',
+      kind: 'capture',
+      amount: '1000',
+      status: 'pending',
+      provider_ref: 'ps_1',
+      op_key: 'undo-capture:att-1:0',
+      error_code: null,
+    });
+    assert.deepEqual(await undoPayment(midCapture.sdk, { ...input, recover: true }), {
+      outcome: 'refunded',
+      step: null,
+    });
+    assert.equal(midCapture.slotCalls('capture').length, 0, 'capture was already applied at the provider');
+    assert.equal(midCapture.slotCalls('refund').length, 1);
+    assert.equal(inputOf(midCapture, 'refund').refund_key, 'undo-refund:att-1:0');
+    assert.deepEqual((await undoRows(midCapture)).map((row) => `${row.op_key}=${row.status}`).sort(), [
+      'undo-capture:att-1:0=succeeded',
+      'undo-refund:att-1:0=succeeded',
+      'undo-void:att-1:0=not_supported',
+    ]);
+
+    const midRefund = authorized();
+    midRefund.provider.voidSupported = false;
+    midRefund.provider.status = 'refunded';
+    midRefund.provider.captured = '1000';
+    await midRefund.seed('payments', {
+      order_id: null,
+      attempt_id: 'att-1',
+      tender: 0,
+      provider: 'p',
+      kind: 'void',
+      amount: '1000',
+      status: 'not_supported',
+      provider_ref: 'ps_1',
+      op_key: 'undo-void:att-1:0',
+      error_code: 'not_supported',
+    });
+    await midRefund.seed('payments', {
+      order_id: null,
+      attempt_id: 'att-1',
+      tender: 0,
+      provider: 'p',
+      kind: 'capture',
+      amount: '1000',
+      status: 'succeeded',
+      provider_ref: 'ps_1',
+      op_key: 'undo-capture:att-1:0',
+      error_code: null,
+    });
+    await midRefund.seed('payments', {
+      order_id: null,
+      attempt_id: 'att-1',
+      tender: 0,
+      provider: 'p',
+      kind: 'refund',
+      amount: '1000',
+      status: 'pending',
+      provider_ref: 'ps_1',
+      op_key: 'undo-refund:att-1:0',
+      error_code: null,
+    });
+    assert.deepEqual(await undoPayment(midRefund.sdk, { ...input, recover: true }), {
+      outcome: 'refunded',
+      step: null,
+    });
+    assert.equal(midRefund.slotCalls('capture').length, 0);
+    assert.equal(midRefund.slotCalls('refund').length, 0, 'refund was already applied at the provider');
   });
 });

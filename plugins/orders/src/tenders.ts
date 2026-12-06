@@ -258,6 +258,25 @@ export async function voidTenders(sdk: OrdersSdk, input: { attemptId: string; te
   for (const item of input.tenders) {
     if (item.session_id === null || !VOIDABLE.has(String(item.status))) continue;
     const key = tenderKey(input.attemptId, item.tender);
+    const claimed = await sdk.data.insert_if_absent({
+      table: 'payments',
+      key: ['op_key'],
+      row: {
+        order_id: null,
+        attempt_id: input.attemptId,
+        tender: item.tender,
+        provider: item.provider,
+        kind: 'void',
+        amount: item.amount,
+        status: 'pending',
+        provider_ref: item.session_id,
+        op_key: `void:${key}`,
+      },
+    });
+    if (!claimed.inserted) {
+      item.status = claimed.row.status === 'succeeded' ? 'voided' : 'void_failed';
+      continue;
+    }
     let status: 'succeeded' | 'failed' = 'succeeded';
     let code: string | null = null;
     try {
@@ -273,20 +292,11 @@ export async function voidTenders(sdk: OrdersSdk, input: { attemptId: string; te
       code = (error as { code?: string })?.code ?? 'internal_error';
       item.status = 'void_failed';
     }
-    await sdk.data.insert_if_absent({
+    await sdk.data.update({
       table: 'payments',
-      key: ['op_key'],
-      row: {
-        order_id: null,
-        attempt_id: input.attemptId,
-        tender: item.tender,
-        provider: item.provider,
-        kind: 'void',
-        amount: item.amount,
-        status,
-        provider_ref: item.session_id,
-        op_key: `void:${key}`,
-      },
+      id: claimed.row.id,
+      patch: { status, error_code: code },
+      expected_version: claimed.row.version,
     });
     if (status === 'failed') {
       await sdk.events.emit('payment.void_failed', {

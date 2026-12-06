@@ -140,6 +140,81 @@ describe('completeAttempt', () => {
     assert.equal(s.slotCalls('refund').length, 1);
   });
 
+  for (const voidSupported of [true, false]) {
+    test(`browser and webhook racing on a lost hold undo the payment once (void supported: ${voidSupported})`, async () => {
+      const s = await opened();
+      s.stock.expire('att-1');
+      s.stock.reserveConflict = true;
+      s.provider.voidSupported = voidSupported;
+      const slots = s.sdk.slots as { call: (input: { handler: string }) => Promise<unknown> };
+      const call = slots.call;
+      let webhook: Promise<Awaited<ReturnType<typeof completeAttempt>>> | null = null;
+      slots.call = async (request) => {
+        if (request.handler === 'voidPayment' && webhook === null) {
+          webhook = completeAttempt(s.sdk, { attempt_id: 'att-1', source: 'webhook' });
+        }
+        return call(request);
+      };
+      const result = await completeAttempt(s.sdk, browser);
+      assert.deepEqual(result, { state: 'failed', code: 'hold_expired', undone: true });
+      assert.equal((await attemptRow(s)).state, 'failed');
+      assert.deepEqual(await webhook, { state: 'failed', code: 'hold_expired', undone: true });
+      assert.equal(s.slotCalls('voidPayment').length, 1);
+      assert.equal(s.slotCalls('capture').length, voidSupported ? 0 : 1);
+      assert.equal(s.slotCalls('refund').length, voidSupported ? 0 : 1);
+    });
+
+    test(`browser waits when webhook claims the lost-hold undo first (void supported: ${voidSupported})`, async () => {
+      const s = await opened();
+      s.stock.expire('att-1');
+      s.stock.reserveConflict = true;
+      s.provider.voidSupported = voidSupported;
+      const slots = s.sdk.slots as { call: (input: { handler: string }) => Promise<unknown> };
+      const call = slots.call;
+      const data = s.sdk.data as {
+        insert_if_absent: (
+          input: Record<string, unknown>,
+        ) => Promise<{ row: Record<string, unknown>; inserted: boolean }>;
+      };
+      const insertIfAbsent = data.insert_if_absent;
+      let releaseVoid = () => {};
+      const browserObservedPending = new Promise<void>((resolve) => {
+        releaseVoid = resolve;
+      });
+      data.insert_if_absent = async (request) => {
+        const claimed = await insertIfAbsent(request);
+        if (request.table === 'payments' && !claimed.inserted) releaseVoid();
+        return claimed;
+      };
+      let webhook: Promise<Awaited<ReturnType<typeof completeAttempt>>> | null = null;
+      let voidEntered = () => {};
+      const webhookClaimed = new Promise<void>((resolve) => {
+        voidEntered = resolve;
+      });
+      slots.call = async (request) => {
+        if (request.handler === 'authorize') {
+          const auth = await call(request);
+          webhook = completeAttempt(s.sdk, { attempt_id: 'att-1', source: 'webhook' });
+          await webhookClaimed;
+          return auth;
+        }
+        if (request.handler === 'voidPayment') {
+          voidEntered();
+          await browserObservedPending;
+        }
+        return call(request);
+      };
+      const result = await completeAttempt(s.sdk, browser);
+      assert.deepEqual(result, { state: 'failed', code: 'hold_expired', undone: true });
+      assert.equal(s.provider.status, voidSupported ? 'canceled' : 'refunded');
+      assert.equal((await attemptRow(s)).state, 'failed');
+      assert.deepEqual(await webhook, { state: 'failed', code: 'hold_expired', undone: true });
+      assert.equal(s.slotCalls('voidPayment').length, 1);
+      assert.equal(s.slotCalls('capture').length, voidSupported ? 0 : 1);
+      assert.equal(s.slotCalls('refund').length, voidSupported ? 0 : 1);
+    });
+  }
+
   test('an authorized amount that differs from the stored amount is undone and ends amount_mismatch', async () => {
     const s = await opened();
     s.provider.beforeAuthorize = async () => {

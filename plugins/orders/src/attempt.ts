@@ -287,7 +287,7 @@ export async function completeAttempt(sdk: CheckoutSdk, input: CompleteInput): P
     if (state === 'placed') step = await finishPlaced(sdk, attempt);
     else if (state === 'failed')
       return { state: 'failed', code: text(attempt, 'error_code') || 'card_declined', undone: true };
-    else if (state === 'authorized') step = await finishAuthorized(sdk, attempt);
+    else if (state === 'authorized') step = await finishAuthorized(sdk, attempt, input.source);
     else if (state === 'session_open' || state === 'abandoned') {
       step =
         input.source === 'browser'
@@ -378,27 +378,27 @@ async function readProvider(sdk: CheckoutSdk, attempt: Row, source: CompleteSour
   return { state: 'open', status: String(waiting?.status ?? ''), code: null, redirect_url: null };
 }
 
-async function finishAuthorized(sdk: CheckoutSdk, attempt: Row): Promise<Step> {
+async function finishAuthorized(sdk: CheckoutSdk, attempt: Row, source: CompleteSource): Promise<Step> {
   maybeKill('authorize');
   const unfinished = text(attempt, 'undo_reason');
-  if (unfinished !== '') return undoAndFail(sdk, attempt, unfinished);
+  if (unfinished !== '') return undoAndFail(sdk, attempt, unfinished, source);
 
   // The authorize answer carries no amount: the provider's stored record must match what the shopper was asked.
   const currency = text(attempt, 'currency');
   for (const item of tendersOf(attempt)) {
     const held = await getStatus(sdk, item);
     if (str(held.amount) !== item.amount || (currency !== '' && str(held.currency) !== currency)) {
-      return undoAndFail(sdk, attempt, 'amount_mismatch');
+      return undoAndFail(sdk, attempt, 'amount_mismatch', source);
     }
   }
   const snap = await snapshotOf(sdk, text(attempt, 'cart_id'));
   const expected = text(attempt, 'amount');
   if (expected !== '' && (snap.total !== expected || snap.currency !== currency)) {
-    return undoAndFail(sdk, attempt, 'amount_mismatch');
+    return undoAndFail(sdk, attempt, 'amount_mismatch', source);
   }
 
   const held = await ensureHold(sdk, attempt, snap);
-  if (held === 'lost') return undoAndFail(sdk, attempt, 'hold_expired');
+  if (held === 'lost') return undoAndFail(sdk, attempt, 'hold_expired', source);
   if (held === 'again') return 'again';
   try {
     await ensurePlaced(sdk, held, snap);
@@ -443,7 +443,7 @@ async function ensureHold(sdk: CheckoutSdk, attempt: Row, snap: Snapshot): Promi
   }
 }
 
-async function undoAndFail(sdk: CheckoutSdk, attempt: Row, reason: string): Promise<Step> {
+async function undoAndFail(sdk: CheckoutSdk, attempt: Row, reason: string, source: CompleteSource): Promise<Step> {
   // Writing the reason first bumps the row version, so a caller about to place this attempt loses its version
   // precondition, and the reconciliation job knows to finish the undo.
   let claimed = attempt;
@@ -467,10 +467,11 @@ async function undoAndFail(sdk: CheckoutSdk, attempt: Row, reason: string): Prom
       amount: item.amount,
       key: tenderKey(attemptId, item.tender),
       status: item.status,
+      recover: source === 'reconcile',
     });
-    if (result.outcome === 'failed') undone = false;
+    if (result.outcome !== 'voided' && result.outcome !== 'refunded') undone = false;
   }
-  // A failed step leaves the attempt authorized with its reason; the reconciliation job runs the undo again.
+  // A failed or in-progress step leaves the attempt authorized with its reason; the reconciliation job finishes it.
   if (!undone) return { state: 'failed', code: reason, undone: false };
   await releaseHold(sdk, claimed);
   await markFailed(sdk, attemptId, reason);

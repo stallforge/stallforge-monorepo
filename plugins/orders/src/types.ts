@@ -21,7 +21,14 @@ export function isRace(error: unknown): boolean {
   if (code === 'version_conflict' || code === 'precondition_failed') return true;
   if (code !== 'conflict') return false;
   const details = (error as { details?: Record<string, unknown> | null }).details ?? null;
-  return details !== null && (details.reason === 'stale_version' || 'key' in details);
+  return (
+    details !== null &&
+    (details.reason === 'stale_version' ||
+      details.reason === 'unique' ||
+      details.reason === 'serialization' ||
+      details.reason === 'deadlock' ||
+      'key' in details)
+  );
 }
 
 export function text(row: Row, key: string): string {

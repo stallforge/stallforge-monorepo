@@ -73,17 +73,19 @@ When an attempt ends after the provider already holds funds, the payment is undo
 
 1. **void** the authorization;
 2. when the provider answers `not_supported` for void, or the payment is already captured, **capture** the
-   authorized amount (skipped when already captured) and then **refund** it, with a refund key derived from the
-   attempt and the tender.
+   authorized amount (skipped when already captured) and then **refund** it, passing the refund step's ledger key
+   as `refund_key`.
 
-Each step is a row in the payments ledger with an `undo-<step>:<attempt>:<tender>` operation key, so a step that
-succeeded is never sent twice. The attempt first records the reason (`undo_reason`), which also stops a
-concurrent caller from placing the order. When a step fails, the failed row and a `payment.undo_failed` event
-(attempt, tender, provider, step and error code; never provider payloads) are written, and the attempt stays
-`authorized` with its `undo_reason`. Completing the attempt again, from the browser, a provider event or a
-reconciliation pass, runs the remaining steps; once every step succeeds the hold is released and the attempt
-ends `failed` with the reason. Two callers running the same undo at once share the ledger rows: both may call the
-provider (void, capture and a keyed refund are safe to repeat), and a result one of them already wrote stands.
+Each step claims a `pending` row in the payments ledger under the `undo-<step>:<attempt>:<tender>` operation key
+before calling the provider, and only the claimant sends that provider call. Another live caller that sees a
+settled row reuses it, and one that sees `pending` waits for the claimant to settle without calling the provider
+again (leaving the attempt `authorized` if the step is still running). The attempt first records the reason
+(`undo_reason`), which also stops a concurrent caller from placing the order. When a step fails, the failed row
+and a `payment.undo_failed` event (attempt, tender, provider, step and error code; never provider payloads) are
+written, and the attempt stays `authorized` with its `undo_reason`. Completing the attempt again runs any
+remaining steps, and a reconciliation pass recovering a `pending` or `failed` step claims the row with a versioned
+update and checks `getStatus` first so an effect the provider already applied settles the row without calling the
+provider again; once every step succeeds the hold is released and the attempt ends `failed` with the reason.
 
 ## Reconciliation
 

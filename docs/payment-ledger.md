@@ -19,10 +19,10 @@ total across tenders, and the rules that keep the ledger consistent. The routes 
 | `tender` | The tender number, starting at `0`, in the order the checkout listed them |
 | `provider` | The payment plugin that handled the tender |
 | `amount` | Minor units as a digit string |
-| `status` | `succeeded`, `pending` or `failed`; only `succeeded` rows count toward totals |
+| `status` | `succeeded`, `pending`, `failed` or `not_supported`; only `succeeded` rows count toward totals |
 | `provider_ref` | The provider's session id |
 | `attempt_id` | The checkout attempt the row belongs to |
-| `order_id` | The order, or null for a void written before any order existed |
+| `order_id` | The order, or null for undo rows written before any order existed |
 
 Card tokens and provider payloads are never stored in the ledger or on the checkout attempt.
 
