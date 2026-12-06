@@ -4,113 +4,31 @@
 // authorized payment by capture then refund when the stock hold is lost.
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 import {
   checkoutSignature,
   createFakeRazorpay,
   FAKE,
   sign,
 } from '../../../../plugins/payment-razorpay/test/support/fake-razorpay.ts';
+import { attemptRow, inFuture, outboxNamed, rows, sweepHolds, takeStock } from '../races/helpers.mjs';
+import { skipPg } from '../setup/commerce.mjs';
 import {
-  attemptRow,
-  bootRaces,
-  inFuture,
-  outboxNamed,
-  raceFixtures,
-  rows,
-  storePost,
-  sweepHolds,
-  takeStock,
-} from '../races/helpers.mjs';
-import { putCartAddresses, seedManualShipping, skipPg } from '../setup/commerce.mjs';
+  bootRazorpay,
+  completeCheckout as complete,
+  ledgerOf,
+  ordersOf,
+  PLUGIN,
+  seedInrCart,
+  startCheckout as start,
+  webhookUrl,
+} from '../support/razorpay-checkout.mjs';
 import { waitFor } from '../support/wait.mjs';
 
 const BUNDLE = process.env.PG_PLUGIN_BUNDLE ?? '';
-const PLUGIN = 'payment-razorpay';
-const PLUGIN_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../plugins', PLUGIN);
 const HOUR = 60 * 60 * 1000;
 const hex = () => randomBytes(4).toString('hex');
 const payloadOf = (row) => (typeof row.payload_json === 'string' ? JSON.parse(row.payload_json) : row.payload_json);
-
-async function bootRazorpay(t, fake) {
-  const commerce = await bootRaces(t, { extraPlugins: [...raceFixtures(), PLUGIN_DIR], fetchImpl: fake.fetchImpl });
-  const scope = commerce.scope();
-  const hostScope = { tenantId: scope.tenant, storeId: scope.store };
-  await commerce.setSetting(PLUGIN, 'key_id', FAKE.keyId);
-  const host = commerce.h.kernel.loader.host;
-  await host.setSecret(PLUGIN, 'key_secret', FAKE.keySecret);
-  await host.setSecret(PLUGIN, 'api_basic', FAKE.apiBasic);
-  await host.setSecret(PLUGIN, 'webhook_secret', FAKE.webhookSecret);
-  // The plugin is refused at boot until its required settings and secrets exist.
-  const activated = await commerce.h.kernel.loader.activate(PLUGIN, { actor: { type: 'system' } });
-  assert.equal(activated.state, 'active', JSON.stringify(activated));
-  commerce.hostScope = hostScope;
-  return commerce;
-}
-
-/** One INR product with `stock` units, flat Indian shipping and a cart holding one unit with Indian addresses. */
-async function seedInrCart(commerce, { stock = 5 } = {}) {
-  const created = await commerce.call('POST', '/plugins/catalog/products', {
-    body: {
-      title: 'Razorpay Widget',
-      handle: `rzp-${hex()}`,
-      price_min_minor: '29900',
-      available: true,
-      variants: [{ sku: `RZP-${hex()}`, weight_grams: 250, tax_class: 'standard' }],
-    },
-  });
-  assert.equal(created.status, 201, await created.clone().text());
-  const variantId = (await created.json()).variants[0].id;
-  const priced = await commerce.call('PUT', '/plugins/pricing/prices', {
-    body: { variant_id: variantId, currency: 'INR', amount: '29900' },
-  });
-  assert.ok(priced.status === 200 || priced.status === 201, await priced.clone().text());
-  const level = await commerce.call('PUT', '/plugins/inventory/levels', {
-    body: {
-      variant_id: variantId,
-      location_id: 'main',
-      available: stock,
-      manage_inventory: true,
-      allow_backorder: false,
-    },
-  });
-  assert.ok(level.status === 200 || level.status === 201, await level.clone().text());
-  commerce.inrOptionId ??= (
-    await seedManualShipping(commerce, { countries: ['IN'], amount: '500', currency: 'INR', label: 'IN Flat' })
-  ).optionId;
-  const cart = await commerce.call('POST', '/plugins/cart/carts', { body: { currency: 'INR', country: 'IN' } });
-  assert.equal(cart.status, 201, await cart.clone().text());
-  const cartId = (await cart.json()).id;
-  const line = await commerce.call('POST', `/plugins/cart/carts/${cartId}/lines`, {
-    body: { variant_id: variantId, quantity: 1 },
-  });
-  assert.ok(line.status === 200 || line.status === 201, await line.clone().text());
-  const ship = await commerce.call('PUT', `/plugins/cart/carts/${cartId}/shipping`, {
-    body: { option_id: commerce.inrOptionId },
-  });
-  assert.ok(ship.status === 200 || ship.status === 201, await ship.clone().text());
-  await putCartAddresses(commerce, cartId, {
-    country: 'IN',
-    region: 'IN-KA',
-    postal_code: '560001',
-    city: 'Bengaluru',
-  });
-  return { cartId, variantId };
-}
-
-const post = (commerce, route, idempotencyKey, body) =>
-  storePost(commerce, route, { headers: { 'Idempotency-Key': idempotencyKey }, body });
-
-const start = (commerce, attemptId, cartId) =>
-  post(commerce, '/plugins/orders/store/checkout/start', attemptId, { cart_id: cartId, payment: { provider: PLUGIN } });
-
-const complete = (commerce, attemptId, providerPayload) =>
-  post(commerce, '/plugins/orders/store/checkout/complete', `${attemptId}-complete`, {
-    attempt_id: attemptId,
-    payment: { provider_payload: providerPayload },
-  });
 
 const checkoutValues = (orderId, paymentId, signature = checkoutSignature(orderId, paymentId)) => ({
   razorpay_payment_id: paymentId,
@@ -128,7 +46,7 @@ async function webhook(commerce, payment, { event = 'payment.captured', signatur
     payload: { payment: { entity: { ...payment } } },
     created_at: Math.floor(Date.now() / 1000),
   });
-  const response = await fetch(`http://127.0.0.1:${commerce.h.kernel.address.port}/webhooks/${PLUGIN}/razorpay`, {
+  const response = await fetch(webhookUrl(commerce), {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -140,10 +58,6 @@ async function webhook(commerce, payment, { event = 'payment.captured', signatur
   return { status: response.status, text: await response.text() };
 }
 
-const ordersOf = async (commerce, attemptId) =>
-  (await rows(commerce, 'orders', 'orders')).filter((row) => row.attempt_id === attemptId);
-const ledgerOf = async (commerce, attemptId) =>
-  (await rows(commerce, 'orders', 'payments')).filter((row) => row.attempt_id === attemptId);
 const reservationsOf = async (commerce, attemptId) =>
   (await rows(commerce, 'inventory', 'reservations')).filter((row) => row.attempt_id.startsWith(attemptId));
 
@@ -164,7 +78,13 @@ test('the Razorpay plugin through checkout on PostgreSQL', {
   skip: skipPg || (!BUNDLE && 'PG_PLUGIN_BUNDLE is not set'),
 }, async (t) => {
   const fake = createFakeRazorpay();
-  const commerce = await bootRazorpay(t, fake);
+  const commerce = await bootRazorpay(t, {
+    keyId: FAKE.keyId,
+    keySecret: FAKE.keySecret,
+    apiBasic: FAKE.apiBasic,
+    webhookSecret: FAKE.webhookSecret,
+    fetchImpl: fake.fetchImpl,
+  });
 
   await t.test('the browser returns first, then the signed webhook: one order', async () => {
     await commerce.setSetting('orders', 'capture_mode', 'automatic', commerce.hostScope);
