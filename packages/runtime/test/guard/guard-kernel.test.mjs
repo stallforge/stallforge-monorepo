@@ -6,7 +6,10 @@ import { conformanceAuditView } from '../../src/guard/audit-view.mjs';
 import { adminSession, entries } from '../kernel/helpers.mjs';
 import { bootMixed, codeOf, until } from '../plugins/world.mjs';
 
-const FAST = { [envName('PLUGIN_TIMEOUT_MS')]: '100', [envName('PLUGIN_BLOCK_LIMIT_MS')]: '40' };
+// A loaded runner can pause the whole process for longer than a short block limit, and the guard then blames the plugin.
+// Only the tests about block detection lower the limit; the others keep it at the largest allowed value.
+const FAST = { [envName('PLUGIN_TIMEOUT_MS')]: '100', [envName('PLUGIN_BLOCK_LIMIT_MS')]: '5000' };
+const BLOCK = { ...FAST, [envName('PLUGIN_BLOCK_LIMIT_MS')]: '40' };
 const SOURCE = `
 export const handlers = {
   go: () => { if (globalThis.__break !== false) throw new Error('boom'); return { ok: true }; },
@@ -72,7 +75,7 @@ test('a plugin that never answers is deactivated by the timeout after five calls
 });
 
 test('a synchronous block over the limit deactivates the plugin after the first call', async (t) => {
-  const h = await bootMixed(t, { image: [guarded()], env: FAST });
+  const h = await bootMixed(t, { image: [guarded()], env: BLOCK });
   assert.equal(await callOf(h)('block'), null);
   await until(() => stateOf(h) === 'deactivated');
   assert.equal(h.kernel.loader.states().find((s) => s.name === 'guarded').breaker.reason, 'blocked');
@@ -80,7 +83,7 @@ test('a synchronous block over the limit deactivates the plugin after the first 
 });
 
 test('a block after an await is caught by the loop sampler', async (t) => {
-  const h = await bootMixed(t, { image: [guarded()], env: FAST });
+  const h = await bootMixed(t, { image: [guarded()], env: BLOCK });
   assert.equal(await callOf(h)('late'), null);
   await until(() => stateOf(h) === 'deactivated');
   assert.equal(h.kernel.loader.states().find((s) => s.name === 'guarded').breaker.reason, 'blocked');
