@@ -81,7 +81,12 @@ export function buildRoutes(manifest, call, stages = routeStagesFor(manifest), {
     if (publishable) {
       publicFields = fieldFilter(route, pluginDir);
       if (gate !== null) {
-        handler = gate.wrap(handler, { routeKey, embed });
+        handler = gate.wrap(handler, {
+          routeKey,
+          embed,
+          rateLimit: route.rate_limit,
+          idempotency: route.idempotency,
+        });
       } else {
         handler = async () => {
           throw new HttpError('forbidden', FORBIDDEN_MESSAGE);

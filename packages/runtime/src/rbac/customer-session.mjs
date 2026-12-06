@@ -4,8 +4,10 @@ import crypto from 'node:crypto';
 import { hashToken, tokenMatches } from '../crypto/tokens.mjs';
 
 export const CUSTOMER_ACTOR_TYPE = 'customer';
+export const CUSTOMER_SESSION_COOKIE = 'sf_sid';
 
 const PREFIX = 'sfc_';
+const SAME_SITE = new Set(['Strict', 'Lax', 'None']);
 
 function nowIso(date) {
   return date.toISOString();
@@ -61,4 +63,29 @@ export function createCustomerSessions({ randomBytes = crypto.randomBytes, clock
   }
 
   return { issue, verify, revoke };
+}
+
+/**
+ * Build a Set-Cookie value for a customer session. The token is never written into a log string by this module.
+ * @param {{ token: string, sameSite?: 'Strict' | 'Lax' | 'None', secure?: boolean, maxAgeSeconds: number }} input
+ */
+export function buildSessionCookie({ token, sameSite = 'Lax', secure = true, maxAgeSeconds }) {
+  if (typeof token !== 'string' || token.length === 0) throw new TypeError('token must be non-empty text');
+  if (!SAME_SITE.has(sameSite)) throw new TypeError('sameSite must be Strict, Lax or None');
+  if (secure !== true && secure !== false) throw new TypeError('secure must be a boolean');
+  if (sameSite === 'None' && secure !== true) {
+    throw new TypeError('SameSite=None requires Secure');
+  }
+  if (!Number.isInteger(maxAgeSeconds) || maxAgeSeconds < 0) {
+    throw new TypeError('maxAgeSeconds must be a non-negative integer');
+  }
+  const parts = [
+    `${CUSTOMER_SESSION_COOKIE}=${token}`,
+    'HttpOnly',
+    'Path=/',
+    `SameSite=${sameSite}`,
+    `Max-Age=${maxAgeSeconds}`,
+  ];
+  if (secure) parts.push('Secure');
+  return parts.join('; ');
 }

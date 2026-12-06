@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { HttpError } from '../../src/http/errors.mjs';
+import { createPublicLimiter } from '../../src/http/public-limit.mjs';
 import { createPublishableGate, normalizeOrigin } from '../../src/http/publishable.mjs';
 import { defineRoute, STAGES } from '../../src/http/route.mjs';
 import { buildRoutes } from '../../src/loader/routes.mjs';
@@ -454,4 +455,74 @@ test('check-routes lists publishable routes and fails without an allow-list file
   );
   assert.ok(fixed.publishableRoutes.some((line) => /storefront GET \/products/.test(line)));
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('two stores sharing one IP do not share a limiter bucket; checkout refuses the second call in one second', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'publishable-limit-'));
+  const { store } = await prepareSystemStore({ dataDir: dir });
+  t.after(async () => {
+    await store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  await store.run('INSERT INTO tenants (id, name, status, created_at) VALUES (?, ?, ?, ?)', [
+    't1',
+    'One',
+    'active',
+    '2026-01-01T00:00:00.000Z',
+  ]);
+  for (const id of ['s1', 's2']) {
+    await store.run('INSERT INTO stores (id, tenant_id, name, status, created_at) VALUES (?, ?, ?, ?, ?)', [
+      id,
+      't1',
+      id,
+      'active',
+      '2026-01-01T00:00:00.000Z',
+    ]);
+  }
+  const addKey = async (storeId) => {
+    const { key, hash, prefix } = newKey();
+    await store.run(
+      'INSERT INTO publishable_keys (id, for_tenant, for_store, key_hash, key_prefix, allowed_origins, allowed_routes, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        `k-${prefix}`,
+        't1',
+        storeId,
+        hash,
+        prefix,
+        JSON.stringify([ORIGIN]),
+        JSON.stringify([]),
+        'active',
+        '2026-01-01T00:00:00.000Z',
+      ],
+    );
+    return key;
+  };
+  const keyA = await addKey('s1');
+  const keyB = await addKey('s2');
+  const now = 0;
+  const limiter = createPublicLimiter({ clock: () => now });
+  const gate = createPublishableGate({ store, limiter });
+  const wrapped = gate.wrap(async () => ({ body: { ok: true } }), {
+    routeKey: 'orders:checkout',
+    idempotency: 'required',
+  });
+  const hit = (key) =>
+    wrapped({
+      method: 'POST',
+      ip: '203.0.113.10',
+      headers: headers({ origin: ORIGIN, 'x-publishable-key': key }),
+    });
+
+  assert.deepEqual((await hit(keyA)).body, { ok: true });
+  await assert.rejects(
+    () => hit(keyA),
+    (error) => {
+      assert.ok(error instanceof HttpError);
+      assert.equal(error.code, 'rate_limited');
+      assert.equal(error.status, 429);
+      assert.ok(error.headers['retry-after']);
+      return true;
+    },
+  );
+  assert.deepEqual((await hit(keyB)).body, { ok: true }, 'store B keeps its own bucket on the same IP');
 });

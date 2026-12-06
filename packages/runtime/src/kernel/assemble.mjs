@@ -399,6 +399,7 @@ export async function createKernel(options = {}) {
         backend: backendControl.backend,
         hostOptions: services.hostOptions,
         scope: services.scopeSupplier,
+        publicLimiter: services.publicLimiter,
       }),
     );
     if (loader.host?.events) services.bindEvents(loader.host.events);

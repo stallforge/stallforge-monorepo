@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
 import { hashToken } from '../../src/crypto/tokens.mjs';
-import { CUSTOMER_ACTOR_TYPE, createCustomerSessions } from '../../src/rbac/customer-session.mjs';
+import {
+  buildSessionCookie,
+  CUSTOMER_ACTOR_TYPE,
+  CUSTOMER_SESSION_COOKIE,
+  createCustomerSessions,
+} from '../../src/rbac/customer-session.mjs';
 
 function fixedBytes(chunks) {
   let i = 0;
@@ -88,5 +93,35 @@ test('CUSTOMER_ACTOR_TYPE is customer and distinct from staff actor types', () =
   assert.equal(CUSTOMER_ACTOR_TYPE, 'customer');
   for (const type of ['staff', 'team', 'api-key', 'partner']) {
     assert.notEqual(CUSTOMER_ACTOR_TYPE, type);
+  }
+});
+
+test('buildSessionCookie pins HttpOnly, Path=/, SameSite default Lax and Secure', () => {
+  const token = 'sfc_abc.secret-value-here';
+  const cookie = buildSessionCookie({ token, maxAgeSeconds: 3600 });
+  assert.equal(cookie, `${CUSTOMER_SESSION_COOKIE}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=3600; Secure`);
+  const local = buildSessionCookie({ token, sameSite: 'Strict', secure: false, maxAgeSeconds: 60 });
+  assert.equal(local, `${CUSTOMER_SESSION_COOKIE}=${token}; HttpOnly; Path=/; SameSite=Strict; Max-Age=60`);
+  assert.ok(!local.includes('Secure'));
+});
+
+test('buildSessionCookie refuses SameSite=None without Secure', () => {
+  assert.throws(
+    () => buildSessionCookie({ token: 'sfc_x.y', sameSite: 'None', secure: false, maxAgeSeconds: 1 }),
+    (error) => error instanceof TypeError && /SameSite=None requires Secure/.test(error.message),
+  );
+  const ok = buildSessionCookie({ token: 'sfc_x.y', sameSite: 'None', secure: true, maxAgeSeconds: 1 });
+  assert.match(ok, /SameSite=None/);
+  assert.match(ok, /Secure/);
+});
+
+test('buildSessionCookie never puts the token into a thrown message', () => {
+  const token = 'sfc_unique-secret-token.never-log-me';
+  try {
+    buildSessionCookie({ token, sameSite: 'None', secure: false, maxAgeSeconds: 1 });
+    assert.fail('expected throw');
+  } catch (error) {
+    assert.equal(String(error.message).includes(token), false);
+    assert.equal(String(error).includes(token), false);
   }
 });

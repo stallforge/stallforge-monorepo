@@ -62,9 +62,9 @@ function preflightSuccess(origin, allowMethods) {
 }
 
 /**
- * @param {{ store: { get(sql: string, params: unknown[]): Promise<Record<string, any> | null> }, resolveStore?: typeof defaultResolveStore }} [options]
+ * @param {{ store: { get(sql: string, params: unknown[]): Promise<Record<string, any> | null> }, resolveStore?: typeof defaultResolveStore, limiter?: { check(input: object): { allowed: boolean, retryAfterSeconds: number } } | null }} [options]
  */
-export function createPublishableGate({ store, resolveStore = defaultResolveStore } = {}) {
+export function createPublishableGate({ store, resolveStore = defaultResolveStore, limiter = null } = {}) {
   if (store === undefined || store === null) throw new TypeError('createPublishableGate needs a store');
 
   async function admit({ method, headers = {}, host = null, routeKey, embed = false } = {}) {
@@ -113,7 +113,7 @@ export function createPublishableGate({ store, resolveStore = defaultResolveStor
     });
   }
 
-  function wrap(handler, { routeKey, embed = false } = {}) {
+  function wrap(handler, { routeKey, embed = false, rateLimit, idempotency } = {}) {
     if (typeof handler !== 'function') throw new TypeError('wrap needs a handler function');
     return async (ctx) => {
       const host = ctx.host ?? headerMap(ctx.headers).host ?? null;
@@ -124,6 +124,25 @@ export function createPublishableGate({ store, resolveStore = defaultResolveStor
         routeKey,
         embed,
       });
+      if (limiter !== null && embed !== true) {
+        const frozenRate =
+          rateLimit === undefined || rateLimit === null
+            ? undefined
+            : typeof rateLimit === 'number'
+              ? { capacity: rateLimit, per_second: rateLimit }
+              : rateLimit;
+        const verdict = limiter.check({
+          route: { id: routeKey, rateLimit: frozenRate, idempotency },
+          ip: ctx.ip ?? null,
+          scope: { tenant: admitted.tenant, store: admitted.store },
+          keyId: admitted.keyId ?? admitted.via,
+        });
+        if (!verdict.allowed) {
+          throw new HttpError('rate_limited', 'Too many requests.', {
+            headers: { 'retry-after': String(verdict.retryAfterSeconds) },
+          });
+        }
+      }
       const next = Object.freeze({
         ...ctx,
         tenant: admitted.tenant,
