@@ -32,6 +32,7 @@
     "test:soak": "node tools/outbox-soak.mjs --seconds 10 --writers 2 --scopes 2",
     "test:load": "node --test test/readpath/read-path.test.mjs",
     "test:e2e": "node --test test/kernel/process.test.mjs \"test/e2e/*.e2e.test.mjs\" && npm run test:races",
+    "test:two-tenant": "node --test --test-concurrency=1 test/tenancy/two-tenant.test.mjs test/e2e/two-tenant-commerce.e2e.test.mjs",
     "test:races": "node --test --test-concurrency=1 \"test/races/*.test.mjs\"",
     "test:crash": "node --test test/cutover/crash.test.mjs",
     "test:crash:long": "CUTOVER_LONG=1 node --test test/cutover/crash.test.mjs",
