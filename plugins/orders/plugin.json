@@ -14,7 +14,9 @@
     "slots:call",
     "plugins:call",
     "settings:read",
-    "audit:write"
+    "audit:write",
+    "events:subscribe",
+    "inbound:use"
   ],
   "dependencies": [
     {
@@ -37,6 +39,7 @@
     }
   ],
   "events": {
+    "subscribes": ["payment.status_changed"],
     "emits": ["order.placed", "payment.capture_failed", "payment.void_failed", "payment.undo_failed"]
   },
   "settings": [
