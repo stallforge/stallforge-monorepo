@@ -1,4 +1,5 @@
-// Liveness, readiness and metrics. Handlers read services from ctx.services, so importing this module starts nothing.
+// Liveness, readiness, metrics and key management. Handlers read services from ctx.services or a bound getter.
+import { createKeyRoutes } from './keys.routes.mjs';
 import { defineRoute, STAGES } from './route.mjs';
 
 // A scraper may present a bearer token that matches the token file; anything else falls back to the normal sign-in.
@@ -10,7 +11,7 @@ async function metricsAuthenticate(input) {
   return input.fallback();
 }
 
-export const routes = [
+export const healthRoutes = [
   defineRoute({
     method: 'GET',
     path: '/health/live',
@@ -44,3 +45,11 @@ export const routes = [
     }),
   }),
 ];
+
+/** Health probes plus staff key routes bound to the kernel services. */
+export function createCoreRoutes(get) {
+  return [...healthRoutes, ...createKeyRoutes(get)];
+}
+
+// check-routes scans this module for health routes; key routes are declared in keys.routes.mjs.
+export const routes = healthRoutes;

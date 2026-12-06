@@ -23,7 +23,7 @@ import { createWriteGate } from '../gate/gate.mjs';
 import { createGatedStore } from '../gate/gated-store.mjs';
 import { createMaintenance } from '../gate/maintenance.mjs';
 import { createMaintenanceRoutes } from '../gate/maintenance.routes.mjs';
-import { routes as coreRoutes } from '../http/core.routes.mjs';
+import { createCoreRoutes } from '../http/core.routes.mjs';
 import { createRouteLayer } from '../http/layer.mjs';
 import { createLifecycle } from '../http/lifecycle.mjs';
 import { startServer } from '../http/server.mjs';
@@ -360,7 +360,7 @@ export async function createKernel(options = {}) {
         services: { auth, setup, readiness, metricsToken: tokenMatcher(config.metricsToken) },
       });
       registerRoutes(layer, [
-        ...coreRoutes,
+        ...createCoreRoutes(() => ({ store, apiKeys: rbac.apiKeys, actors: rbac.actors })),
         ...authRoutes,
         ...setupRoutes,
         ...activationRoutes,

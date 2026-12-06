@@ -80,6 +80,26 @@ test("a key's own scope narrows its assignments, and the superuser role can neve
   }
 });
 
+test('rotating a secret key returns a new token and refuses the old value at once', async () => {
+  const t = await makeRbac();
+  try {
+    const key = await makeKey(t, { storeId: 'S1', tenantId: 'T1' });
+    assert.ok(await t.rbac.authenticateApiKey(bearer(key.token)));
+    const rotated = await t.tx((tx) => t.rbac.apiKeys.rotate(tx, { id: key.id, actor: SYSTEM }));
+    assert.equal(rotated.id, key.id);
+    assert.notEqual(rotated.token, key.token);
+    assert.equal(await t.rbac.authenticateApiKey(bearer(key.token)), null, 'old value refused at once');
+    assert.ok(await t.rbac.authenticateApiKey(bearer(rotated.token)));
+    await t.tx((tx) => t.rbac.apiKeys.revoke(tx, { id: key.id, actor: SYSTEM }));
+    await assert.rejects(
+      t.tx((tx) => t.rbac.apiKeys.rotate(tx, { id: key.id, actor: SYSTEM })),
+      (error) => error.code === 'rbac_invalid',
+    );
+  } finally {
+    await t.close();
+  }
+});
+
 test('the last-used time goes through the write buffer, not inline', async () => {
   const t = await makeRbac({ bufferOptions: { intervalMs: 0 } });
   try {
