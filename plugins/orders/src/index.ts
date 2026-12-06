@@ -1,10 +1,12 @@
 import type { Plain, PluginContext, PluginModule } from '#sdk';
 import { asRecord, fail, headersOf, onlyKeys, runCheckout, textOf } from './checkout.ts';
+import { convertDraft, createDraft, defaultConvertSteps, deleteDraft } from './draft.ts';
 import { purgeTestOrders } from './numbering.ts';
 import { captureOnFulfillment, captureOrder, paymentEvent, refundOrder } from './payments.ts';
 import { actorOf, type OrdersSdk, parseTransitionBody, STATE_COLUMN, transitionOrder } from './transitions.ts';
 
 export { runCheckout, setKillAfter } from './checkout.ts';
+export { convertDraft, createDraft, defaultConvertSteps, deleteDraft } from './draft.ts';
 export {
   allocateOrderNumber,
   pickMode,
@@ -158,5 +160,53 @@ export const handlers = {
       actor: actorOf(request as Record<string, unknown>),
     });
     return { status: 200, body: counts as unknown as Plain };
+  },
+
+  async createDraftRoute(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const body = asRecord(request?.body);
+    if (body === null) throw fail('bad_input', 'a JSON object body is required');
+    onlyKeys(body, ['cart_id'], 'body');
+    const cartId = textOf(body.cart_id, 'cart_id');
+    const headers = headersOf(request);
+    const key = headers['idempotency-key'];
+    if (!key) throw fail('idempotency_key_missing', 'This route needs an Idempotency-Key header.');
+    const order = await createDraft(ctx.sdk as unknown as OrdersSdk, {
+      cartId,
+      key,
+      actor: actorOf(request as Record<string, unknown>),
+    });
+    return { status: 201, body: order as unknown as Plain };
+  },
+
+  async convertDraftRoute(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const params = asRecord(request?.params) ?? {};
+    const orderId = textOf(params.id, 'id');
+    const body = asRecord(request?.body);
+    if (body === null) throw fail('bad_input', 'a JSON object body is required');
+    onlyKeys(body, ['payment'], 'body');
+    const payment = asRecord(body.payment);
+    if (payment === null) throw fail('bad_input', 'payment must be an object');
+    onlyKeys(payment, ['provider', 'token'], 'payment');
+    const headers = headersOf(request);
+    const key = headers['idempotency-key'];
+    if (!key) throw fail('idempotency_key_missing', 'This route needs an Idempotency-Key header.');
+    const sdk = ctx.sdk as unknown as OrdersSdk;
+    const result = await convertDraft(sdk, defaultConvertSteps(sdk), {
+      orderId,
+      key,
+      payment: {
+        provider: textOf(payment.provider, 'payment.provider'),
+        token: textOf(payment.token, 'payment.token'),
+      },
+      actor: actorOf(request as Record<string, unknown>),
+    });
+    return { status: 200, body: { order: result.order as unknown as Plain, replayed: result.replayed } };
+  },
+
+  async deleteDraftRoute(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const params = asRecord(request?.params) ?? {};
+    const orderId = textOf(params.id, 'id');
+    await deleteDraft(ctx.sdk as unknown as OrdersSdk, { id: orderId });
+    return { status: 200, body: { deleted: true } };
   },
 };

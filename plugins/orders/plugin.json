@@ -255,6 +255,26 @@
       "handler": "purgeTest",
       "policy": "orders:purge",
       "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/draft",
+      "handler": "createDraftRoute",
+      "policy": "orders:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:id/convert",
+      "handler": "convertDraftRoute",
+      "policy": "orders:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "DELETE",
+      "path": "/orders/:id",
+      "handler": "deleteDraftRoute",
+      "policy": "orders:write"
     }
   ]
 }
