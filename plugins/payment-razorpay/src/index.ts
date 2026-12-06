@@ -18,6 +18,7 @@ import {
   text,
 } from './razorpay.ts';
 import { fromPayment, isPaid } from './status.ts';
+import { handleWebhook } from './webhook.ts';
 
 const MINOR = /^[1-9][0-9]{0,15}$/;
 const RECEIPT = /^[\x21-\x7e]{1,40}$/;
@@ -345,9 +346,7 @@ export const handlers = {
     };
   },
 
-  async handleWebhook() {
-    return { status: 503, body_text: '{"error":"webhook_not_ready"}' };
-  },
+  handleWebhook,
 };
 
 // Captures the stored authorized payment once. Razorpay answers 400 for a payment that is no longer authorized (for
