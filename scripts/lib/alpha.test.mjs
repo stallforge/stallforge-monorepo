@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkAlpha, parseDevelopers } from './alpha.mjs';
+import { checkAlpha, MAX_DEVELOPERS, MIN_DEVELOPERS, parseDevelopers } from './alpha.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -223,13 +223,15 @@ test('check-alpha command: exit 1 with one line per failure, exit 0 when clean',
   }
 });
 
-test('the shipped developer list is an empty template that fails the check', () => {
+test('the shipped developer list passes the check with valid rows inside the 5-row table', () => {
   const text = readFileSync(join(repoRoot, 'ALPHA-DEVELOPERS.md'), 'utf8');
   const parsed = parseDevelopers(text);
-  assert.equal(parsed.rows.length, 0);
+  assert.ok(parsed.unique.length >= MIN_DEVELOPERS && parsed.unique.length <= MAX_DEVELOPERS);
+  assert.equal(parsed.duplicates.length, 0);
+  assert.ok(parsed.rows.every((entry) => entry.valid));
   const blankRows = text.split('\n').filter((line) => /^\|(\s*\|)+\s*$/.test(line));
-  assert.equal(blankRows.length, 5);
-  assert.ok(checkAlpha({ root: repoRoot }).includes('0 of 1 to 10 developers'));
+  assert.equal(parsed.rows.length + blankRows.length, 5);
+  assert.deepEqual(checkAlpha({ root: repoRoot }), []);
 });
 
 test('the alpha check runs in the phase gate only, never in everyday local CI', () => {
