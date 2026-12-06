@@ -67,7 +67,7 @@ export async function storeProductView(ctx: PluginContext, product: Row): Promis
 }
 
 export async function listStoreProducts(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
-  const listed = await listProducts(request, ctx, { status: 'published' });
+  const listed = asRecord(await listProducts(request, ctx, { status: 'published' })) ?? {};
   const body = asRecord(listed.body) ?? {};
   const rawItems = Array.isArray(body.items) ? (body.items as Row[]) : [];
   const items: Plain[] = [];
