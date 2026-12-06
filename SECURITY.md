@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Stallforge is in an invite-only alpha and has no stable release yet. Only the latest commit on the `active-dev` branch is supported. A fix lands there and is announced to the alpha developers. Older alpha builds get no separate patch.
+This project is in an invite-only alpha and has no stable release yet. Only the latest commit on the `active-dev` branch is supported. A fix lands there and is announced to the alpha developers. Older alpha builds get no separate patch.
 
 ## Report a vulnerability privately
 
