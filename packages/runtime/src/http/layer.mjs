@@ -7,7 +7,7 @@ import { silentLogger } from '../obs/log.mjs';
 import { registerHttpMetrics } from '../obs/metrics.mjs';
 import { finishSpan, withSpan } from '../obs/trace.mjs';
 import { createValidator } from '../validate/validator.mjs';
-import { canonicalBodyHash, parseJsonBody, readBody } from './body.mjs';
+import { canonicalBodyHash, parseJsonBody, readBody, streamBody } from './body.mjs';
 import { HttpError, toHttpError } from './errors.mjs';
 import { isRoute } from './route.mjs';
 
@@ -48,14 +48,16 @@ function normalizeResult(result) {
   const status = result.status ?? 200;
   if (
     typeof result !== 'object' ||
-    (result.body !== undefined && result.text !== undefined) ||
+    [result.body, result.text, result.stream].filter((part) => part !== undefined).length > 1 ||
     !Number.isInteger(status) ||
     status < 200 ||
     status > 599
   ) {
-    throw new TypeError('a handler returns { status (200 to 599), headers, body } or { status, headers, text }');
+    throw new TypeError(
+      'a handler returns { status (200 to 599), headers, body }, { status, headers, text } or { status, headers, stream }',
+    );
   }
-  return { status, headers: result.headers ?? {}, body: result.body, text: result.text };
+  return { status, headers: result.headers ?? {}, body: result.body, text: result.text, stream: result.stream };
 }
 
 function errorResult(error, requestId) {
@@ -68,7 +70,12 @@ function buildResponse(result, { requestId, versionHeaders, isPublic, replayed, 
   const headers = new Headers();
   for (const [name, value] of Object.entries(result.headers ?? {})) {
     const lower = name.toLowerCase();
-    if (RESERVED.has(lower) || (lower === 'cache-control' && !isPublic)) continue;
+    if (
+      (RESERVED.has(lower) && !(lower === 'content-length' && result.stream !== undefined)) ||
+      (lower === 'cache-control' && !isPublic)
+    ) {
+      continue;
+    }
     for (const item of [].concat(value)) headers.append(lower, String(item));
   }
   headers.set('x-content-type-options', 'nosniff');
@@ -84,6 +91,8 @@ function buildResponse(result, { requestId, versionHeaders, isPublic, replayed, 
   if (result.status !== 204 && result.status !== 304 && result.text !== undefined) {
     payload = result.text;
     if (!headers.has('content-type')) headers.set('content-type', 'text/plain; charset=utf-8');
+  } else if (result.status !== 204 && result.status !== 304 && result.stream !== undefined) {
+    payload = result.stream;
   } else if (result.status !== 204 && result.status !== 304 && result.body !== undefined) {
     payload = JSON.stringify(result.body);
     headers.set('content-type', 'application/json; charset=utf-8');
@@ -226,10 +235,11 @@ export function createRouteLayer(options = {}) {
         }
       }
 
-      const bytes = await readBody(request, route.maxBodyBytes ?? maxBodyBytes);
+      const streaming = route.bodyMode === 'stream';
+      const bytes = streaming ? new Uint8Array(0) : await readBody(request, route.maxBodyBytes ?? maxBodyBytes);
       let body;
-      if (route.bodyMode === 'raw') {
-        // The bytes stay exactly as received; the handler reads ctx.rawBody. Nothing is parsed or validated here.
+      if (route.bodyMode === 'raw' || streaming) {
+        // raw keeps the bytes for ctx.rawBody; a stream is read by the handler through ctx.bodyStream
       } else if (bytes.byteLength > 0) {
         if (entry.body === null && route.bodyMode !== 'json')
           throw new HttpError('bad_input', 'This route does not take a body.');
@@ -300,6 +310,7 @@ export function createRouteLayer(options = {}) {
         query,
         body,
         rawBody: route.bodyMode === 'raw' ? Buffer.from(bytes) : null,
+        bodyStream: streaming ? streamBody(request, { maxBytes: route.maxBodyBytes, signal: request.signal }) : null,
         headers,
         ip,
         actor,
@@ -337,7 +348,7 @@ export function createRouteLayer(options = {}) {
     const response = buildResponse(result, {
       requestId,
       versionHeaders: state.versionHeaders,
-      isPublic: route?.policy?.public === true,
+      isPublic: route?.policy?.public === true || route?.policy?.publishable === true,
       replayed: state.replayed,
       warningList,
     });

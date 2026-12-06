@@ -8,12 +8,17 @@ const tooLarge = (limit) =>
     headers: { connection: 'close' },
   });
 
-export async function readBody(request, limit) {
+export const STREAM_CHUNK_BYTES = 262_144;
+
+function checkDeclared(request, limit) {
   const declared = request.headers.get('content-length');
-  if (declared !== null) {
-    if (!/^[0-9]{1,12}$/.test(declared)) throw new HttpError('bad_input', 'Content-Length is not a number.');
-    if (Number(declared) > limit) throw tooLarge(limit);
-  }
+  if (declared === null) return;
+  if (!/^[0-9]{1,12}$/.test(declared)) throw new HttpError('bad_input', 'Content-Length is not a number.');
+  if (Number(declared) > limit) throw tooLarge(limit);
+}
+
+export async function readBody(request, limit) {
+  checkDeclared(request, limit);
   if (request.body === null) return new Uint8Array(0);
   const reader = request.body.getReader();
   const chunks = [];
@@ -29,6 +34,56 @@ export async function readBody(request, limit) {
     chunks.push(value);
   }
   return Buffer.concat(chunks, total);
+}
+
+const abortError = (message = 'The request body was cut off.') => new DOMException(message, 'AbortError');
+
+/**
+ * The request body as an async iterator of chunks of at most chunkBytes. Bytes are counted as they arrive; the chunk that
+ * would take the total over maxBytes is never delivered, the source is cancelled and the iterator fails payload_too_large.
+ * It reads only when the consumer asks for the next chunk, so a slow consumer slows the socket. A disconnect, an abort or a
+ * source error ends it with an AbortError. Leaving the loop early cancels the source.
+ */
+export async function* streamBody(
+  request,
+  { maxBytes, chunkBytes = STREAM_CHUNK_BYTES, signal = request.signal } = {},
+) {
+  if (!Number.isInteger(maxBytes) || maxBytes < 1)
+    throw new TypeError('streamBody needs an integer maxBytes of 1 or more');
+  checkDeclared(request, maxBytes);
+  if (request.body === null) return;
+  if (signal?.aborted) throw abortError();
+  const reader = request.body.getReader();
+  let onAbort;
+  const aborted = new Promise((_, reject) => {
+    onAbort = () => reject(abortError());
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+  aborted.catch(() => undefined);
+  let finished = false;
+  let total = 0;
+  try {
+    for (;;) {
+      if (signal?.aborted) throw abortError();
+      let step;
+      try {
+        step = await Promise.race([reader.read(), aborted]);
+      } catch (error) {
+        throw error?.name === 'AbortError' ? error : abortError();
+      }
+      if (step.done) {
+        finished = true;
+        return;
+      }
+      const { value } = step;
+      total += value.byteLength;
+      if (total > maxBytes) throw tooLarge(maxBytes);
+      for (let at = 0; at < value.byteLength; at += chunkBytes) yield value.subarray(at, at + chunkBytes);
+    }
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+    if (!finished) await reader.cancel().catch(() => undefined);
+  }
 }
 
 function assertNoPoisonKeys(value, depth = 0) {

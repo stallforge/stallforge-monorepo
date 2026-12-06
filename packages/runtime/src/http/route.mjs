@@ -95,9 +95,17 @@ export function defineRoute(definition) {
   closed(params, `${id} params`);
   closed(query, `${id} query`);
   if (schema.body !== undefined) closed(schema.body, `${id} body`);
-  if (!['schema', 'json', 'raw'].includes(bodyMode)) throw bad('bodyMode must be schema, json or raw');
+  if (!['schema', 'json', 'raw', 'stream'].includes(bodyMode))
+    throw bad('bodyMode must be schema, json, raw or stream');
+  if (bodyMode === 'stream') {
+    if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 1)
+      throw bad('a stream route needs an integer maxBodyBytes of 1 or more');
+    if (method === 'GET' || method === 'OPTIONS') throw bad('a stream route needs a method that carries a body');
+    // The layer hashes the body for replay protection, and a stream has no body to hash.
+    if (mode !== 'none') throw bad('a stream route must set idempotency to none');
+  }
   if (bodyMode !== 'schema' && schema.body !== undefined)
-    throw bad('a route with bodyMode json or raw cannot also declare a body schema');
+    throw bad('a route with bodyMode json, raw or stream cannot also declare a body schema');
 
   const normalizedPolicy = normalizePolicy(policy, id);
   const publishable = normalizedPolicy?.publishable === true;
