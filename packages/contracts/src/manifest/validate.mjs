@@ -152,9 +152,13 @@ function crossChecks(m) {
         add(`${at}/public_fields`, 'required', 'is required when the policy is publishable');
       if (route.embed === true && route.method !== 'GET')
         add(`${at}/embed`, 'embed_method', 'embed is only allowed on a GET route');
+      if (route.cache !== undefined) {
+        if (route.method !== 'GET') add(`${at}/cache`, 'cache_method', 'cache is only allowed on a GET route');
+        if (route.embed === true) add(`${at}/cache`, 'cache_embed', 'cache is not allowed on an embed route');
+      }
       return;
     }
-    for (const field of ['public_fields', 'embed', 'rate_limit']) {
+    for (const field of ['public_fields', 'embed', 'rate_limit', 'cache']) {
       if (route[field] !== undefined)
         add(`${at}/${field}`, 'publishable_only', 'is only allowed when the policy is publishable');
     }

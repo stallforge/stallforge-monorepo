@@ -67,9 +67,14 @@ function fieldFilter(route, pluginDir) {
  * @param {object} manifest
  * @param {(plugin: string, handler: string, request: object) => Promise<unknown>} call
  * @param {string[]} [stages]
- * @param {{ gate?: { wrap: Function, preflight: Function } | null, pluginDir?: string | null }} [options]
+ * @param {{ gate?: { wrap: Function, preflight: Function } | null, pluginDir?: string | null, responseCache?: { wrap: Function } | null }} [options]
  */
-export function buildRoutes(manifest, call, stages = routeStagesFor(manifest), { gate = null, pluginDir = null } = {}) {
+export function buildRoutes(
+  manifest,
+  call,
+  stages = routeStagesFor(manifest),
+  { gate = null, pluginDir = null, responseCache = null } = {},
+) {
   /** @type {ReturnType<typeof defineRoute>[]} */
   const out = [];
   /** @type {Map<string, { stages: string[], pairs: Array<{ method: string, routeKey: string }> }>} */
@@ -85,6 +90,20 @@ export function buildRoutes(manifest, call, stages = routeStagesFor(manifest), {
 
     if (publishable) {
       publicFields = fieldFilter(route, pluginDir);
+      // Field filter and response cache sit inside the gate so tenant/store are known and the stored body is filtered.
+      if (publicFields !== null) {
+        const inner = handler;
+        handler = async (ctx) => filterResult(await inner(ctx), publicFields);
+      }
+      if (responseCache !== null && route.cache !== undefined && embed !== true) {
+        handler = responseCache.wrap(handler, {
+          plugin: manifest.name,
+          route: route.handler,
+          path: httpPath,
+          ttl_seconds: route.cache.ttl_seconds,
+          invalidated_by: route.cache.invalidated_by,
+        });
+      }
       if (gate !== null) {
         handler = gate.wrap(handler, {
           routeKey,
@@ -96,10 +115,6 @@ export function buildRoutes(manifest, call, stages = routeStagesFor(manifest), {
         handler = async () => {
           throw new HttpError('forbidden', FORBIDDEN_MESSAGE);
         };
-      }
-      if (publicFields !== null) {
-        const inner = handler;
-        handler = async (ctx) => filterResult(await inner(ctx), publicFields);
       }
     }
 

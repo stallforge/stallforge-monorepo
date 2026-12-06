@@ -6,6 +6,8 @@ import { HttpError } from './errors.mjs';
 
 export const PUBLISHABLE_KEY_HEADER = 'x-publishable-key';
 export const FORBIDDEN_MESSAGE = 'You may not do this.';
+/** Set by the response cache on publishable GET routes that declare `cache`. */
+export const CACHE_STATUS_HEADER = 'x-cache';
 const ALLOW_HEADERS = 'Content-Type, X-Publishable-Key, Idempotency-Key, Authorization';
 const ORIGIN_SHAPE = /^(https?):\/\/([^/?#]+)$/i;
 

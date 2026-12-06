@@ -31,6 +31,7 @@ export async function checkRoutes(root) {
   const violations = [];
   const seen = new Map();
   const publishableRoutes = [];
+  const cachedRoutes = [];
   let routeCount = 0;
   for (const file of listSourceFiles(root, 'src')) {
     if (!file.endsWith('.routes.mjs')) {
@@ -88,6 +89,12 @@ export async function checkRoutes(root) {
         const allow = route.public_fields ?? '(missing allow-list)';
         const embed = route.embed === true ? ' (embed)' : '';
         publishableRoutes.push(`${pluginName} ${route.method} ${route.path}${embed} allow-list ${allow}`);
+        if (route.cache !== undefined) {
+          const events = (route.cache.invalidated_by ?? []).join(', ');
+          cachedRoutes.push(
+            `${pluginName} ${route.method} ${route.path} ttl ${route.cache.ttl_seconds}s events ${events}`,
+          );
+        }
       }
     }
     for (const problem of checkPublicFieldFiles(manifest, pluginDir)) {
@@ -96,12 +103,13 @@ export async function checkRoutes(root) {
   }
 
   if (routeCount === 0) violations.push('no route was found under src: the check scanned nothing');
-  return { violations, routeCount, publishableRoutes };
+  return { violations, routeCount, publishableRoutes, cachedRoutes };
 }
 
 if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
-  const { violations, routeCount, publishableRoutes } = await checkRoutes(parseRoot(process.argv));
+  const { violations, routeCount, publishableRoutes, cachedRoutes } = await checkRoutes(parseRoot(process.argv));
   for (const line of publishableRoutes) console.log(`publishable: ${line}`);
+  for (const line of cachedRoutes) console.log(`cached: ${line}`);
   for (const violation of violations) console.error(violation);
   if (violations.length > 0) process.exit(1);
   console.log(`route check passed: ${routeCount} routes, every one declares a policy`);

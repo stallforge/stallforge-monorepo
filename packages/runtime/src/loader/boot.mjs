@@ -39,6 +39,7 @@ export function createPluginBoot(options) {
     imagePins = null,
     sdkVersion = SDK_VERSION,
     publishableGate = null,
+    responseCache = null,
     log = silentLogger,
     clock = () => new Date(),
   } = options;
@@ -447,6 +448,7 @@ export function createPluginBoot(options) {
         buildRoutes(record.manifest, call, routeStagesFor(record.manifest), {
           gate: publishableGate,
           pluginDir: record.entry.dir,
+          responseCache,
         }),
       );
   const dependentsOf = (name) =>

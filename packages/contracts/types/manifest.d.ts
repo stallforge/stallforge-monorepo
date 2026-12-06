@@ -61,6 +61,11 @@ export interface Route {
   embed?: boolean;
   /** Requests per second per client; publishable routes only. */
   rate_limit?: number;
+  /** Publishable GET (non-embed) only: in-process response cache with TTL and event invalidation. */
+  cache?: {
+    ttl_seconds: number;
+    invalidated_by: string[];
+  };
   idempotency?: 'required' | 'optional';
 }
 export interface Service {

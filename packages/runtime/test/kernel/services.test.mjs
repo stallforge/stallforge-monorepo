@@ -13,6 +13,7 @@ function assertMembers(services) {
     'queue',
     'locks',
     'sharedCache',
+    'responseCache',
     'idempotency',
     'inbound',
     'numbers',

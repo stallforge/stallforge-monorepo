@@ -43,6 +43,8 @@ export function createEvents({
   const schemas = new Map(catalog.events.map((event) => [event.name, ajv.compile(event.payload_schema)]));
   const subs = [];
   const emitted = [];
+  /** @type {Array<(envelope: { name: string, payload: unknown, source: string, scope: { tenant: string | null, store: string | null } }) => unknown>} */
+  const watchers = [];
   /** @type {null | { append: Function }} */
   let boundOutbox = outbox;
 
@@ -109,12 +111,24 @@ export function createEvents({
     emitted.push({ source, name, payload: structuredClone(payload) });
     if (emitted.length > keep) emitted.splice(0, emitted.length - keep);
 
+    const eventScope = options.scope ?? scope(source);
+    for (const watcher of watchers) {
+      try {
+        await watcher({ name, payload: structuredClone(payload), source, scope: eventScope });
+      } catch (error) {
+        log.warn('event_watch_failed', {
+          event: name,
+          code: /** @type {{ code?: string }} */ (error)?.code ?? 'failed',
+        });
+      }
+    }
+
     if (boundOutbox !== null) {
       const eventId = await boundOutbox.append(options.tx ?? null, {
         name,
         payload,
         source,
-        scope: options.scope ?? scope(source),
+        scope: eventScope,
         entity: options.entity,
       });
       return { delivered: 0, queued: true, event_id: eventId };
@@ -134,6 +148,14 @@ export function createEvents({
     subscribe,
     emit,
     deliver,
+    watch(handler) {
+      if (typeof handler !== 'function') throw bad('watch needs a function', 'bad_input');
+      watchers.push(handler);
+      return () => {
+        const index = watchers.indexOf(handler);
+        if (index >= 0) watchers.splice(index, 1);
+      };
+    },
     setOutbox(next) {
       boundOutbox = next;
     },

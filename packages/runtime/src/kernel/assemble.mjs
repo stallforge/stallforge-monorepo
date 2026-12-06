@@ -401,6 +401,7 @@ export async function createKernel(options = {}) {
         scope: services.scopeSupplier,
         publicLimiter: services.publicLimiter,
         bindScope: (scope, fn) => services.scopeResolver.run(scope, fn),
+        responseCache: services.responseCache,
       }),
     );
     if (loader.host?.events) services.bindEvents(loader.host.events);

@@ -23,6 +23,7 @@ export function createKernelLoader(context, options = {}) {
     allowRun,
     publicLimiter = null,
     bindScope = null,
+    responseCache = null,
   } = context;
   const {
     network = {},
@@ -91,6 +92,7 @@ export function createKernelLoader(context, options = {}) {
     onDetached: (name) => host.detach(name),
     timerCount: ext.timerCount,
     publishableGate,
+    responseCache,
     log: logger,
     clock,
   });
