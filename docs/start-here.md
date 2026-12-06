@@ -61,6 +61,10 @@ Zones, flat / free-over / pickup options and the server-side threshold are docum
 
 Cart lines, addresses, the no-shipping rule, quantity rules, adjustment lines and the server-side snapshot are documented in [Cart plugin](plugins/cart.md).
 
+## Orders
+
+How plugins declare extra states and transitions, and how `sdk.states.list` / `sdk.states.check` read the active union, are documented in [Orders](plugins/orders.md).
+
 ## Customers
 
 Customer and address fields, guest checkout, built-in address validation and the customer session token model are documented in [Customers plugin](plugins/customers.md).
