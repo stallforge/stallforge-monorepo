@@ -17,6 +17,10 @@ const fail = (code: string, message: string, details?: Record<string, Plain>) =>
 const BP = 10000n;
 const MAX_LINES = 100;
 const MAX_QUANTITY = 100000;
+// UUIDv7 in contracts keeps a 48-bit timestamp, a 12-bit sequence and a 2-bit variant; 62 random bits remain.
+const CART_ID_RANDOM_BITS = 62;
+const CART_ID_MIN_RANDOM_BITS = 80;
+const CART_NEEDS_TOKEN = CART_ID_RANDOM_BITS < CART_ID_MIN_RANDOM_BITS;
 
 export type PricedLine = {
   line_id: string;
@@ -395,6 +399,105 @@ function shippingDestination(cart: Row): Plain {
   return cartCountryFallback(cart);
 }
 
+function requestHeaders(request: Record<string, Plain>): Record<string, string> {
+  const raw = asRecord(request.headers) ?? {};
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === 'string') out[key.toLowerCase()] = value;
+  }
+  return out;
+}
+
+async function hashCartToken(ctx: PluginContext, token: string): Promise<string> {
+  return ctx.sdk.crypto.sha256({ data_text: token });
+}
+
+async function requireCartToken(request: Record<string, Plain>, ctx: PluginContext, cartId: string): Promise<Row> {
+  const cart = await loadCart(ctx, cartId);
+  if (!CART_NEEDS_TOKEN) return cart;
+  const token = requestHeaders(request)['x-cart-token'];
+  const stored = typeof cart.token_hash === 'string' ? cart.token_hash : '';
+  if (!token || stored === '') throw fail('forbidden', 'a cart token is required');
+  const provided = await hashCartToken(ctx, token);
+  const matched = await ctx.sdk.crypto.compare({ a: provided, b: stored });
+  if (!matched) throw fail('forbidden', 'a cart token is required');
+  return cart;
+}
+
+async function storeCartView(ctx: PluginContext, cartId: string): Promise<Plain> {
+  const cart = await loadCart(ctx, cartId);
+  const empty: Plain = {
+    id: cartId,
+    email: cart.email ?? null,
+    currency: String(cart.currency),
+    shipping_address: cart.shipping_address ?? null,
+    billing_address: cart.billing_address ?? null,
+    shipping_option_id: cart.shipping_option_id ?? null,
+    lines: [],
+    subtotal: '0',
+    shipping: '0',
+    tax: '0',
+    total: '0',
+  };
+  const lineRows = await linesFor(ctx, cartId);
+  if (lineRows.length === 0) return empty;
+
+  try {
+    const snap = (await handlers.snapshot({ cart_id: cartId }, ctx)) as Record<string, Plain>;
+    const lines = Array.isArray(snap.lines) ? snap.lines : [];
+    return {
+      id: cartId,
+      email: snap.email ?? null,
+      currency: String(snap.currency ?? cart.currency),
+      shipping_address: snap.shipping_address ?? null,
+      billing_address: snap.billing_address ?? null,
+      shipping_option_id: snap.shipping_option_id ?? null,
+      lines: lines.map((entry) => {
+        const line = asRecord(entry) ?? {};
+        return {
+          line_id: String(line.line_id ?? ''),
+          variant_id: String(line.variant_id ?? ''),
+          title: String(line.title ?? ''),
+          sku: String(line.sku ?? ''),
+          quantity: Number(line.quantity ?? 0),
+          unit_price: String(line.unit_price ?? '0'),
+          line_total: String(line.line_total ?? '0'),
+        };
+      }),
+      subtotal: String(snap.subtotal ?? '0'),
+      shipping: String(snap.shipping ?? '0'),
+      tax: String(snap.tax ?? '0'),
+      total: String(snap.total ?? '0'),
+    };
+  } catch {
+    const priced = await pricedLines(ctx, cart);
+    return {
+      id: cartId,
+      email: cart.email ?? null,
+      currency: priced.currency,
+      shipping_address: cart.shipping_address ?? null,
+      billing_address: cart.billing_address ?? null,
+      shipping_option_id: cart.shipping_option_id ?? null,
+      lines: priced.lines.map((line, index) => {
+        const variant = priced.variants.get(line.variant_id);
+        return {
+          line_id: `l${index + 1}`,
+          variant_id: line.variant_id,
+          title: String(variant?.product_title ?? ''),
+          sku: String(variant?.sku ?? ''),
+          quantity: line.quantity,
+          unit_price: line.unit_price,
+          line_total: line.gross,
+        };
+      }),
+      subtotal: priced.subtotal,
+      shipping: '0',
+      tax: '0',
+      total: priced.subtotal,
+    };
+  }
+}
+
 // biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
 export default {
   async activate(_ctx: PluginContext) {},
@@ -428,6 +531,7 @@ export const handlers = {
         shipping_address: null,
         billing_address: null,
         customer_id: null,
+        token_hash: null,
       },
     })) as Row;
     return { status: 201, body: created };
@@ -862,5 +966,110 @@ export const handlers = {
       );
     }
     return { cart_id: cartId, source, adjustments: inserted };
+  },
+
+  async createStoreCart(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const body = asRecord(request?.body);
+    if (body === null) throw fail('bad_input', 'a JSON object body is required');
+    onlyKeys(body, ['currency', 'country', 'region'], 'body');
+    const currency = currencyOf(body.currency);
+    const country = textOf(body.country, 'country').toUpperCase();
+    let region: string | null = null;
+    if (body.region !== undefined && body.region !== null) {
+      const value = textOf(body.region, 'region').toUpperCase();
+      if (!/^[A-Z0-9-]{1,10}$/.test(value)) {
+        throw fail('bad_input', 'region must be an ISO 3166-2 style code in capitals');
+      }
+      region = value;
+    }
+
+    let token: string | null = null;
+    let tokenHash: string | null = null;
+    if (CART_NEEDS_TOKEN) {
+      token = await ctx.sdk.crypto.random_bytes({ length: 32 });
+      tokenHash = await hashCartToken(ctx, token);
+    }
+
+    const created = (await ctx.sdk.data.insert({
+      table: 'carts',
+      row: {
+        currency,
+        country,
+        region,
+        shipping_option_id: null,
+        shipping_provider: null,
+        email: null,
+        shipping_address: null,
+        billing_address: null,
+        customer_id: null,
+        token_hash: tokenHash,
+      },
+    })) as Row;
+
+    const view = await storeCartView(ctx, String(created.id));
+    return {
+      status: 201,
+      headers: token === null ? {} : { 'x-cart-token': token },
+      body: view,
+    };
+  },
+
+  async getStoreCart(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const cartId = textOf(request?.params && (request.params as Record<string, Plain>).id, 'id');
+    await requireCartToken(request, ctx, cartId);
+    return { status: 200, body: await storeCartView(ctx, cartId) };
+  },
+
+  async putStoreLine(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const params = asRecord(request?.params) ?? {};
+    const cartId = textOf(params.id, 'id');
+    await requireCartToken(request, ctx, cartId);
+    await handlers.putLine(request, ctx);
+    return { status: 200, body: await storeCartView(ctx, cartId) };
+  },
+
+  async deleteStoreLine(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const params = asRecord(request?.params) ?? {};
+    const cartId = textOf(params.id, 'id');
+    await requireCartToken(request, ctx, cartId);
+    await handlers.deleteLine(request, ctx);
+    return { status: 200, body: await storeCartView(ctx, cartId) };
+  },
+
+  async putStoreAddresses(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const cartId = textOf(request?.params && (request.params as Record<string, Plain>).id, 'id');
+    await requireCartToken(request, ctx, cartId);
+    await handlers.putAddresses(request, ctx);
+    return { status: 200, body: await storeCartView(ctx, cartId) };
+  },
+
+  async putStoreShipping(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const cartId = textOf(request?.params && (request.params as Record<string, Plain>).id, 'id');
+    await requireCartToken(request, ctx, cartId);
+    await handlers.putShipping(request, ctx);
+    return { status: 200, body: await storeCartView(ctx, cartId) };
+  },
+
+  async listStoreShippingOptions(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const cartId = textOf(request?.params && (request.params as Record<string, Plain>).id, 'id');
+    const cart = await requireCartToken(request, ctx, cartId);
+    const rates = await listShippingRates(
+      ctx,
+      cart,
+      'shipping-manual',
+      [{ weight_grams: 500 }],
+      shippingDestination(cart),
+    );
+    return {
+      status: 200,
+      body: {
+        options: rates.map((rate) => ({
+          rate_id: rate.rate_id,
+          amount: rate.amount,
+          currency: rate.currency,
+          label: rate.label ?? null,
+        })),
+      },
+    };
   },
 };

@@ -1,0 +1,25 @@
+{
+  "allow": [
+    "id",
+    "email",
+    "currency",
+    "shipping_address",
+    "billing_address",
+    "shipping_option_id",
+    "lines[].line_id",
+    "lines[].variant_id",
+    "lines[].title",
+    "lines[].sku",
+    "lines[].quantity",
+    "lines[].unit_price",
+    "lines[].line_total",
+    "subtotal",
+    "shipping",
+    "tax",
+    "total",
+    "options[].rate_id",
+    "options[].amount",
+    "options[].currency",
+    "options[].label"
+  ]
+}

@@ -707,3 +707,124 @@ test('selecting a shipping option outside the destination is bad_input; a stale 
     );
   });
 });
+
+test('store cart routes return the snapshot view and require the cart token', async () => {
+  await withCommerce(async (host) => {
+    const variantId = await seedVariant(host, 'STORE-CART', '1500');
+    const optionId = await seedShipping(host);
+
+    const created = await host.callRoute('cart', {
+      method: 'POST',
+      path: '/store/carts',
+      params: {},
+      query: {},
+      headers: {},
+      body: { currency: 'USD', country: 'US' },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const token = created.headers?.['x-cart-token'];
+    assert.equal(typeof token, 'string');
+    assert.ok(token && token.length > 10);
+    const cart = created.body as Record<string, unknown>;
+    assert.equal(typeof cart.id, 'string');
+    assert.deepEqual(Object.keys(cart).sort(), [
+      'billing_address',
+      'currency',
+      'email',
+      'id',
+      'lines',
+      'shipping',
+      'shipping_address',
+      'shipping_option_id',
+      'subtotal',
+      'tax',
+      'total',
+    ]);
+    assert.equal(cart.token_hash, undefined);
+    assert.equal(cart.customer_id, undefined);
+    const cartId = String(cart.id);
+
+    const denied = await host.callRoute('cart', {
+      method: 'GET',
+      path: `/store/carts/${cartId}`,
+      params: { id: cartId },
+      query: {},
+      headers: {},
+      body: null,
+    });
+    assert.equal(denied.status, 403);
+
+    const lined = await host.callRoute('cart', {
+      method: 'PUT',
+      path: `/store/carts/${cartId}/lines/${variantId}`,
+      params: { id: cartId, variant_id: variantId },
+      query: {},
+      headers: { 'x-cart-token': token as string },
+      body: { quantity: 2 },
+    });
+    assert.equal(lined.status, 200, JSON.stringify(lined.body));
+    const afterLine = lined.body as {
+      lines: Array<Record<string, unknown>>;
+      subtotal: string;
+      token_hash?: string;
+    };
+    assert.equal(afterLine.lines.length, 1);
+    assert.deepEqual(Object.keys(afterLine.lines[0]).sort(), [
+      'line_id',
+      'line_total',
+      'quantity',
+      'sku',
+      'title',
+      'unit_price',
+      'variant_id',
+    ]);
+    assert.equal(afterLine.token_hash, undefined);
+    assert.equal(afterLine.subtotal, '3000');
+
+    await host.callRoute('cart', {
+      method: 'PUT',
+      path: `/store/carts/${cartId}/addresses`,
+      params: { id: cartId },
+      query: {},
+      headers: { 'x-cart-token': token as string },
+      body: {
+        email: 'buyer@example.com',
+        shipping_address: usAddress,
+        billing_address: usAddress,
+      },
+    });
+    const options = await host.callRoute('cart', {
+      method: 'GET',
+      path: `/store/carts/${cartId}/shipping-options`,
+      params: { id: cartId },
+      query: {},
+      headers: { 'x-cart-token': token as string },
+      body: null,
+    });
+    assert.equal(options.status, 200, JSON.stringify(options.body));
+    const optionList = (options.body as { options: Array<{ rate_id: string }> }).options;
+    assert.ok(optionList.some((entry) => entry.rate_id === optionId));
+
+    const shipped = await host.callRoute('cart', {
+      method: 'PUT',
+      path: `/store/carts/${cartId}/shipping`,
+      params: { id: cartId },
+      query: {},
+      headers: { 'x-cart-token': token as string },
+      body: { option_id: optionId },
+    });
+    assert.equal(shipped.status, 200, JSON.stringify(shipped.body));
+    const view = shipped.body as {
+      shipping_option_id: string;
+      shipping: string;
+      tax: string;
+      total: string;
+      email: string;
+    };
+    assert.equal(view.shipping_option_id, optionId);
+    assert.equal(view.email, 'buyer@example.com');
+    assert.equal(view.shipping, '500');
+    assert.ok(typeof view.tax === 'string');
+    assert.ok(typeof view.total === 'string');
+  });
+});
