@@ -9,10 +9,10 @@
     "build": "vitepress build",
     "test": "node --test test/*.test.mjs"
   },
-  "dependencies": {
-    "vitepress": "1.6.4"
-  },
   "engines": {
     "node": ">=24.15.0"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
   }
 }

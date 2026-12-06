@@ -75,14 +75,19 @@ function listWorkspaceDirs(monorepoRoot) {
   /** @type {string[]} */
   const dirs = [];
   for (const pattern of pkg.workspaces ?? []) {
-    const base = pattern.replace(/\/\*$/, '');
-    const folder = path.join(monorepoRoot, base);
-    if (!fs.existsSync(folder)) continue;
-    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const dir = path.join(folder, entry.name);
-      if (fs.existsSync(path.join(dir, 'package.json'))) dirs.push(dir);
+    if (pattern.endsWith('/*')) {
+      const base = pattern.slice(0, -2);
+      const folder = path.join(monorepoRoot, base);
+      if (!fs.existsSync(folder)) continue;
+      for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const dir = path.join(folder, entry.name);
+        if (fs.existsSync(path.join(dir, 'package.json'))) dirs.push(dir);
+      }
+      continue;
     }
+    const dir = path.join(monorepoRoot, pattern);
+    if (fs.existsSync(path.join(dir, 'package.json'))) dirs.push(dir);
   }
   return dirs;
 }
