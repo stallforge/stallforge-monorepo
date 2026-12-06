@@ -186,11 +186,11 @@ describe('price writes and lines', () => {
     });
   });
 
-  test('a base price, a tier and a sale window coexist; a duplicate key is conflict', async () => {
+  test('a base price, a tier and a sale window coexist; the same key upserts without a fourth row', async () => {
     await withHost(async (host) => {
-      assert.ok((await put(host, { ...base, amount: '1000' })).status < 300);
-      assert.ok((await put(host, { ...base, amount: '900', min_quantity: 10 })).status < 300);
-      assert.ok(
+      assert.equal((await put(host, { ...base, amount: '1000' })).status, 201);
+      assert.equal((await put(host, { ...base, amount: '900', min_quantity: 10 })).status, 201);
+      assert.equal(
         (
           await put(host, {
             ...base,
@@ -198,11 +198,12 @@ describe('price writes and lines', () => {
             starts_at: '2026-06-10T00:00:00.000Z',
             ends_at: '2026-06-20T00:00:00.000Z',
           })
-        ).status < 300,
+        ).status,
+        201,
       );
-      const duplicate = await put(host, { ...base, amount: '999' });
-      assert.equal(duplicate.status, 409);
-      assert.equal(record(record(duplicate.body).error).code, 'conflict');
+      const upsert = await put(host, { ...base, amount: '999' });
+      assert.equal(upsert.status, 200);
+      assert.equal(record(upsert.body).amount, '999');
       const listed = await host.callRoute('pricing', {
         method: 'GET',
         path: '/prices',
@@ -218,6 +219,7 @@ describe('price writes and lines', () => {
         (item) => item.min_quantity === 1 && item.starts_at === null,
       );
       assert.ok(open);
+      assert.equal(open.amount, '999');
       assert.equal(open.market, null);
       assert.equal(open.customer_group, null);
     });

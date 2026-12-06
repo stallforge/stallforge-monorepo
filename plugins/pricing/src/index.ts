@@ -220,17 +220,29 @@ export default {
 export const handlers = {
   async putPrice(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     const price = readPriceBody(request?.body);
-    let created: Row;
+    let row: Row;
+    let inserted = true;
     try {
-      created = (await ctx.sdk.data.insert({
+      const stored = await ctx.sdk.data.insert_if_absent({
         table: 'prices',
+        key: ['variant_id', 'currency', 'market', 'customer_group', 'min_quantity', 'starts_at'],
         row: { ...price },
-      })) as Row;
+      });
+      row = stored.row as Row;
+      inserted = stored.inserted;
+      if (!stored.inserted) {
+        row = (await ctx.sdk.data.update({
+          table: 'prices',
+          id: String(row.id),
+          patch: { amount: price.amount, ends_at: price.ends_at, includes_tax: price.includes_tax },
+          expected_version: row.version,
+        })) as Row;
+      }
     } catch (error) {
       mapDataError(error);
     }
     await announcePriceChange(ctx, price.variant_id, price.currency);
-    return { status: 201, body: presentPrice(created) };
+    return { status: inserted ? 201 : 200, body: presentPrice(row) };
   },
 
   async listPrices(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
