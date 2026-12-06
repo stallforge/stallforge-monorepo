@@ -36,6 +36,11 @@ export interface NumbersArea {
   void(input: VoidInput): Promise<VoidResult>;
 }
 
+export interface InboundArea {
+  /** Claims a provider event once for this plugin and store. The first call answers `first: true`, later calls `false`. */
+  once(input: { event_id: string }): Promise<{ first: boolean }>;
+}
+
 export interface EventsArea {
   emit(name: string, payload?: Plain): Promise<{ delivered: number }>;
   on(name: string, handler: string): Promise<null>;
@@ -124,6 +129,7 @@ export interface StatesArea {
 export interface Sdk {
   readonly data: DataArea;
   readonly numbers: NumbersArea;
+  readonly inbound: InboundArea;
   readonly events: EventsArea;
   readonly jobs: JobsArea;
   readonly settings: SettingsArea;

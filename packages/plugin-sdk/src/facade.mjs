@@ -11,6 +11,7 @@ export const METHODS = Object.freeze({
   'data.adjust': 'data:own',
   'numbers.allocate': 'numbers:use',
   'numbers.void': 'numbers:use',
+  'inbound.once': 'inbound:use',
   'events.emit': 'events:emit',
   'events.on': 'events:subscribe',
   'jobs.register': 'jobs:register',

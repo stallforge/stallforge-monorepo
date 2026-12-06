@@ -138,3 +138,13 @@ test('numbers:use is a valid capability and an unknown capability is still refus
   assert.equal(refused.ok, false);
   assert.ok(refused.errors.some((error) => error.includes('/capabilities')));
 });
+
+test('inbound:use is a valid capability and a look-alike is refused', () => {
+  const base = fixture('hello');
+  const ok = validateManifest({ ...base, capabilities: [...base.capabilities, 'inbound:use'] });
+  assert.equal(ok.ok, true, ok.errors.join('; '));
+  assert.ok(ok.manifest.capabilities.includes('inbound:use'));
+  const refused = validateManifest({ ...base, capabilities: [...base.capabilities, 'inbound:all'] });
+  assert.equal(refused.ok, false);
+  assert.ok(refused.errors.some((error) => error.includes('/capabilities')));
+});

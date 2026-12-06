@@ -26,6 +26,7 @@ export const SDK_SURFACE = Object.freeze([
   method('data.adjust', 'data.adjust(input: AdjustInput): Promise<Row>'),
   method('numbers.allocate', 'numbers.allocate(input: AllocateInput): Promise<AllocateResult>'),
   method('numbers.void', 'numbers.void(input: VoidInput): Promise<VoidResult>'),
+  method('inbound.once', 'inbound.once(input: { event_id: string }): Promise<{ first: boolean }>'),
   method('events.emit', 'events.emit(name: string, payload?: Plain): Promise<{ delivered: number }>'),
   method('events.on', 'events.on(name: string, handler: string): Promise<null>'),
   method(

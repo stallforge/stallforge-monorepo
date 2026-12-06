@@ -131,6 +131,7 @@ export function createHost({
   const store = createReferenceStore({ now });
   const numbers = createReferenceNumbers({ now });
   const seriesReady = new Set(); // scopes that already hold the series from numberSeries
+  const inboundSeen = new Set(); // JSON [tenant, store, plugin, event_id] of claimed inbound events
   const plugins = new Map(); // name -> { manifest, handlers, ctx }
   const claims = new Map(); // slot key -> plugin name (exclusive slots only)
   const multiClaims = new Map(); // slot key -> Set of plugin names (multi and fan-out)
@@ -533,6 +534,21 @@ export function createHost({
             if (error instanceof DataError) throw new HostError(error.code, error.message, error.details);
             throw error;
           }
+        }
+        case 'inbound': {
+          const input = args.length === 1 ? args[0] : null;
+          if (input === null || typeof input !== 'object' || Array.isArray(input))
+            throw bad('inbound calls take one input object', 'bad_shape');
+          if (Object.keys(input).join() !== 'event_id')
+            throw bad('the input holds event_id and nothing else', 'bad_shape');
+          const id = input.event_id;
+          if (typeof id !== 'string' || id.length < 1 || id.length > 200)
+            throw bad('event_id must be 1 to 200 characters', 'bad_event_id');
+          // Check and add in one synchronous step, so parallel first calls have one winner.
+          const mark = JSON.stringify([currentScope.tenant, currentScope.store, plugin, id]);
+          if (inboundSeen.has(mark)) return { first: false };
+          inboundSeen.add(mark);
+          return { first: true };
         }
         case 'settings': {
           const declared = settingOf(plugin, args[0]);

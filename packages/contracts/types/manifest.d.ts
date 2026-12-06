@@ -9,6 +9,7 @@ export type Capability =
   | 'audit:write'
   | 'i18n:read'
   | 'numbers:use'
+  | 'inbound:use'
   | 'slots:call'
   | 'plugins:call';
 

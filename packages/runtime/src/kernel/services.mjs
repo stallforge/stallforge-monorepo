@@ -1,6 +1,7 @@
 // Kernel data-plane services: outbox, relay, queue, locks, cache, idempotency, numbers, limits and scope.
 import { randomUUID } from 'node:crypto';
 import { createMemoryCache } from '../cache/memory-cache.mjs';
+import { createInboundArea } from '../host/inbound.mjs';
 import { createClientIpResolver, createPublicLimiter } from '../http/public-limit.mjs';
 import { createResponseCache } from '../http/response-cache.mjs';
 import { createInboundEvents } from '../idempotency/inbound.mjs';
@@ -110,7 +111,10 @@ export function createServices({
   const hostOptions = {
     outbox,
     tickLock: (input) => jobTicks.claim(input),
-    areas: { numbers: createNumbersArea({ numbers, scope: scopeSupplier }) },
+    areas: {
+      numbers: createNumbersArea({ numbers, scope: scopeSupplier }),
+      inbound: createInboundArea({ inbound }),
+    },
     allowRun,
   };
 

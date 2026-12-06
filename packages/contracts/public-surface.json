@@ -40,7 +40,7 @@
       "id": "file:schemas/plugin-manifest.schema.json",
       "kind": "contract-file",
       "path": "schemas/plugin-manifest.schema.json",
-      "signature_hash": "f87865dc87509e2067e1a82de8e2f8a230f821230a063896b43676dc96708ee8",
+      "signature_hash": "877cfbe4bb0e88ac4cb1b3c94245677567bef00a799074fb4fa431c19ef9336a",
       "stability": "stable"
     },
     {
@@ -404,7 +404,7 @@
       "id": "file:types/manifest.d.ts",
       "kind": "contract-file",
       "path": "types/manifest.d.ts",
-      "signature_hash": "0ee4e11eb2c52e2446a6f661e521af9ad1ec19a229496d07abcbf67f74816ec2",
+      "signature_hash": "7e94b9ba55266a64fe654a53d56fc423ce76a41a27ecb0702929a552ef36a133",
       "stability": "experimental"
     },
     {
@@ -644,6 +644,13 @@
       "signature": "i18n.translate(key: string, options?: { locale?: string; vars?: Record<string, string | number> }): Promise<string>",
       "stability": "stable",
       "signature_hash": "e288ed4f7891146db22996fa4baedf725fc19311c867b1770c9f0bd2ba39bbac"
+    },
+    {
+      "id": "sdk:inbound.once",
+      "kind": "method",
+      "signature": "inbound.once(input: { event_id: string }): Promise<{ first: boolean }>",
+      "stability": "stable",
+      "signature_hash": "e1a657acd37feb36d372617c29b343dcf65f462899a216444e58d6f5dbb6ba68"
     },
     {
       "id": "sdk:jobs.cancel",
