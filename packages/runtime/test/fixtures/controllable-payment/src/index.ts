@@ -1,9 +1,9 @@
 // A payment provider a race test controls. Test code only; not a required plugin.
 // Knobs, set through POST /control and kept in the `knobs` table so they also work across processes:
-//   gate                   'closed' makes authorize wait until it is anything else
-//   outcome                'authorized' (default), 'captured' or 'declined': what authorize settles a session to
-//   void_supported         '0' makes voidPayment answer not_supported
-//   block_get_status_once  '1' makes the first getStatus on an authorized session block until `unblock` is '1'
+//   gate              'closed' makes authorize wait until it is anything else
+//   outcome           'authorized' (default), 'captured' or 'declined': what authorize settles a session to
+//   void_supported    '0' makes voidPayment answer not_supported
+//   block_get_status  '1' makes getStatus on an authorized session wait until `unblock` is '1'
 // Markers the fixture writes for the test: authorize_waiting, authorized and blocked in `knobs`, one `calls` row per
 // provider call. A fixture plugin has no file system, so the test reads these rows through the data layer.
 import type { Handlers, Plain, PluginContext, PluginModule } from '#sdk';
@@ -227,10 +227,11 @@ export const handlers: Handlers = {
     await note(ctx, 'getStatus', id);
     if (
       row.status === 'authorized' &&
-      (await knob(ctx, 'block_get_status_once')) === '1' &&
-      (await knob(ctx, 'blocked')) !== '1'
+      (await knob(ctx, 'block_get_status')) === '1' &&
+      (await knob(ctx, 'unblock')) !== '1'
     ) {
       // The window the kill test needs: the provider authorized, the attempt row says so, and no order exists yet.
+      // Every caller waits here, the browser call and the one the provider's status event starts alike.
       await setKnob(ctx, 'blocked', '1');
       await waitWhile(async () => (await knob(ctx, 'unblock')) !== '1', 'the status block');
     }

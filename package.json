@@ -27,6 +27,7 @@
     "test:soak": "node scripts/stage.mjs soak",
     "test:load": "node scripts/stage.mjs load",
     "test:e2e": "node scripts/stage.mjs e2e",
+    "test:races": "npm run test:races -w @stallforge/runtime",
     "ci:local": "bash scripts/ci-local.sh",
     "sweep": "bash scripts/test-sweep.sh sweep",
     "brand:check": "node scripts/brand-check.mjs --root .",

@@ -116,22 +116,30 @@ export const completeHeaders = (attemptId) => ({ 'Idempotency-Key': `${attemptId
 export const startBody = (cartId) => ({ cart_id: cartId, payment: { provider: PAYMENT } });
 export const completeBody = (attemptId) => ({ attempt_id: attemptId, payment: { token: 'tok_fixture' } });
 
-export async function startCheckout(commerce, { attemptId, cartId }) {
-  return asJson(
-    await browserCall(commerce, 'POST', '/plugins/orders/store/checkout/start', {
-      headers: startHeaders(attemptId),
-      body: startBody(cartId),
-    }),
-  );
+// The store checkout routes are rate limited per key; a refused call never reaches the handler, so it is sent again
+// after the wait the server asks for.
+async function storePost(commerce, route, options) {
+  for (let tries = 0; ; tries += 1) {
+    const response = await browserCall(commerce, 'POST', route, options);
+    if (response.status !== 429 || tries >= 5) return asJson(response);
+    await response.arrayBuffer();
+    const seconds = Number(response.headers.get('retry-after') ?? '1');
+    await new Promise((resolve) => setTimeout(resolve, Math.min(Math.max(seconds, 1), 5) * 1000));
+  }
 }
 
-export async function completeCheckout(commerce, { attemptId }) {
-  return asJson(
-    await browserCall(commerce, 'POST', '/plugins/orders/store/checkout/complete', {
-      headers: completeHeaders(attemptId),
-      body: completeBody(attemptId),
-    }),
-  );
+export function startCheckout(commerce, { attemptId, cartId }) {
+  return storePost(commerce, '/plugins/orders/store/checkout/start', {
+    headers: startHeaders(attemptId),
+    body: startBody(cartId),
+  });
+}
+
+export function completeCheckout(commerce, { attemptId }) {
+  return storePost(commerce, '/plugins/orders/store/checkout/complete', {
+    headers: completeHeaders(attemptId),
+    body: completeBody(attemptId),
+  });
 }
 
 /** Sets fixture knobs through its staff route. */
