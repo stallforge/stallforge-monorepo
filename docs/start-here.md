@@ -69,6 +69,10 @@ How plugins declare extra states and transitions, and how `sdk.states.list` / `s
 
 Customer and address fields, guest checkout, built-in address validation and the customer session token model are documented in [Customers plugin](plugins/customers.md).
 
+## Public API
+
+Publishable routes, response allow-lists, embed and rate limits are documented in [Public API](api.md).
+
 ## About the name
 
 Stallforge is a placeholder product name until the owner confirms it is final.
