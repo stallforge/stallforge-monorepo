@@ -78,6 +78,8 @@ HTTP paths are `/plugins/<plugin><path>` from the manifest.
 | PUT | `/plugins/cart/store/carts/:id/shipping` | cart | Same cart view |
 | GET | `/plugins/cart/store/carts/:id/shipping-options` | cart | `{ options: [{ rate_id, amount, currency, label }] }` |
 | POST | `/plugins/orders/store/checkout` | orders | Order: id, number, state, payment_state, currency, subtotal, shipping_total, tax_total, total. Idempotency required; rate limit 1/s |
+| POST | `/plugins/orders/store/checkout/start` | orders | Attempt: attempt_id, state, client, amount, currency. Body `{ cart_id, payment: { provider } }`; the Idempotency-Key is the attempt id. Idempotency required; rate limit 1/s |
+| POST | `/plugins/orders/store/checkout/complete` | orders | The placed order (same fields as checkout) with 201, or 202 with attempt_id, state, status, code, redirect_url while the payment is still open. Body `{ attempt_id, payment: { token?, provider_payload? } }`. Idempotency required; rate limit 1/s |
 | POST | `/plugins/orders/store/lookup` | orders | Same order fields. Body `{ number, email }`. Rate limit 1/s |
 
 Staff routes under the same plugins are unchanged and never admit a publishable key.

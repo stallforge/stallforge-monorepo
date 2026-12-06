@@ -11,6 +11,98 @@ and a process can stop halfway through a request. This page explains the guards 
 repeated or interrupted step never changes anything twice. How money moves between tenders is on the
 [Payment ledger](payment-ledger.md) page.
 
+## Checkout Attempts
+
+Every checkout is a row in the orders plugin's `checkout_attempts` table, keyed by the attempt id: the
+Idempotency-Key of the checkout request. The row is the only record of how far the checkout got, so any caller
+can pick it up where another one stopped.
+
+| State | Meaning |
+|-------|---------|
+| `started` | The row exists; nothing is priced or held yet. |
+| `session_open` | The cart is priced, the expected `amount` and `currency` are stored, the stock is held, and a provider session is open. The `client` value the provider returned (for example a publishable key id) is stored for the storefront. |
+| `authorized` | Every tender holds funds. The provider reference (`provider_ref`) and the provider's answer (`payment_status`) are on the row. |
+| `placed` | The order exists; `order_id` points at it. |
+| `failed` | The attempt ended; `error_code` says why. Repeating the request answers the same error. |
+| `abandoned` | Marked as left unfinished; it can still be completed. |
+
+A checkout runs in two halves:
+
+- **Start** (`POST /plugins/orders/store/checkout/start`, body `{ cart_id, payment: { provider } }`) prices the
+  cart, stores the amount, holds the stock and opens the provider session. It answers the attempt id, the state,
+  the provider's `client` value, the amount and the currency. A repeated start answers the stored attempt and opens
+  no second session; the same attempt id for another cart is `conflict`.
+- **Complete** (`POST /plugins/orders/store/checkout/complete`, body
+  `{ attempt_id, payment: { token?, provider_payload? } }`) sends the browser's payment proof to the provider's
+  `authorize`. `provider_payload` is an object of strings of at most 4 KiB, passed to the provider unchanged and
+  never stored or logged; a larger one is `payload_too_large` and one with a value that is not a string is
+  `bad_input`, both before any provider call. A placed order answers 201 with the public order fields. A payment
+  that is still open answers 202 with `state: "session_open"` and the provider's `status`, `code` and
+  `redirect_url`.
+
+The single-call `POST /plugins/orders/store/checkout` (and the staff `POST /plugins/orders/checkout`) runs both
+halves in one request; several tenders are only possible there.
+
+### Where the Authorization Is Recorded
+
+The first write after the provider answers `authorize` with funds held moves the attempt to `authorized` and stores
+the provider reference in the same update. Nothing else happens before that write. A process that stops right
+after it leaves a row that says, on its own, that the provider holds money for this attempt; the next caller
+reads the stored status from the provider with `getStatus` and finishes the order without calling `authorize`
+again.
+
+From `authorized`, completion:
+
+1. compares the amount and currency the provider reports with the amount stored at start, and the cart's current
+   total with that same amount; any difference ends the attempt `amount_mismatch`;
+2. lengthens the stock hold, or, when the hold expired, takes the stock again once under the key
+   `<attempt id>:hold` (stored as `hold_id`); stock that cannot be taken again ends the attempt `hold_expired`;
+3. places the order, commits the hold and emits `order.placed`, each step once.
+
+`amount_mismatch` and `hold_expired` reach the caller as `conflict` with the reason in `details.reason`.
+
+A decline that is a card decline (code `card_declined` or no code) ends the attempt. A declined answer with any
+other code, such as a signature the provider plugin could not verify, leaves the attempt open, so a forged or
+stale callback cannot end a checkout that the real payment would complete.
+
+### Automatic Undo
+
+When an attempt ends after the provider already holds funds, the payment is undone without anyone stepping in:
+
+1. **void** the authorization;
+2. when the provider answers `not_supported` for void, or the payment is already captured, **capture** the
+   authorized amount (skipped when already captured) and then **refund** it, with a refund key derived from the
+   attempt and the tender.
+
+Each step is a row in the payments ledger with an `undo-<step>:<attempt>:<tender>` operation key, so a step that
+succeeded is never sent twice. The attempt first records the reason (`undo_reason`), which also stops a
+concurrent caller from placing the order. When a step fails, the failed row and a `payment.undo_failed` event
+(attempt, tender, provider, step and error code; never provider payloads) are written, and the attempt stays
+`authorized` with its `undo_reason`. Completing the attempt again, from the browser, a provider event or a
+reconciliation pass, runs the remaining steps; once every step succeeds the hold is released and the attempt
+ends `failed` with the reason.
+
+## Provider Events
+
+A payment provider plugin verifies its signed webhook, stores the new session status and emits
+`payment.status_changed` with only `session_id` and `status`. The orders plugin subscribes to that event:
+
+- It finds the attempt that recorded the session id. An event for a session no attempt owns is ignored, with an
+  audit entry when the status says funds are held.
+- It reads the provider's stored status back with `getStatus`. An event that the stored status does not back
+  changes nothing and takes no claim, so a forged event cannot use up the claim the real one needs.
+- It claims the event once with `sdk.inbound.once`, under the id `<provider>:<session id>:<status>`. A repeated
+  delivery finds the claim taken and changes nothing.
+- For an open attempt, `authorized` or `captured` finishes it through the same completion the browser uses. A
+  decline from an event never ends an open attempt; the browser or a reconciliation pass decides.
+- For an order placed as `pending`, the stored outcome opens the order (`authorized`, `captured`) or cancels it
+  (`declined`, `canceled`), as described for pending orders on the [Orders](plugins/orders.md) page.
+
+The claim is spent before the event is applied. When applying fails after the claim, a redelivery of the same
+event is treated as a repeat, and the attempt is finished by a later completion that reads the provider's stored
+status instead. Only single-tender attempts record a session id; sessions of split payments and draft orders are
+finished by their own requests.
+
 ## Once-Only Inbound Events
 
 A payment provider may deliver the same webhook several times: after a timeout, on its own retry schedule, or

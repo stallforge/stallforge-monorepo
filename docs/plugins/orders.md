@@ -76,6 +76,8 @@ No event announces that a pending order later opened. Consumers that need the op
 
 Checkout retries for the same attempt id call `getStatus` on the recorded session before `authorize` or `capture` again. When the provider already holds the funds, the saga finalizes the order without a second charge.
 
+Orders also subscribes to `payment.status_changed`. An `authorized` or `captured` event for a pending order applies the same outcome as `payment_event`, and a `declined` or `canceled` event cancels it. Attempt states, the start and complete routes, the automatic undo of a payment and how provider events finish an open attempt are described in [Checkout under retries, webhooks and crashes](../checkout-races.md).
+
 ## Number Series and Test Mode
 
 Each placed order draws a customer-facing number from a per-store series: `order` in live mode and `order_test` in test mode. Allocation uses `numbers.allocate` with the checkout attempt id as the document id, so a retry returns the same number and creates no gap. The call runs immediately before the order write (allocation cannot join a data batch). The order row stores `number`, `series`, `placed_at` and `is_test`; drafts and rows that are not yet placed keep `number` and `placed_at` null. Uniqueness is on `(series, number)`, so the same formatted value can exist in both series, and null numbers do not collide.
