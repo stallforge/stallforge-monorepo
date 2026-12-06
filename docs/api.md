@@ -65,8 +65,11 @@ HTTP paths are `/plugins/<plugin><path>` from the manifest.
 
 | Method | Path | Plugin | Allow-list fields (summary) |
 | --- | --- | --- | --- |
-| GET | `/plugins/catalog/store/products` | catalog | Product list: `items[]` with id, title, handle, description, images, tags, options, variants (id, sku, options, requires_shipping), plus `next_cursor` |
-| GET | `/plugins/catalog/store/products/:id` | catalog | Same product fields as a single object |
+| GET | `/plugins/catalog/store/products` | catalog | Product list: `items[]` with id, title, handle, description, images, tags, options, variants (id, sku, options, requires_shipping), plus `next_cursor`. Cached — see [Caching](caching.md) |
+| GET | `/plugins/catalog/store/products/:id` | catalog | Same product fields as a single object. Cached — see [Caching](caching.md) |
+| GET | `/plugins/catalog/store/categories` | catalog | Category list: `items[]` with id, name, handle, parent_id. Cached — see [Caching](caching.md) |
+| GET | `/plugins/catalog/store/collections` | catalog | Collection list: `items[]` with id, name, handle. Cached — see [Caching](caching.md) |
+| GET | `/plugins/shipping-manual/store/regions` | shipping-manual | Distinct ship-to countries from active zones: `items[]` with code, name. Cached — see [Caching](caching.md) |
 | POST | `/plugins/cart/store/carts` | cart | Cart view: id, email, currency, addresses, shipping_option_id, lines, subtotal, shipping, tax, total. Create also returns `X-Cart-Token` once when the cart id entropy is below 80 random bits |
 | GET | `/plugins/cart/store/carts/:id` | cart | Same cart view; requires `X-Cart-Token` when a token was issued |
 | PUT | `/plugins/cart/store/carts/:id/lines/:variant_id` | cart | Same cart view |
