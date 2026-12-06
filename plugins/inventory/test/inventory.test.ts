@@ -45,15 +45,16 @@ async function stock(
 
 async function availableOf(host: Host, variantId: string): Promise<number> {
   const answer = await host.callRoute('inventory', {
-    method: 'PUT',
+    method: 'GET',
     path: '/levels',
     params: {},
-    query: {},
+    query: { variant_id: variantId },
     headers: {},
-    body: { variant_id: variantId, location_id: LOCATION },
+    body: null,
   });
   assert.equal(answer.status, 200);
-  return (answer.body as { available: number }).available;
+  const items = (answer.body as { items: Array<{ available: number }> }).items;
+  return items.reduce((sum, item) => sum + item.available, 0);
 }
 
 test('reserve holds stock with one guarded adjust per line; a short line changes nothing', async () => {
