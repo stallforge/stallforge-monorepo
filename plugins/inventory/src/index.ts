@@ -53,20 +53,24 @@ async function listByVariant(ctx: PluginContext, table: string, variantId: strin
   return { status: 200, body: { items: page.items as Plain[] } };
 }
 
+/** Seed on first data use. Activate runs before Postgres has declared this plugin's tables. */
+async function ensureMainLocation(ctx: PluginContext): Promise<void> {
+  await ctx.sdk.data.insert_if_absent({
+    table: 'locations',
+    key: ['name'],
+    row: { name: 'main', priority: 0, active: true },
+  });
+}
+
 // biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
 export default {
-  async activate(ctx: PluginContext) {
-    await ctx.sdk.data.insert_if_absent({
-      table: 'locations',
-      key: ['name'],
-      row: { name: 'main', priority: 0, active: true },
-    });
-  },
+  async activate(_ctx: PluginContext) {},
   async dispose() {},
 } satisfies PluginModule;
 
 export const handlers = {
   async reserve(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureMainLocation(ctx);
     const kind = input.kind === undefined ? 'checkout' : input.kind;
     if (kind !== 'checkout' && kind !== 'pending') throw fail('bad_input', 'kind must be checkout or pending');
     const override = typeof input.hold_seconds === 'number' ? input.hold_seconds : undefined;
@@ -83,25 +87,30 @@ export const handlers = {
   },
 
   async release(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureMainLocation(ctx);
     return (await settleHold(ctx.sdk, attemptOf(input), 'released')).result as unknown as Plain;
   },
 
   async commit(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureMainLocation(ctx);
     return (await settleHold(ctx.sdk, attemptOf(input), 'committed')).result as unknown as Plain;
   },
 
   /** Service: tests and callers may pass `now`. */
   async sweepExpired(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureMainLocation(ctx);
     const limit = typeof input.limit === 'number' ? input.limit : DEFAULT_SWEEP_LIMIT;
     return (await expireHolds(ctx.sdk, instantOf(input.now), limit)) as unknown as Plain;
   },
 
   /** Job: the clock only. Any input is ignored. */
   async expireHoldsJob(_input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureMainLocation(ctx);
     return (await expireHolds(ctx.sdk, new Date())) as unknown as Plain;
   },
 
   async putLevel(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureMainLocation(ctx);
     const body = isRecord(request.body) ? request.body : null;
     if (body === null) throw fail('bad_input', 'the body must be an object');
     for (const key of Object.keys(body)) {
@@ -141,14 +150,17 @@ export const handlers = {
   },
 
   async getLevels(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureMainLocation(ctx);
     return listByVariant(ctx, 'levels', queryText(request, 'variant_id'));
   },
 
   async getMovements(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureMainLocation(ctx);
     return listByVariant(ctx, 'movements', queryText(request, 'variant_id'));
   },
 
   async putLocation(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureMainLocation(ctx);
     const body = isRecord(request.body) ? request.body : null;
     if (body === null) throw fail('bad_input', 'the body must be an object');
     const name = textOf(body.name, 'name');
@@ -173,6 +185,7 @@ export const handlers = {
   },
 
   async getLocations(_request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureMainLocation(ctx);
     const page = await ctx.sdk.data.list({ table: 'locations', limit: PAGE_CAP });
     return { status: 200, body: { items: page.items as Plain[] } };
   },

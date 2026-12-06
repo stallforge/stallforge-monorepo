@@ -102,7 +102,7 @@ async function ensureReserved(ctx: PluginContext, attempt: Row, attemptId: strin
         variant_id: line.variant_id,
         quantity: line.quantity,
       })),
-      hold_seconds: 900,
+      kind: 'checkout',
     },
   });
   void held;
