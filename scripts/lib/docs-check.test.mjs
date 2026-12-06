@@ -126,13 +126,14 @@ test('self-link only does not count as inbound', () => {
 });
 
 test('page containing a requirement-style id fails', () => {
+  const requirementId = ['COR', '01'].join('-');
   const root = tree({
     'index.md': '---\ntitle: Home\n---\n\n[Start](./start.md)\n',
-    'start.md': page('Start', 'Start', 1, '# Start\n\nSee COR-01 for context.\n'),
+    'start.md': page('Start', 'Start', 1, `# Start\n\nSee ${requirementId} for context.\n`),
   });
   try {
     const failures = run(root);
-    assert.ok(failures.some((line) => /start\.md/.test(line) && /COR-01/.test(line)));
+    assert.ok(failures.some((line) => /start\.md/.test(line) && line.includes(requirementId)));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

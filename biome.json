@@ -82,6 +82,12 @@
           }
         }
       }
+    },
+    {
+      "includes": ["docs/**/*.md"],
+      "formatter": {
+        "enabled": false
+      }
     }
   ],
   "assist": {

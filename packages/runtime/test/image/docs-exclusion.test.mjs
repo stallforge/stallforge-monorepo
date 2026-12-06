@@ -19,7 +19,8 @@ test('Dockerfile copy and install lines name no docs folder and no vitepress', (
 });
 
 test('runtime production dependency closure contains no vitepress', () => {
-  const result = spawnSync('npm', ['ls', 'vitepress', '--omit=dev', '--all', '--json', '-w', '@stallforge/runtime'], {
+  const runtimeName = JSON.parse(readFileSync(join(runtimeRoot, 'package.json'), 'utf8')).name;
+  const result = spawnSync('npm', ['ls', 'vitepress', '--omit=dev', '--all', '--json', '-w', runtimeName], {
     cwd: monorepoRoot,
     encoding: 'utf8',
   });
