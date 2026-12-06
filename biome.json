@@ -86,7 +86,7 @@
       }
     },
     {
-      "includes": ["docs/**/*.md"],
+      "includes": ["docs/**/*.md", ".changeset/*.md"],
       "formatter": {
         "enabled": false
       }
