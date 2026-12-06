@@ -43,6 +43,10 @@ See [Concepts](concepts.md) for service and slot calls, attempt rows, and money 
 
 Product fields, the four defined entities, list filters and sorts, and the `price.changed` / `stock.changed` handlers are documented in [Catalog plugin](plugins/catalog.md).
 
+## Pricing
+
+The price table, resolution order, quantity rules and `price.changed` event are documented in [Pricing plugin](plugins/pricing.md).
+
 ## Tax
 
 The built-in rate table, tax classes, includes-tax prices and shipping tax class setting are documented in [Manual tax plugin](plugins/tax-manual.md).
