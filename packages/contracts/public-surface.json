@@ -550,9 +550,9 @@
     {
       "id": "sdk:export.METHODS",
       "kind": "export",
-      "signature": "const METHODS: Record<string, Capability>",
+      "signature": "const METHODS: Record<string, Capability | null>",
       "stability": "experimental",
-      "signature_hash": "6df9596d3059c5b9817e468503024218cd193237d428ac46a7d869a94095a43e"
+      "signature_hash": "e6d23dab167c37f70ae2bf20b882207f8056e31995f2468d068447756a883658"
     },
     {
       "id": "sdk:export.PlainDataError",
@@ -749,6 +749,20 @@
       "signature": "slots.call(input: { slot: string; handler: string; input?: Plain; provider?: string }): Promise<Plain>",
       "stability": "stable",
       "signature_hash": "2cf6ee2154de1038eefc2fc773fa4d15f7c85db9bb854a6841d0ea9a6c17b19a"
+    },
+    {
+      "id": "sdk:states.check",
+      "kind": "method",
+      "signature": "states.check(input: { dimension: string; from: string; to: string }): Promise<{ allowed: true }>",
+      "stability": "stable",
+      "signature_hash": "f37e01759a486635f0e176c159e1761424bac9693b64ecb3defe00489b090650"
+    },
+    {
+      "id": "sdk:states.list",
+      "kind": "method",
+      "signature": "states.list(dimension: string): Promise<{ states: string[]; transitions: { from: string; to: string }[] }>",
+      "stability": "stable",
+      "signature_hash": "bf7419c5964354fcfbd5d036a4bb7ea3466e036bad9a0ba9b52524d6a542e51c"
     },
     {
       "id": "sdk:subpath.conformance",
