@@ -364,11 +364,13 @@ export function scan(source, { capabilities, allowRelative = false, profile } = 
     }
   }
 
-  const usedCapabilities = [...new Set([...used.keys()].map((key) => METHODS[key]))].sort();
+  const usedCapabilities = [
+    ...new Set([...used.keys()].map((key) => METHODS[key]).filter((capability) => capability !== null)),
+  ].sort();
   if (Array.isArray(capabilities)) {
     const declared = new Set(capabilities);
     for (const [key, at] of used)
-      if (!declared.has(METHODS[key]))
+      if (METHODS[key] !== null && !declared.has(METHODS[key]))
         add(
           errors,
           'undeclared-capability',

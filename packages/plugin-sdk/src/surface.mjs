@@ -55,6 +55,14 @@ export const SDK_SURFACE = Object.freeze([
     'slots.call(input: { slot: string; handler: string; input?: Plain; provider?: string }): Promise<Plain>',
   ),
   method('plugins.call', 'plugins.call(input: { plugin: string; service: string; input?: Plain }): Promise<Plain>'),
+  method(
+    'states.list',
+    'states.list(dimension: string): Promise<{ states: string[]; transitions: { from: string; to: string }[] }>',
+  ),
+  method(
+    'states.check',
+    'states.check(input: { dimension: string; from: string; to: string }): Promise<{ allowed: true }>',
+  ),
   rule('plugin.activate', 'default.activate(ctx: PluginContext): Promise<void>'),
   rule('plugin.dispose', 'default.dispose?(): Promise<void>'),
   rule(
@@ -76,7 +84,7 @@ export const SDK_SURFACE = Object.freeze([
   exported('MAX_MESSAGE_BYTES', 'const MAX_MESSAGE_BYTES: number'),
   exported('createLoopbackTransport', 'createLoopbackTransport(host): Transport'),
   exported('toPlainError', 'toPlainError(error: unknown): PlainError'),
-  exported('METHODS', 'const METHODS: Record<string, Capability>'),
+  exported('METHODS', 'const METHODS: Record<string, Capability | null>'),
   exported('buildFacade', 'buildFacade(options): Sdk'),
   exported('deniedError', 'deniedError(capability: string, method: string): PlainError'),
   exported('DISPOSE_TIMEOUT_MS', 'const DISPOSE_TIMEOUT_MS: number'),

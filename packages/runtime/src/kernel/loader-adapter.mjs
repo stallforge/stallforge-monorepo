@@ -25,6 +25,7 @@ export function createKernelLoader(context, options = {}) {
   const bridge = {
     manifestOf: (name) => core.manifestOf(name),
     isActive: (name) => core.get(name)?.state === 'active',
+    list: () => core.list().map((plugin) => plugin.name),
     call: (plugin, handler, input) => core.callHandler(plugin, handler, input),
     claimants: (slot) =>
       core

@@ -105,6 +105,22 @@ export interface PluginsArea {
   call(input: PluginsCallInput): Promise<Plain>;
 }
 
+export interface StatesListResult {
+  states: string[];
+  transitions: { from: string; to: string }[];
+}
+
+export interface StatesCheckInput {
+  dimension: string;
+  from: string;
+  to: string;
+}
+
+export interface StatesArea {
+  list(dimension: string): Promise<StatesListResult>;
+  check(input: StatesCheckInput): Promise<{ allowed: true }>;
+}
+
 export interface Sdk {
   readonly data: DataArea;
   readonly numbers: NumbersArea;
@@ -117,6 +133,7 @@ export interface Sdk {
   readonly i18n: I18nArea;
   readonly slots: SlotsArea;
   readonly plugins: PluginsArea;
+  readonly states: StatesArea;
 }
 
 export interface PluginContext {

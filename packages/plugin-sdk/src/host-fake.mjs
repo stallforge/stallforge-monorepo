@@ -30,6 +30,8 @@ const EVENT_RE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){0,4}$/;
 const ACTION_RE = /^[a-z][a-z0-9_.]{0,60}$/;
 const PLACEHOLDER_RE = /\{\{secret\.([a-z][a-z0-9_]*)\}\}/g;
 const SLOT_BY_NAME = new Map(slotsRegistry.slots.map((slot) => [slot.name, slot]));
+const DIMENSION_RE = /^[a-z][a-z0-9_-]{0,40}$/;
+const STATE_RE = /^[a-z][a-z0-9_]{0,40}$/;
 const copy = (value) => structuredClone(value);
 const bad = (message, reason) => new HostError('bad_input', message, { reason });
 const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest();
@@ -504,7 +506,8 @@ export function createHost({
       if (typeof qualified !== 'string' || !Object.hasOwn(METHODS, qualified))
         throw new HostError('unknown_method', `method ${String(qualified)} does not exist`);
       const needed = METHODS[qualified];
-      if (!(target.manifest.capabilities ?? []).includes(needed)) {
+      // A method mapped to null needs no capability (states.list / states.check).
+      if (needed !== null && !(target.manifest.capabilities ?? []).includes(needed)) {
         host.recordDenial({ plugin, capability: needed, method: qualified });
         throw new HostError('capability_denied', `the manifest does not declare ${needed}`, {
           capability: needed,
@@ -662,6 +665,56 @@ export function createHost({
           }
           checkShape(input);
           return nestedCall(() => runHandler(providerName, handler, input));
+        }
+        case 'states': {
+          const collect = (dimension) => {
+            const names = new Set();
+            /** @type {{ from: string, to: string }[]} */
+            const transitions = [];
+            const seen = new Set();
+            for (const [name, item] of plugins) {
+              if (guard.isOpen(name)) continue;
+              const machine = item.manifest.states?.[dimension];
+              if (!machine) continue;
+              for (const state of machine.add ?? []) names.add(state);
+              for (const pair of machine.transitions ?? []) {
+                const pairKey = `${pair.from}\0${pair.to}`;
+                if (seen.has(pairKey)) continue;
+                seen.add(pairKey);
+                transitions.push({ from: pair.from, to: pair.to });
+              }
+            }
+            transitions.sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+            return { states: [...names].sort(), transitions };
+          };
+          if (method === 'list') {
+            const dimension = args[0];
+            if (typeof dimension !== 'string' || !DIMENSION_RE.test(dimension))
+              throw bad('dimension is not a valid name', 'bad_dimension');
+            return collect(dimension);
+          }
+          if (method === 'check') {
+            if (args.length !== 1 || args[0] === null || typeof args[0] !== 'object' || Array.isArray(args[0]))
+              throw bad('states.check takes one input object', 'bad_shape');
+            const { dimension, from, to } = args[0];
+            if (typeof dimension !== 'string' || !DIMENSION_RE.test(dimension))
+              throw bad('dimension is not a valid name', 'bad_dimension');
+            if (typeof from !== 'string' || !STATE_RE.test(from) || typeof to !== 'string' || !STATE_RE.test(to))
+              throw bad('from and to must be valid state names', 'bad_state');
+            const { states, transitions } = collect(dimension);
+            const known = new Set(states);
+            const allowed = [
+              ...new Set(transitions.filter((pair) => pair.from === from).map((pair) => pair.to)),
+            ].sort();
+            if (known.has(from) && known.has(to) && transitions.some((pair) => pair.from === from && pair.to === to))
+              return { allowed: true };
+            throw new HostError('conflict', `transition from ${from} to ${to} is not allowed`, {
+              from,
+              to,
+              allowed,
+            });
+          }
+          throw new HostError('unknown_method', `method states.${method} does not exist`);
         }
         default: {
           const [key, options = {}] = args;
