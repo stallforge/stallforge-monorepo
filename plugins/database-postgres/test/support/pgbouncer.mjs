@@ -26,10 +26,7 @@ const freePort = () =>
  */
 export async function startPgBouncer({ host, port, database, users, run }) {
   if (!imagePresent()) return null;
-  // Docker on this host only mounts under the home tree; /tmp is refused.
-  const base = run?.logDir ?? path.join(os.homedir(), '.cache', 'sft-test');
-  fs.mkdirSync(base, { recursive: true });
-  const dir = fs.mkdtempSync(path.join(base, 'pgb-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pgb-'));
   fs.chmodSync(dir, 0o755);
   const listen = await freePort();
   // Reach the host-published Postgres port from the pooler container (works without true host networking).
@@ -54,7 +51,9 @@ export async function startPgBouncer({ host, port, database, users, run }) {
       '',
     ].join('\n'),
   );
+  fs.chmodSync(path.join(dir, 'pgbouncer.ini'), 0o644);
   fs.writeFileSync(path.join(dir, 'userlist.txt'), users.map((user) => `"${user}" ""\n`).join(''));
+  fs.chmodSync(path.join(dir, 'userlist.txt'), 0o644);
   const name = run ? `${run.namePrefix}pgb` : `pgb-${randomBytes(4).toString('hex')}`;
   const resourceId = `pgbouncer-${name}`;
   const stop = () => {
@@ -70,27 +69,35 @@ export async function startPgBouncer({ host, port, database, users, run }) {
       cleanup: stop,
     });
   }
+  // Copy config into the created container rather than bind-mounting so sibling containers (such as act) work.
   const args = [
-    'run',
-    '-d',
-    '--rm',
+    'create',
     '--name',
     name,
+    ...(run?.label ? ['--label', run.label] : []),
     '-p',
     `127.0.0.1:${listen}:${listen}`,
     '--add-host',
     'host.docker.internal:host-gateway',
-    '-v',
-    `${dir}:/cfg:ro`,
     '--entrypoint',
     'pgbouncer',
+    PGBOUNCER_IMAGE,
+    '/cfg/pgbouncer.ini',
   ];
-  if (run?.label) args.splice(5, 0, '--label', run.label);
-  args.push(PGBOUNCER_IMAGE, '/cfg/pgbouncer.ini');
-  const started = spawnSync('docker', args, { encoding: 'utf8' });
-  if (started.status !== 0) {
+  const created = spawnSync('docker', args, { encoding: 'utf8' });
+  if (created.status !== 0) {
     stop();
     return null;
+  }
+  const copied = spawnSync('docker', ['cp', dir, `${name}:/cfg`], { encoding: 'utf8' });
+  if (copied.status !== 0) {
+    stop();
+    throw new Error(`could not copy pgbouncer config: ${copied.stderr || copied.stdout}`);
+  }
+  const started = spawnSync('docker', ['start', name], { encoding: 'utf8' });
+  if (started.status !== 0) {
+    stop();
+    throw new Error(`could not start pgbouncer: ${started.stderr || started.stdout}`);
   }
   return {
     port: listen,
