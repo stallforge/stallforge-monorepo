@@ -118,7 +118,7 @@ export const completeBody = (attemptId) => ({ attempt_id: attemptId, payment: { 
 
 // The store checkout routes are rate limited per key; a refused call never reaches the handler, so it is sent again
 // after the wait the server asks for.
-async function storePost(commerce, route, options) {
+export async function storePost(commerce, route, options) {
   for (let tries = 0; ; tries += 1) {
     const response = await browserCall(commerce, 'POST', route, options);
     if (response.status !== 429 || tries >= 5) return asJson(response);

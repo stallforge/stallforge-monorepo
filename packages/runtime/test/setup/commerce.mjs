@@ -73,7 +73,7 @@ async function waitForMigrateDone(call, token) {
   return final;
 }
 
-function bootOptions({ dataDir, imageDir, masterKey, clock }) {
+function bootOptions({ dataDir, imageDir, masterKey, clock, fetchImpl }) {
   return {
     dir: dataDir,
     env: {
@@ -87,7 +87,8 @@ function bootOptions({ dataDir, imageDir, masterKey, clock }) {
     ...(typeof clock === 'function' ? { clock } : {}),
     createLoader: (context) =>
       createKernelLoader(context, {
-        network: { allowLoopback: true },
+        // A test may answer plugin outbound calls with its own fake provider.
+        network: { allowLoopback: true, ...(typeof fetchImpl === 'function' ? { fetchImpl } : {}) },
         backend: context.backend,
         hostOptions: context.hostOptions,
         scope: context.scope,
@@ -98,7 +99,7 @@ function bootOptions({ dataDir, imageDir, masterKey, clock }) {
 /**
  * Boots a commerce-stage kernel on a fresh PostgreSQL database with core plugin bundles installed.
  * @param {import('node:test').TestContext} t
- * @param {{ dataDir?: string, database?: object, imageDir?: string, masterKey?: string, admin?: { email: string, password: string, token?: string }, extraPlugins?: string[], clock?: () => Date }} [options]
+ * @param {{ dataDir?: string, database?: object, imageDir?: string, masterKey?: string, admin?: { email: string, password: string, token?: string }, extraPlugins?: string[], clock?: () => Date, fetchImpl?: (url: URL, init: RequestInit) => Promise<Response> }} [options]
  */
 export async function bootCommerce(t, options = {}) {
   if (skipPg) throw new Error(typeof skipPg === 'string' ? skipPg : 'PostgreSQL is not available');
@@ -161,7 +162,10 @@ export async function bootCommerce(t, options = {}) {
   });
 
   const startKernel = async () => {
-    const started = await boot(t, bootOptions({ dataDir, imageDir, masterKey, clock: options.clock }));
+    const started = await boot(
+      t,
+      bootOptions({ dataDir, imageDir, masterKey, clock: options.clock, fetchImpl: options.fetchImpl }),
+    );
     live = started;
     return started;
   };
