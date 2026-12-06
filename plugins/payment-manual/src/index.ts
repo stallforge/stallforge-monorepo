@@ -45,7 +45,27 @@ export default {
   async dispose() {},
 } satisfies PluginModule;
 
+const AUTHORIZE_ANSWERED = new Set(['pending', 'authorized', 'captured', 'declined', 'canceled', 'refunded']);
+const FAIL_TOKENS = new Set(['fail', 'tok_fail']);
+const PENDING_TOKENS = new Set(['pending', 'tok_pending']);
+
+function authorizeAnswer(status: string) {
+  return { status, code: status === 'declined' ? 'card_declined' : null, redirect_url: null };
+}
+
+async function refundedSoFar(ctx: PluginContext, sessionId: string): Promise<bigint> {
+  let total = 0n;
+  let cursor: string | null = null;
+  do {
+    const page = await ctx.sdk.data.list({ table: 'refunds', where: { session_id: sessionId }, limit: 200, cursor });
+    for (const item of page.items as Row[]) total += parseMinor(String(item.amount), 'amount');
+    cursor = page.next_cursor;
+  } while (cursor);
+  return total;
+}
+
 export const handlers = {
+  // The order_id the caller sends is this provider's key: one session per key.
   async createSession(input: Record<string, unknown>, ctx: PluginContext) {
     const amount = amountOf(input.amount, 'amount');
     const orderId = String(input.order_id);
@@ -53,8 +73,9 @@ export const handlers = {
     if (input.test_mode === true) {
       // Manual provider has no sandbox credentials to refuse.
     }
-    const created = (await ctx.sdk.data.insert({
+    const claimed = await ctx.sdk.data.insert_if_absent({
       table: 'sessions',
+      key: ['order_id'],
       row: {
         order_id: orderId,
         status: 'created',
@@ -63,11 +84,14 @@ export const handlers = {
         capture_method: captureMethod,
         captured: '0',
       },
-    })) as Row;
-    const sessionId = `ps_${created.id}`;
-    const row = await setStatus(ctx, created, { session_id: sessionId });
+    });
+    let row = claimed.row as Row;
+    // A first call that stopped before naming the session is finished by the repeat.
+    if (row.session_id === null || row.session_id === undefined) {
+      row = await setStatus(ctx, row, { session_id: `ps_${row.id}` });
+    }
     return {
-      session_id: row.session_id,
+      session_id: String(row.session_id),
       status: 'created' as const,
       client: null,
     };
@@ -78,19 +102,14 @@ export const handlers = {
     const hasToken = typeof input.token === 'string' && input.token.length > 0;
     const hasPayload = input.provider_payload !== undefined && input.provider_payload !== null;
     if (!hasToken && !hasPayload) throw fail('bad_input', 'authorize needs token or provider_payload');
-    // Test convention: tok_fail declines so checkout can exercise the failure path.
-    if (hasToken && input.token === 'tok_fail') {
-      const next = await setStatus(ctx, row, { status: 'declined' });
-      return { status: next.status, code: 'card_declined', redirect_url: null };
-    }
-    // Test convention: tok_pending answers pending for asynchronous payment flows.
-    if (hasToken && input.token === 'tok_pending') {
-      const next = await setStatus(ctx, row, { status: 'pending' });
-      return { status: next.status, code: null, redirect_url: null };
-    }
-    // Any other token or payload is accepted as authorized.
-    const next = await setStatus(ctx, row, { status: 'authorized' });
-    return { status: next.status, code: null, redirect_url: null };
+    // A session already answered keeps its answer; a repeat has no second effect.
+    if (AUTHORIZE_ANSWERED.has(String(row.status))) return authorizeAnswer(String(row.status));
+    // Token convention: `fail` declines and `pending` answers pending; anything else authorizes.
+    let status = 'authorized';
+    if (hasToken && FAIL_TOKENS.has(String(input.token))) status = 'declined';
+    else if (hasToken && PENDING_TOKENS.has(String(input.token))) status = 'pending';
+    const next = await setStatus(ctx, row, { status });
+    return authorizeAnswer(String(next.status));
   },
 
   async completeAction(input: Record<string, unknown>, ctx: PluginContext) {
@@ -100,8 +119,12 @@ export const handlers = {
     return { status: next.status };
   },
 
+  // The session is the capture key: one capture per session, a repeat returns the first result.
   async capture(input: Record<string, unknown>, ctx: PluginContext) {
     const row = await loadSession(ctx, input.session_id);
+    if (row.status === 'captured' || row.status === 'refunded') {
+      return { status: 'captured', captured: String(row.captured) };
+    }
     if (row.status !== 'authorized') throw fail('bad_input', 'only an authorized session can be captured');
     const amount = input.amount === undefined ? String(row.amount) : amountOf(input.amount, 'amount');
     if (parseMinor(amount, 'amount') > parseMinor(String(row.amount), 'amount')) {
@@ -113,6 +136,7 @@ export const handlers = {
 
   async voidPayment(input: Record<string, unknown>, ctx: PluginContext) {
     const row = await loadSession(ctx, input.session_id);
+    if (row.status === 'canceled') return { status: 'canceled' };
     if (row.status === 'captured' || row.status === 'refunded') {
       throw fail('not_supported', 'a captured payment cannot be voided');
     }
@@ -133,11 +157,14 @@ export const handlers = {
       const first = prior.items[0] as Row;
       return { status: String(first.status), refunded: String(first.amount) };
     }
-    if (row.status !== 'captured') throw fail('refund_rejected', 'only a captured session can be refunded');
-    if (parseMinor(amount, 'amount') > parseMinor(String(row.captured), 'captured')) {
-      throw fail('refund_rejected', 'the refund is more than the captured amount');
+    if (row.status !== 'captured' && row.status !== 'refunded') {
+      throw fail('refund_rejected', 'only a captured session can be refunded');
     }
-    const next = await setStatus(ctx, row, { status: 'refunded' });
+    const left = parseMinor(String(row.captured), 'captured') - (await refundedSoFar(ctx, String(row.session_id)));
+    if (parseMinor(amount, 'amount') > left) {
+      throw fail('refund_rejected', 'the refund is more than the captured amount left');
+    }
+    const next = row.status === 'refunded' ? row : await setStatus(ctx, row, { status: 'refunded' });
     await ctx.sdk.data.insert({
       table: 'refunds',
       row: {
@@ -147,7 +174,7 @@ export const handlers = {
         status: next.status,
       },
     });
-    return { status: next.status, refunded: amount };
+    return { status: String(next.status), refunded: amount };
   },
 
   async getStatus(input: Record<string, unknown>, ctx: PluginContext) {

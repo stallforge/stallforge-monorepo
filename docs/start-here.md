@@ -33,7 +33,7 @@ node --test packages/runtime/test/e2e/checkout.e2e.test.mjs
 
 ## Manual payment
 
-The built-in `payment-manual` provider authorizes without calling an external gateway. It is for test orders and local development. A token of `tok_fail` declines so failure paths can be exercised; any other token authorizes.
+The built-in `payment-manual` provider authorizes without calling an external gateway. It is for test orders and local development. A token of `fail` declines and `pending` answers pending so failure and asynchronous paths can be exercised; any other token authorizes. Repeated calls with the same key have no second effect.
 
 ## How plugins call each other
 
