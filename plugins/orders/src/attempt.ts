@@ -421,6 +421,12 @@ async function ensureHold(sdk: CheckoutSdk, attempt: Row, snap: Snapshot): Promi
   } catch (error) {
     if (codeOf(error) !== 'not_found') throw error;
   }
+  // If another caller already finished or failed the attempt while we checked the hold, do not retake stock.
+  const latest = await loadAttempt(sdk, text(attempt, 'attempt_id'));
+  const latestState = text(latest, 'state');
+  if (latestState === 'placed' || latestState === 'failed' || latest.committed === true) {
+    return 'again';
+  }
   // Inventory keeps one hold per key, so stock is taken again once, under its own key.
   const retake = `${text(attempt, 'attempt_id')}:hold`;
   if (holdId === retake) return 'lost';

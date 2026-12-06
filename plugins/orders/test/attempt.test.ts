@@ -140,6 +140,25 @@ describe('completeAttempt', () => {
     assert.equal(s.slotCalls('refund').length, 1);
   });
 
+  test('a concurrent completion that already placed and committed the attempt does not trigger a second stock hold', async () => {
+    const s = await opened();
+    const plugins = s.sdk.plugins as {
+      call: (input: { plugin: string; service: string; input: Record<string, unknown> }) => Promise<unknown>;
+    };
+    const call = plugins.call;
+    let raced = false;
+    plugins.call = async (request) => {
+      if (request.plugin === 'inventory' && request.service === 'extend_hold' && !raced) {
+        raced = true;
+        await completeAttempt(s.sdk, browser);
+      }
+      return call(request);
+    };
+    const result = await completeAttempt(s.sdk, browser);
+    assert.equal(result.state, 'placed');
+    assert.deepEqual(s.stock.reserves, ['att-1']);
+  });
+
   for (const voidSupported of [true, false]) {
     test(`browser and webhook racing on a lost hold undo the payment once (void supported: ${voidSupported})`, async () => {
       const s = await opened();
