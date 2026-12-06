@@ -1,5 +1,6 @@
 import type { Plain, PluginContext, PluginModule } from '#sdk';
 import { fail, holdSeconds, type LevelInput, parseHoldLines, reserveHold, setLevel, settleHold } from './allocate.ts';
+import { DEFAULT_SWEEP_LIMIT, expireHolds } from './expiry.ts';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
 
@@ -87,6 +88,17 @@ export const handlers = {
 
   async commit(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     return (await settleHold(ctx.sdk, attemptOf(input), 'committed')).result as unknown as Plain;
+  },
+
+  /** Service: tests and callers may pass `now`. */
+  async sweepExpired(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const limit = typeof input.limit === 'number' ? input.limit : DEFAULT_SWEEP_LIMIT;
+    return (await expireHolds(ctx.sdk, instantOf(input.now), limit)) as unknown as Plain;
+  },
+
+  /** Job: the clock only. Any input is ignored. */
+  async expireHoldsJob(_input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return (await expireHolds(ctx.sdk, new Date())) as unknown as Plain;
   },
 
   async putLevel(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {

@@ -110,6 +110,8 @@
   "services": [
     { "name": "reserve", "handler": "reserve" },
     { "name": "release", "handler": "release" },
-    { "name": "commit", "handler": "commit" }
-  ]
+    { "name": "commit", "handler": "commit" },
+    { "name": "sweep_expired", "handler": "sweepExpired" }
+  ],
+  "jobs": [{ "id": "expire-holds", "handler": "expireHoldsJob", "every_ms": 60000 }]
 }
