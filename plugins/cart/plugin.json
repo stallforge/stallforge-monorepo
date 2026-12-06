@@ -39,6 +39,17 @@
       ],
       "unique": [["cart_id", "variant_id"]],
       "indexes": [{ "columns": ["cart_id"] }]
+    },
+    {
+      "name": "cart_adjustments",
+      "columns": [
+        { "name": "cart_id", "type": "text" },
+        { "name": "source", "type": "text" },
+        { "name": "kind", "type": "text" },
+        { "name": "label", "type": "text" },
+        { "name": "amount", "type": "text" }
+      ],
+      "indexes": [{ "columns": ["cart_id"] }]
     }
   ],
   "routes": [
@@ -90,5 +101,9 @@
       "idempotency": "optional"
     }
   ],
-  "services": [{ "name": "snapshot", "handler": "snapshot" }, { "name": "subtotal", "handler": "subtotal" }]
+  "services": [
+    { "name": "snapshot", "handler": "snapshot" },
+    { "name": "subtotal", "handler": "subtotal" },
+    { "name": "set_adjustments", "handler": "setAdjustments" }
+  ]
 }

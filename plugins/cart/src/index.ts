@@ -7,6 +7,7 @@ import {
   type StoredAddress,
   taxDestination,
 } from './addresses.ts';
+import { totals } from './totals.ts';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
 
@@ -192,6 +193,31 @@ async function linesFor(ctx: PluginContext, cartId: string): Promise<Row[]> {
     limit: 200,
   });
   return page.items as Row[];
+}
+
+async function adjustmentsFor(ctx: PluginContext, cartId: string): Promise<Row[]> {
+  const page = await ctx.sdk.data.list({
+    table: 'cart_adjustments',
+    where: { cart_id: cartId },
+    limit: 200,
+  });
+  return page.items as Row[];
+}
+
+function positiveAmount(value: unknown, label: string): string {
+  if (typeof value !== 'string' || !/^\d+$/.test(value) || value === '0' || /^0\d/.test(value)) {
+    throw fail('bad_input', `${label} must be a positive digit string`);
+  }
+  return value;
+}
+
+function adjustmentLabel(value: unknown): string {
+  if (typeof value !== 'string') throw fail('bad_input', 'label must be a string');
+  const label = value.trim();
+  if (label.length < 1 || label.length > 200) {
+    throw fail('bad_input', 'label must be between 1 and 200 characters');
+  }
+  return label;
 }
 
 function minorProduct(unitPrice: string, quantity: number): string {
@@ -752,6 +778,20 @@ export const handlers = {
       };
     });
 
+    const adjustmentRows = await adjustmentsFor(ctx, cartId);
+    const adjustments = adjustmentRows.map((row) => ({
+      kind: String(row.kind) as 'discount' | 'surcharge',
+      label: String(row.label),
+      amount: String(row.amount),
+      source: String(row.source),
+    }));
+    const money = totals({
+      lines: applied.lines.map((line) => ({ amount: line.net })),
+      shipping: applied.shipping,
+      tax: applied.tax_total,
+      adjustments,
+    });
+
     return {
       cart_id: cartId,
       currency,
@@ -764,11 +804,62 @@ export const handlers = {
       shipping_address: shippingAddress,
       billing_address: billingAddress,
       lines: snapLines,
-      subtotal: applied.subtotal,
-      shipping: applied.shipping,
-      tax: applied.tax_total,
+      adjustments,
+      subtotal: money.subtotal,
+      shipping: money.shipping_total,
+      tax: money.tax_total,
       shipping_tax: applied.shipping_tax,
-      total: applied.total,
+      discount_total: money.discount_total,
+      surcharge_total: money.surcharge_total,
+      total: money.total,
     };
+  },
+
+  async setAdjustments(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const body = asRecord(input) ?? {};
+    onlyKeys(body, ['cart_id', 'source', 'adjustments'], 'input');
+    const cartId = textOf(body.cart_id, 'cart_id');
+    await loadCart(ctx, cartId);
+    const source = textOf(body.source, 'source');
+    if (source.length > 100) throw fail('bad_input', 'source must be at most 100 characters');
+    if (!Array.isArray(body.adjustments)) throw fail('bad_input', 'adjustments must be an array');
+
+    const parsed: Array<{ kind: string; label: string; amount: string }> = [];
+    for (const [index, raw] of body.adjustments.entries()) {
+      const row = asRecord(raw);
+      if (row === null) throw fail('bad_input', `adjustments[${index}] must be an object`);
+      onlyKeys(row, ['kind', 'label', 'amount'], `adjustments[${index}]`);
+      const kind = textOf(row.kind, `adjustments[${index}].kind`);
+      if (kind !== 'discount' && kind !== 'surcharge') {
+        throw fail('bad_input', `adjustments[${index}].kind must be discount or surcharge`);
+      }
+      parsed.push({
+        kind,
+        label: adjustmentLabel(row.label),
+        amount: positiveAmount(row.amount, `adjustments[${index}].amount`),
+      });
+    }
+
+    const existing = await adjustmentsFor(ctx, cartId);
+    for (const row of existing) {
+      if (String(row.source) !== source) continue;
+      await ctx.sdk.data.delete({ table: 'cart_adjustments', id: String(row.id) });
+    }
+    const inserted: Row[] = [];
+    for (const row of parsed) {
+      inserted.push(
+        (await ctx.sdk.data.insert({
+          table: 'cart_adjustments',
+          row: {
+            cart_id: cartId,
+            source,
+            kind: row.kind,
+            label: row.label,
+            amount: row.amount,
+          },
+        })) as Row,
+      );
+    }
+    return { cart_id: cartId, source, adjustments: inserted };
   },
 };
