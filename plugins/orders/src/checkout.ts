@@ -1,6 +1,13 @@
 import type { Plain, PluginContext } from '#sdk';
-import { captureAfterPlacement, readCaptureMode, readStoreMode, sessionInput } from './payments.ts';
-import { ensureInitialChange, type OrdersSdk, placementStates } from './transitions.ts';
+import {
+  captureAfterPlacement,
+  extendPendingHold,
+  placementPlan,
+  readCaptureMode,
+  readStoreMode,
+  sessionInput,
+} from './payments.ts';
+import { ensureInitialChange, type OrdersSdk } from './transitions.ts';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
 
@@ -116,6 +123,10 @@ async function ensureReserved(ctx: PluginContext, attempt: Row, attemptId: strin
   return next;
 }
 
+function isPlaceableStatus(status: string): boolean {
+  return status === 'authorized' || status === 'captured' || status === 'pending';
+}
+
 async function ensureAuthorized(
   ctx: PluginContext,
   attempt: Row,
@@ -154,14 +165,29 @@ async function ensureAuthorized(
     maybeKill('createSession');
   }
 
+  // Retry path: if the provider already holds the funds, finish without authorize again.
+  const prior = (await ctx.sdk.slots.call({
+    slot: 'payment',
+    handler: 'getStatus',
+    provider,
+    input: { session_id: sessionId },
+  })) as { status: string };
+  if (isPlaceableStatus(prior.status)) {
+    const next = await patchAttempt(ctx, attempt, { state: 'authorized' });
+    maybeKill('authorize');
+    return next;
+  }
+
   const authorized = (await ctx.sdk.slots.call({
     slot: 'payment',
     handler: 'authorize',
     provider,
     input: { session_id: sessionId, token },
   })) as { status: string; code?: string | null };
+  // Crash window: provider holds funds but the attempt row is not updated yet.
+  maybeKill('provider');
 
-  if (authorized.status !== 'authorized') {
+  if (!isPlaceableStatus(authorized.status)) {
     await ctx.sdk.plugins.call({
       plugin: 'inventory',
       service: 'release',
@@ -189,6 +215,7 @@ async function writeChildren(
   snap: Snapshot,
   provider: string,
   sessionId: string,
+  authorizationStatus: 'succeeded' | 'pending',
 ): Promise<void> {
   const linesPage = await ctx.sdk.data.list({
     table: 'order_lines',
@@ -232,7 +259,7 @@ async function writeChildren(
           provider,
           kind: 'authorization',
           amount: snap.total,
-          status: 'succeeded',
+          status: authorizationStatus,
           provider_ref: sessionId,
           op_key: `auth:${String(attempt.attempt_id)}`,
         },
@@ -266,12 +293,24 @@ async function ensurePlaced(ctx: PluginContext, attempt: Row, attemptId: string,
   const existing = existingOrders.items[0] as Row | undefined;
   const provider = String(attempt.payment_provider ?? 'payment-manual');
   const sessionId = String(attempt.payment_session_id ?? '');
+  const status = (await ctx.sdk.slots.call({
+    slot: 'payment',
+    handler: 'getStatus',
+    provider,
+    input: { session_id: sessionId },
+  })) as { status: string };
+  const plan = placementPlan(status.status);
+  const sdk = ctx.sdk as unknown as OrdersSdk;
+
+  if (plan.extendHold) {
+    await extendPendingHold(sdk, attemptId);
+  }
 
   if (existing) {
     // Crash between order insert and initialChange: repair the ledger, then finish children.
-    await ensureInitialChange(ctx.sdk as unknown as OrdersSdk, String(existing.id));
+    await ensureInitialChange(sdk, String(existing.id));
     maybeKill('initial_change');
-    await writeChildren(ctx, attempt, existing, snap, provider, sessionId);
+    await writeChildren(ctx, attempt, existing, snap, provider, sessionId, plan.authorizationStatus);
     const next = await loadAttempt(ctx, attemptId);
     maybeKill('placed');
     return next;
@@ -285,12 +324,11 @@ async function ensurePlaced(ctx: PluginContext, attempt: Row, attemptId: string,
   maybeKill('allocate');
 
   const placedAt = new Date().toISOString();
-  const dims = placementStates({ authorization: 'authorized' });
   const orderRow = {
     series: SERIES,
     number: allocated.number,
     currency: snap.currency,
-    ...dims,
+    ...plan.states,
     subtotal: snap.subtotal,
     shipping_total: snap.shipping,
     tax_total: snap.tax,
@@ -309,10 +347,10 @@ async function ensurePlaced(ctx: PluginContext, attempt: Row, attemptId: string,
   const order = (await ctx.sdk.data.insert({ table: 'orders', row: orderRow })) as Row;
   maybeKill('insert_order');
 
-  await ensureInitialChange(ctx.sdk as unknown as OrdersSdk, String(order.id), placedAt, 'system');
+  await ensureInitialChange(sdk, String(order.id), placedAt, 'system');
   maybeKill('initial_change');
 
-  await writeChildren(ctx, attempt, order, snap, provider, sessionId);
+  await writeChildren(ctx, attempt, order, snap, provider, sessionId, plan.authorizationStatus);
 
   const next = await loadAttempt(ctx, attemptId);
   maybeKill('placed');
@@ -409,6 +447,11 @@ async function finalize(ctx: PluginContext, attempt: Row, attemptId: string): Pr
     throw fail('conflict', 'finalize needs an order id');
   }
   const orderId = String(current.order_id);
+  const order = await loadOrder(ctx, orderId);
+  // Pending orders keep the hold and emit no order.placed until a payment event opens them.
+  if (String(order.state) === 'pending') {
+    return current;
+  }
   current = await ensureCommitted(ctx, current, attemptId);
   current = await ensureEmitted(ctx, current, orderId);
   await captureAfterPlacement(ctx.sdk as unknown as OrdersSdk, { orderId, attemptId });

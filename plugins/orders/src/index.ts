@@ -1,6 +1,6 @@
 import type { Plain, PluginContext, PluginModule } from '#sdk';
 import { asRecord, fail, headersOf, onlyKeys, runCheckout, textOf } from './checkout.ts';
-import { captureOnFulfillment, captureOrder, refundOrder } from './payments.ts';
+import { captureOnFulfillment, captureOrder, paymentEvent, refundOrder } from './payments.ts';
 import { actorOf, type OrdersSdk, parseTransitionBody, STATE_COLUMN, transitionOrder } from './transitions.ts';
 
 export { runCheckout, setKillAfter } from './checkout.ts';
@@ -8,6 +8,9 @@ export {
   captureAfterPlacement,
   captureOnFulfillment,
   captureOrder,
+  extendPendingHold,
+  paymentEvent,
+  placementPlan,
   refundOrder,
   sessionInput,
 } from './payments.ts';
@@ -128,5 +131,10 @@ export const handlers = {
     });
     const order = await ctx.sdk.data.get({ table: 'orders', id: orderId });
     return { status: 200, body: { order: order as unknown as Plain, refund: result as unknown as Plain } };
+  },
+
+  /** Host service only — no route. Resolves a pending authorization from the provider. */
+  async paymentEvent(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return (await paymentEvent(ctx.sdk as unknown as OrdersSdk, input)) as unknown as Plain;
   },
 };

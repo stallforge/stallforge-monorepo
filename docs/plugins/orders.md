@@ -54,3 +54,22 @@ Store settings (changed through the host settings route):
 - **on_fulfillment** — capture when the fulfillment dimension first reaches `fulfilled` or `shipped`.
 
 `POST /orders/:id/refund` (policy `orders:write`, idempotency required) calls the payment slot `refund` with `refund_key` equal to the Idempotency-Key, writes the ledger row, moves payment to `partially_refunded` or `refunded`, and records an audit entry. Provider payloads are never stored in the ledger.
+
+## Pending Orders and Payment Events
+
+When the payment slot `authorize` (or a retry `getStatus`) answers `pending`, checkout:
+
+1. Calls inventory `extend_hold` for the attempt with kind `pending` (default hold length 3 days, from the inventory setting `hold_pending_seconds`).
+2. Creates the order with order state `pending` and payment state `not_paid`.
+3. Writes an `authorization` ledger row with status `pending`.
+4. Does not commit the hold, does not capture, and does not emit `order.placed`.
+
+The stock stay held until the provider resolves. The host service `payment_event` (no HTTP route) takes `{ provider, provider_ref, status }` where `status` is `authorized`, `captured`, or `failed`:
+
+- `authorized` or `captured` opens the order (`open` plus the matching payment state), marks the authorization succeeded, optionally inserts a capture row, and commits the hold.
+- `failed` cancels the order, marks payment `failed`, and releases the hold.
+- A repeated event is a no-op. An unknown `provider_ref` is `not_found`.
+
+No event announces that a pending order later opened. Consumers that need the opening read the order state. The payment provider may emit `payment.status_changed` with only `session_id` and `status`; there is no `order.opened` event.
+
+Checkout retries for the same attempt id call `getStatus` on the recorded session before `authorize` or `capture` again. When the provider already holds the funds, the saga finalizes the order without a second charge.

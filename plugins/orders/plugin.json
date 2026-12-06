@@ -211,6 +211,7 @@
       "indexes": [{ "columns": ["state"] }]
     }
   ],
+  "services": [{ "name": "payment_event", "handler": "paymentEvent" }],
   "routes": [
     {
       "method": "POST",

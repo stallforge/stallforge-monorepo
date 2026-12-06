@@ -83,7 +83,12 @@ export const handlers = {
       const next = await setStatus(ctx, row, { status: 'declined' });
       return { status: next.status, code: 'card_declined', redirect_url: null };
     }
-    // Any other token or payload is accepted; this provider never answers pending.
+    // Test convention: tok_pending answers pending for asynchronous payment flows.
+    if (hasToken && input.token === 'tok_pending') {
+      const next = await setStatus(ctx, row, { status: 'pending' });
+      return { status: next.status, code: null, redirect_url: null };
+    }
+    // Any other token or payload is accepted as authorized.
     const next = await setStatus(ctx, row, { status: 'authorized' });
     return { status: next.status, code: null, redirect_url: null };
   },

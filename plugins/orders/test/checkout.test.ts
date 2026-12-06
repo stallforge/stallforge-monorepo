@@ -322,6 +322,97 @@ test('a crash between order insert and initial change is repaired on retry', asy
   });
 });
 
+test('a pending authorization creates a pending unpaid order with an extended hold', async () => {
+  await withHost(async (host) => {
+    const { cartId, variantId } = await seedCart(host, 'PEND-1', '1200', 1);
+    const beforeAvailable = await host.callRoute('inventory', {
+      method: 'GET',
+      path: '/levels',
+      params: {},
+      query: { variant_id: variantId },
+      headers: {},
+      body: null,
+    });
+    const stockBefore = (beforeAvailable.body as { items: Array<{ available: number }> }).items.reduce(
+      (sum, row) => sum + row.available,
+      0,
+    );
+
+    const placed = await checkout(host, cartId, 'pending-attempt-1', 'tok_pending');
+    assert.equal(placed.status, 201, JSON.stringify(placed.body));
+    const order = placed.body as { id: string; state: string; payment_state: string };
+    assert.equal(order.state, 'pending');
+    assert.equal(order.payment_state, 'not_paid');
+
+    const afterAvailable = await host.callRoute('inventory', {
+      method: 'GET',
+      path: '/levels',
+      params: {},
+      query: { variant_id: variantId },
+      headers: {},
+      body: null,
+    });
+    const stockAfter = (afterAvailable.body as { items: Array<{ available: number }> }).items.reduce(
+      (sum, row) => sum + row.available,
+      0,
+    );
+    assert.equal(stockAfter, stockBefore - 1);
+
+    assert.equal(host.emitted().filter((e) => e.name === 'order.placed' && e.source === 'orders').length, 0);
+
+    const pendingSession = host
+      .emitted()
+      .filter((e) => e.name === 'payment.status_changed' && e.source === 'payment-manual')
+      .map((e) => e.payload as { session_id?: string; status?: string })
+      .find((payload) => payload.status === 'pending');
+    assert.ok(pendingSession?.session_id);
+
+    const opened = (await host.callHandler('orders', 'paymentEvent', {
+      provider: 'payment-manual',
+      provider_ref: pendingSession.session_id,
+      status: 'authorized',
+    })) as { applied: boolean };
+    assert.equal(opened.applied, true);
+
+    const got = await host.callRoute('orders', {
+      method: 'GET',
+      path: `/orders/${order.id}`,
+      params: { id: order.id },
+      query: {},
+      headers: {},
+      body: null,
+    });
+    assert.equal(got.status, 200);
+    const body = got.body as { state: string; payment_state: string };
+    assert.equal(body.state, 'open');
+    assert.equal(body.payment_state, 'authorized');
+    assert.equal(host.emitted().filter((e) => e.name === 'order.placed' && e.source === 'orders').length, 0);
+  });
+});
+
+test('a crash after the provider authorize and before finalize retries without a second charge', async () => {
+  await withHost(async (host) => {
+    const { cartId } = await seedCart(host, 'CRASH-AUTH', '1000', 1);
+    const key = 'crash-after-provider';
+    setKillAfter('provider');
+    const killed = await checkout(host, cartId, key);
+    assert.notEqual(killed.status, 201, JSON.stringify(killed.body));
+    const statusChanges = host
+      .emitted()
+      .filter((e) => e.name === 'payment.status_changed' && e.source === 'payment-manual');
+    const authorizedOnce = statusChanges.filter((e) => (e.payload as { status?: string }).status === 'authorized');
+    assert.equal(authorizedOnce.length, 1);
+
+    setKillAfter(null);
+    const recovered = await checkout(host, cartId, key);
+    assert.equal(recovered.status, 201, JSON.stringify(recovered.body));
+    const after = host.emitted().filter((e) => e.name === 'payment.status_changed' && e.source === 'payment-manual');
+    const authorizedAfter = after.filter((e) => (e.payload as { status?: string }).status === 'authorized');
+    assert.equal(authorizedAfter.length, 1);
+    assert.equal((recovered.body as { state: string }).state, 'open');
+  });
+});
+
 test('checkout refuses client totals and failed authorization leaves no order', async () => {
   await withHost(async (host) => {
     const { cartId } = await seedCart(host, 'ORD-FAIL', '800', 1);

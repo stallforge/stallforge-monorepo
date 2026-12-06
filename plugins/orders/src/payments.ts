@@ -2,7 +2,15 @@
 // Provider calls go through the payment slot. A ledger row is claimed first (status pending)
 // under a unique op_key, the provider is called, then the row and the order state move together.
 import type { Plain } from '#sdk';
-import { applyOrderChange, fail, listAll, type OrdersSdk, type Row, withFreshOrder } from './transitions.ts';
+import {
+  applyOrderChange,
+  fail,
+  listAll,
+  type OrdersSdk,
+  placementStates,
+  type Row,
+  withFreshOrder,
+} from './transitions.ts';
 
 export type LedgerRow = {
   kind?: unknown;
@@ -193,11 +201,182 @@ export async function captureAfterPlacement(
   input: { orderId: string; attemptId: string },
 ): Promise<CaptureResult | null> {
   if ((await readCaptureMode(sdk)) !== 'automatic') return null;
+  const order = await sdk.data.get({ table: 'orders', id: input.orderId });
+  // Pending orders wait for a payment event; never capture here.
+  if (order.state === 'pending' || order.payment_state === 'not_paid') return { captured: false };
   try {
     return await captureOrder(sdk, { orderId: input.orderId, opKey: `capture:${input.attemptId}` });
   } catch {
     return { captured: false };
   }
+}
+
+export type PlacementPlan = {
+  states: ReturnType<typeof placementStates>;
+  authorizationStatus: 'succeeded' | 'pending';
+  extendHold: boolean;
+};
+
+/** Map an authorize (or getStatus) answer to order placement fields. */
+export function placementPlan(authorizeStatus: string): PlacementPlan {
+  switch (authorizeStatus) {
+    case 'pending':
+      return {
+        states: placementStates({ authorization: 'pending' }),
+        authorizationStatus: 'pending',
+        extendHold: true,
+      };
+    case 'authorized':
+      return {
+        states: placementStates({ authorization: 'authorized' }),
+        authorizationStatus: 'succeeded',
+        extendHold: false,
+      };
+    case 'captured':
+      return {
+        states: placementStates({ authorization: 'captured' }),
+        authorizationStatus: 'succeeded',
+        extendHold: false,
+      };
+    default:
+      throw fail('conflict', `an authorization answer of ${authorizeStatus} does not place an order`);
+  }
+}
+
+export async function extendPendingHold(sdk: Pick<OrdersSdk, 'plugins'>, attemptId: string): Promise<void> {
+  await sdk.plugins.call({
+    plugin: 'inventory',
+    service: 'extend_hold',
+    input: { attempt_id: attemptId, kind: 'pending' },
+  });
+}
+
+const EVENT_STATUSES = new Set(['authorized', 'captured', 'failed']);
+
+export type PaymentEventResult = { applied: boolean; reason?: string; order_id: string };
+
+/**
+ * Apply a provider outcome for a pending authorization. Callable only as a host service
+ * (no route). Repeated events are no-ops; unknown provider_ref is not_found.
+ */
+export async function paymentEvent(sdk: OrdersSdk, input: Record<string, unknown>): Promise<PaymentEventResult> {
+  const provider = input.provider;
+  const ref = input.provider_ref;
+  const status = input.status;
+  if (typeof provider !== 'string' || provider === '') throw fail('bad_input', 'provider is required');
+  if (typeof ref !== 'string' || ref === '') throw fail('bad_input', 'provider_ref is required');
+  if (typeof status !== 'string' || !EVENT_STATUSES.has(status)) {
+    throw fail('bad_input', 'status must be authorized, captured or failed');
+  }
+  const hits = await listAll(sdk, { table: 'payments', where: { provider_ref: ref } });
+  const auth = hits.find((row) => row.kind === 'authorization' && row.provider === provider);
+  if (!auth) throw fail('not_found', 'no payment with this provider reference');
+  const orderId = String(auth.order_id);
+
+  type Outcome = {
+    order_id: string;
+    attemptId: string;
+    applied: boolean;
+    reason?: string;
+    opened?: boolean;
+  };
+
+  const outcome = await withFreshOrder(sdk, orderId, async (order): Promise<Outcome> => {
+    const row = await sdk.data.get({ table: 'payments', id: String(auth.id) });
+    const pending = order.state === 'pending';
+    const base = { order_id: orderId, attemptId: String(order.attempt_id) };
+    const summary: Record<string, Plain> = { status, provider_ref: ref };
+
+    if (status === 'failed') {
+      if (!pending) return { ...base, applied: false, reason: 'not_pending' };
+      await sdk.plugins.call({
+        plugin: 'inventory',
+        service: 'release',
+        input: { attempt_id: base.attemptId },
+      });
+      await applyOrderChange(sdk, {
+        order,
+        transitions: [
+          { dimension: 'order', to: 'canceled' },
+          { dimension: 'payment', to: 'failed' },
+        ],
+        kind: 'payment_event',
+        summary,
+        actor: 'provider',
+        extraOps: [
+          {
+            op: 'update',
+            table: 'payments',
+            id: row.id,
+            patch: { status: 'failed' },
+            expected_version: row.version,
+          },
+        ],
+      });
+      return { ...base, applied: true };
+    }
+
+    const wantsCaptured = status === 'captured';
+    const laterCapture = !pending && wantsCaptured && order.payment_state === 'authorized';
+    if (!pending && !laterCapture) return { ...base, applied: false, reason: 'already_applied' };
+    const target = wantsCaptured ? 'captured' : 'authorized';
+    const extraOps: Record<string, unknown>[] = [];
+    if (row.status === 'pending') {
+      extraOps.push({
+        op: 'update',
+        table: 'payments',
+        id: row.id,
+        patch: { status: 'succeeded' },
+        expected_version: row.version,
+      });
+    }
+    if (wantsCaptured) {
+      extraOps.push({
+        op: 'insert',
+        table: 'payments',
+        row: {
+          order_id: orderId,
+          kind: 'capture',
+          provider,
+          amount: row.amount,
+          status: 'succeeded',
+          provider_ref: ref,
+          op_key: `event:${ref}:captured`,
+        },
+      });
+    }
+    await applyOrderChange(sdk, {
+      order,
+      transitions: pending
+        ? [
+            { dimension: 'order', to: 'open' },
+            { dimension: 'payment', to: target },
+          ]
+        : [{ dimension: 'payment', to: target }],
+      kind: 'payment_event',
+      summary,
+      actor: 'provider',
+      extraOps,
+    });
+    return { ...base, applied: true, opened: pending };
+  });
+
+  if (status !== 'failed') {
+    try {
+      await sdk.plugins.call({
+        plugin: 'inventory',
+        service: 'commit',
+        input: { attempt_id: outcome.attemptId },
+      });
+    } catch (error) {
+      if (outcome.applied) throw error;
+    }
+  }
+  return {
+    applied: outcome.applied,
+    ...(outcome.reason !== undefined ? { reason: outcome.reason } : {}),
+    order_id: orderId,
+  };
 }
 
 const CAPTURE_STATES = new Set(['fulfilled', 'shipped']);

@@ -6,6 +6,9 @@ import {
   captureOnFulfillment,
   captureOrder,
   derivePaymentState,
+  extendPendingHold,
+  paymentEvent,
+  placementPlan,
   refundOrder,
   sessionInput,
   summarize,
@@ -272,5 +275,198 @@ describe('applyOrderChange is the only orders writer from payments', () => {
     const updates = h.orderWrites.filter((w) => w.op === 'update' || w.op === 'batch');
     assert.ok(updates.length >= 2);
     assert.ok(updates.every((w) => w.via === 'applyOrderChange'));
+  });
+});
+
+async function pendingOrder(h: ReturnType<typeof memorySdk>) {
+  const order = await h.seed('orders', {
+    state: 'pending',
+    payment_state: 'not_paid',
+    fulfillment_state: 'unfulfilled',
+    return_state: 'none',
+    attempt_id: 'att_p',
+    total: '1000',
+    currency: 'USD',
+  });
+  await h.sdk.data.insert(initialChange(order.id, 'placed', '2030-01-01T00:00:00.000Z', 'system'));
+  await h.seed('payments', {
+    order_id: order.id,
+    provider: 'prov',
+    kind: 'authorization',
+    amount: '1000',
+    status: 'pending',
+    provider_ref: 'ps_9',
+    op_key: 'auth:att_p',
+  });
+  return order;
+}
+
+function inventoryService() {
+  const seen: { service: string; input: Record<string, unknown> }[] = [];
+  const record = (service: string) => (input: Record<string, unknown>) => {
+    seen.push({ service, input });
+    return { ok: true };
+  };
+  return {
+    seen,
+    services: {
+      inventory: {
+        extend_hold: record('extend_hold'),
+        release: record('release'),
+        commit: record('commit'),
+      },
+    },
+  };
+}
+
+const pendingSetup = (settings: Record<string, string> = {}) => {
+  const inv = inventoryService();
+  const p = provider();
+  const h = memorySdk({
+    plugin: 'orders',
+    manifests: [manifest],
+    settings,
+    slots: { prov: p.handlers },
+    services: inv.services,
+  });
+  return { h, inv, p };
+};
+
+const snapshot = async (h: ReturnType<typeof memorySdk>, orderId: string) => ({
+  order: await h.sdk.data.get({ table: 'orders', id: orderId }),
+  payments: (await h.sdk.data.list({ table: 'payments', where: { order_id: orderId } })).items.map((r) => [
+    r.id,
+    r.version,
+    r.status,
+  ]),
+  changes: h.count('order_changes'),
+  transitions: h.count('order_transitions'),
+});
+
+describe('pending placement', () => {
+  test('a pending authorization plans an unpaid pending order with an extended hold', () => {
+    const plan = placementPlan('pending');
+    assert.deepEqual(plan.states, {
+      state: 'pending',
+      payment_state: 'not_paid',
+      fulfillment_state: 'unfulfilled',
+      return_state: 'none',
+    });
+    assert.equal(plan.authorizationStatus, 'pending');
+    assert.equal(plan.extendHold, true);
+  });
+
+  test('authorized and captured answers plan an open order with no extended hold', () => {
+    assert.equal(placementPlan('authorized').states.state, 'open');
+    assert.equal(placementPlan('captured').states.payment_state, 'captured');
+    assert.equal(placementPlan('authorized').extendHold, false);
+  });
+
+  test('any other answer does not place an order', () => {
+    for (const status of ['declined', 'requires_action', 'created']) {
+      assert.throws(() => placementPlan(status), { code: 'conflict' });
+    }
+  });
+
+  test('checkout extends the hold with kind pending for the attempt', async () => {
+    const { h, inv } = pendingSetup();
+    await extendPendingHold(h.sdk, 'att_p');
+    assert.deepEqual(inv.seen, [{ service: 'extend_hold', input: { attempt_id: 'att_p', kind: 'pending' } }]);
+  });
+
+  test('a pending order is never captured after placement', async () => {
+    const { h, p } = pendingSetup({ capture_mode: 'automatic' });
+    const order = await pendingOrder(h);
+    const result = await captureAfterPlacement(h.sdk, { orderId: order.id, attemptId: 'att_p' });
+    assert.equal(result?.captured, false);
+    assert.equal(p.log.filter((c) => c.handler === 'capture').length, 0);
+  });
+});
+
+describe('payment_event', () => {
+  test('authorized opens a pending order and commits the hold', async () => {
+    const { h, inv } = pendingSetup();
+    const order = await pendingOrder(h);
+    const beforeEvents = h.emitted.length;
+    const result = await paymentEvent(h.sdk, { provider: 'prov', provider_ref: 'ps_9', status: 'authorized' });
+    assert.equal(result.applied, true);
+    const fresh = await h.sdk.data.get({ table: 'orders', id: order.id });
+    assert.deepEqual([fresh.state, fresh.payment_state], ['open', 'authorized']);
+    const [auth] = (await h.sdk.data.list({ table: 'payments', where: { order_id: order.id } })).items;
+    assert.equal(auth.status, 'succeeded');
+    assert.deepEqual(inv.seen, [{ service: 'commit', input: { attempt_id: 'att_p' } }]);
+    assert.equal(h.count('order_transitions'), 2);
+    assert.equal(
+      h.emitted.slice(beforeEvents).some((e) => e.name === 'order.placed' || e.name === 'order.opened'),
+      false,
+    );
+  });
+
+  test('captured opens it with payment captured and a capture row', async () => {
+    const { h } = pendingSetup();
+    const order = await pendingOrder(h);
+    await paymentEvent(h.sdk, { provider: 'prov', provider_ref: 'ps_9', status: 'captured' });
+    const fresh = await h.sdk.data.get({ table: 'orders', id: order.id });
+    assert.deepEqual([fresh.state, fresh.payment_state], ['open', 'captured']);
+    const rows = (await h.sdk.data.list({ table: 'payments', where: { order_id: order.id } })).items;
+    assert.deepEqual(rows.map((r) => [r.kind, r.status]).sort(), [
+      ['authorization', 'succeeded'],
+      ['capture', 'succeeded'],
+    ]);
+    assert.equal(summarize(rows).captured, 1000n);
+  });
+
+  test('failed cancels the order and releases the hold', async () => {
+    const { h, inv } = pendingSetup();
+    const order = await pendingOrder(h);
+    await paymentEvent(h.sdk, { provider: 'prov', provider_ref: 'ps_9', status: 'failed' });
+    const fresh = await h.sdk.data.get({ table: 'orders', id: order.id });
+    assert.deepEqual([fresh.state, fresh.payment_state], ['canceled', 'failed']);
+    const [auth] = (await h.sdk.data.list({ table: 'payments', where: { order_id: order.id } })).items;
+    assert.equal(auth.status, 'failed');
+    assert.deepEqual(inv.seen, [{ service: 'release', input: { attempt_id: 'att_p' } }]);
+  });
+
+  for (const status of ['authorized', 'captured', 'failed'] as const) {
+    test(`a repeated ${status} event changes nothing`, async () => {
+      const { h } = pendingSetup();
+      const order = await pendingOrder(h);
+      await paymentEvent(h.sdk, { provider: 'prov', provider_ref: 'ps_9', status });
+      const before = await snapshot(h, order.id);
+      const again = await paymentEvent(h.sdk, { provider: 'prov', provider_ref: 'ps_9', status });
+      assert.equal(again.applied, false);
+      assert.deepEqual(await snapshot(h, order.id), before);
+    });
+  }
+
+  test('two identical events at once apply once', async () => {
+    const { h } = pendingSetup();
+    const order = await pendingOrder(h);
+    const event = { provider: 'prov', provider_ref: 'ps_9', status: 'authorized' };
+    const results = await Promise.all([paymentEvent(h.sdk, event), paymentEvent(h.sdk, event)]);
+    assert.deepEqual(results.map((r) => r.applied).sort(), [false, true]);
+    assert.equal(h.count('order_changes'), 2);
+    assert.equal((await h.sdk.data.get({ table: 'orders', id: order.id })).state, 'open');
+  });
+
+  test('a failed event on an order that is not pending changes nothing', async () => {
+    const { h } = pendingSetup();
+    const order = await pendingOrder(h);
+    await paymentEvent(h.sdk, { provider: 'prov', provider_ref: 'ps_9', status: 'authorized' });
+    const before = await snapshot(h, order.id);
+    const result = await paymentEvent(h.sdk, { provider: 'prov', provider_ref: 'ps_9', status: 'failed' });
+    assert.equal(result.applied, false);
+    assert.deepEqual(await snapshot(h, order.id), before);
+  });
+
+  test('an unknown reference is not_found and a bad status is bad_input', async () => {
+    const { h } = pendingSetup();
+    await pendingOrder(h);
+    await rejectsCode(
+      paymentEvent(h.sdk, { provider: 'prov', provider_ref: 'nope', status: 'authorized' }),
+      'not_found',
+    );
+    await rejectsCode(paymentEvent(h.sdk, { provider: 'prov', provider_ref: 'ps_9', status: 'paid' }), 'bad_input');
+    await rejectsCode(paymentEvent(h.sdk, { provider: 'prov', status: 'authorized' }), 'bad_input');
   });
 });
