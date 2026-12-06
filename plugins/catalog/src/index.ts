@@ -242,7 +242,19 @@ export const handlers = {
       } catch {
         title = '';
       }
-      items.push({ ...variant, product_title: title });
+      items.push({
+        id: variant.id,
+        product_id: variant.product_id,
+        sku: variant.sku,
+        options: variant.options ?? null,
+        requires_shipping: variant.requires_shipping !== false,
+        tax_class: String(variant.tax_class ?? 'standard'),
+        weight_grams: Number(variant.weight_grams ?? 0),
+        length_mm: variant.length_mm ?? null,
+        width_mm: variant.width_mm ?? null,
+        height_mm: variant.height_mm ?? null,
+        product_title: title,
+      });
     }
     return { items };
   },

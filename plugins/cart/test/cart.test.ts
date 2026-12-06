@@ -12,7 +12,33 @@ const pluginsRoot = path.resolve(here, '../..');
 
 type Host = Awaited<ReturnType<ReturnType<typeof createTestkitAdapter>['create']>>;
 
-const deps = ['catalog', 'pricing', 'shipping-manual', 'tax-manual'] as const;
+const deps = ['catalog', 'pricing', 'customers', 'shipping-manual', 'tax-manual'] as const;
+
+const usAddress = {
+  first_name: 'Ada',
+  last_name: 'Lovelace',
+  line1: '1 Main St',
+  city: 'Sacramento',
+  region: 'US-CA',
+  postal_code: '95814',
+  country: 'US',
+};
+
+async function putCartAddresses(host: Host, cartId: string) {
+  const answer = await host.callRoute('cart', {
+    method: 'PUT',
+    path: `/carts/${cartId}/addresses`,
+    params: { id: cartId },
+    query: {},
+    headers: {},
+    body: {
+      email: 'buyer@example.com',
+      shipping_address: usAddress,
+      billing_address: usAddress,
+    },
+  });
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+}
 
 async function withCommerce(run: (host: Host) => Promise<void>) {
   const host = await createTestkitAdapter().create();
@@ -274,6 +300,7 @@ test('snapshot prices lines, shipping and tax as digit strings; empty cart is ba
       headers: {},
       body: { option_id: optionId },
     });
+    await putCartAddresses(host, cartId);
 
     const snap = (await host.callHandler('cart', 'snapshot', { cart_id: cartId })) as {
       currency: string;
@@ -508,6 +535,7 @@ test('a mixed inclusive and exclusive cart snapshot totals the parts', async () 
       headers: {},
       body: { option_id: optionId },
     });
+    await putCartAddresses(host, cartId);
 
     const snap = (await host.callHandler('cart', 'snapshot', { cart_id: cartId })) as {
       subtotal: string;
@@ -664,6 +692,7 @@ test('selecting a shipping option outside the destination is bad_input; a stale 
       headers: {},
       body: { option_id: usOptionId },
     });
+    await putCartAddresses(host, cartId);
     await host.callRoute('shipping-manual', {
       method: 'DELETE',
       path: `/options/${usOptionId}`,

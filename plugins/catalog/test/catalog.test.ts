@@ -61,7 +61,20 @@ test('createProduct writes a product and variants; list and get read them back',
     assert.equal((got.body as { id: string }).id, product.id);
 
     const variants = await host.callHandler('catalog', 'getVariants', { ids: [product.variants[0].id] });
-    assert.equal((variants as { items: Array<{ product_title: string }> }).items[0].product_title, 'Trail Mug');
+    const item = (
+      variants as {
+        items: Array<{
+          product_title: string;
+          requires_shipping: boolean;
+          weight_grams: number;
+          tax_class: string;
+        }>;
+      }
+    ).items[0];
+    assert.equal(item.product_title, 'Trail Mug');
+    assert.equal(item.requires_shipping, true);
+    assert.equal(item.weight_grams, 350);
+    assert.equal(item.tax_class, 'standard');
   } finally {
     await host.close();
   }

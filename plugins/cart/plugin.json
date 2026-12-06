@@ -8,7 +8,11 @@
   "entry": "src/index.ts",
   "required": true,
   "capabilities": ["data:own", "slots:call", "plugins:call"],
-  "dependencies": [{ "plugin": "catalog", "range": "^0.1.0" }, { "plugin": "pricing", "range": "^0.1.0" }],
+  "dependencies": [
+    { "plugin": "catalog", "range": "^0.1.0" },
+    { "plugin": "pricing", "range": "^0.1.0" },
+    { "plugin": "customers", "range": "^0.1.0" }
+  ],
   "policies": [{ "resource": "cart", "operations": ["read", "write"] }],
   "tables": [
     {
@@ -19,7 +23,10 @@
         { "name": "region", "type": "text", "nullable": true },
         { "name": "shipping_option_id", "type": "text", "nullable": true },
         { "name": "shipping_provider", "type": "text", "nullable": true },
-        { "name": "email", "type": "text", "nullable": true }
+        { "name": "email", "type": "text", "nullable": true },
+        { "name": "shipping_address", "type": "json", "nullable": true },
+        { "name": "billing_address", "type": "json", "nullable": true },
+        { "name": "customer_id", "type": "text", "nullable": true }
       ],
       "indexes": [{ "columns": ["country"] }]
     },
@@ -52,6 +59,26 @@
       "method": "POST",
       "path": "/carts/:id/lines",
       "handler": "addLine",
+      "policy": "cart:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "PUT",
+      "path": "/carts/:id/lines/:variant_id",
+      "handler": "putLine",
+      "policy": "cart:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "DELETE",
+      "path": "/carts/:id/lines/:variant_id",
+      "handler": "deleteLine",
+      "policy": "cart:write"
+    },
+    {
+      "method": "PUT",
+      "path": "/carts/:id/addresses",
+      "handler": "putAddresses",
       "policy": "cart:write",
       "idempotency": "optional"
     },
