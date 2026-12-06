@@ -2,6 +2,8 @@
 // orders the survivors and qualifies them one by one (dormancy, dependencies, approval, slot, settings). Phase three
 // starts them in order (tables, policies, import, activate). A bad plugin never stops the others, except a required plugin
 // with missing settings, which aborts boot before anything starts.
+import fs from 'node:fs';
+import path from 'node:path';
 import { sdkSatisfies } from '#contracts/src/manifest/sdk-range.mjs';
 import { SDK_VERSION } from '#sdk';
 import { resolveLimits } from '#sdk/host-contract';
@@ -309,6 +311,20 @@ export function createPluginBoot(options) {
         declarations: secrets.map((item) => ({ owner: name, key: item.key })),
         actor: { type: 'system' },
       });
+    // Bundled file-storage plugins need a disk root; default to the instance uploads folder when unset.
+    if (manifest.type === 'file-storage' && (manifest.settings ?? []).some((item) => item.key === 'root')) {
+      const current = await settings.get(store, { owner: name, key: 'root' });
+      if (typeof current !== 'string' || current === '') {
+        const root =
+          typeof paths?.uploads === 'string' && paths.uploads !== ''
+            ? paths.uploads
+            : path.join(paths?.dataDir ?? process.cwd(), 'uploads');
+        fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+        await store.transaction((tx) =>
+          settings.set(tx, { owner: name, key: 'root', value: root, actor: { type: 'system' } }),
+        );
+      }
+    }
     const checked = await checkSettings({ manifest, store, settings, vault });
     if (!checked.ok) {
       const text = [

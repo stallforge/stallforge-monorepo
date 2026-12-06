@@ -2,6 +2,7 @@
 import { HttpError } from '../http/errors.mjs';
 import { defineRoute, STAGES } from '../http/route.mjs';
 import { newId, nowIso } from '../store/normalize.mjs';
+import { normalizeScope, runScoped } from '../tenancy/scope.mjs';
 import { serveFile } from './serve.mjs';
 import { MEDIA_PROVIDER_MAX_BYTES, readMediaPolicy } from './settings.mjs';
 import { uploadStream } from './upload.mjs';
@@ -27,6 +28,7 @@ function storageOf(get) {
  *   settings?: { get: Function },
  *   slots?: { call: Function, claimants?: Function },
  *   gate?: { wrap: Function } | null,
+ *   scope?: () => { tenant?: string | null, store?: string | null },
  *   clock?: () => Date,
  * }} get
  */
@@ -47,30 +49,34 @@ export function createMediaRoutes(get) {
       });
       const storage = storageOf(get);
       const provider = 'file-storage';
-      const tenant = ctx.tenant ?? ctx.scope?.tenant ?? ctx.actor?.tenant_id ?? null;
-      const storeId = ctx.store ?? ctx.scope?.store ?? ctx.actor?.store_id ?? null;
+      const active = typeof get().scope === 'function' ? get().scope() : null;
+      const tenant = ctx.tenant ?? ctx.scope?.tenant ?? active?.tenant ?? ctx.actor?.tenant_id ?? null;
+      const storeId = ctx.store ?? ctx.scope?.store ?? active?.store ?? ctx.actor?.store_id ?? null;
       if (typeof tenant !== 'string' || typeof storeId !== 'string') {
         throw new HttpError('forbidden', 'A store scope is required to upload a file.');
       }
+      const scoped = normalizeScope({ tenant, store: storeId });
       const out = await uploadStream({
         chunks: ctx.bodyStream,
         storage,
         policy,
         newId,
         record: async (row) => {
-          await store.run(
-            'INSERT INTO files (id, tenant_id, store_id, content_type, size, sha256, provider, storage_ref, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [
-              row.id,
-              tenant,
-              storeId,
-              row.content_type,
-              row.size,
-              row.sha256,
-              provider,
-              row.storage_ref,
-              nowIso(clock()),
-            ],
+          await runScoped(store, scoped, (tx) =>
+            tx.run(
+              'INSERT INTO files (id, tenant_id, store_id, content_type, size, sha256, provider, storage_ref, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+              [
+                row.id,
+                tenant,
+                storeId,
+                row.content_type,
+                row.size,
+                row.sha256,
+                provider,
+                row.storage_ref,
+                nowIso(clock()),
+              ],
+            ),
           );
         },
       });
@@ -89,9 +95,13 @@ export function createMediaRoutes(get) {
       storage,
       load: async (id) => {
         if (typeof tenant !== 'string' || typeof storeId !== 'string') return null;
-        return store.get(
-          'SELECT content_type, size, storage_ref FROM files WHERE id = ? AND tenant_id = ? AND store_id = ?',
-          [id, tenant, storeId],
+        const scoped = normalizeScope({ tenant, store: storeId });
+        return runScoped(store, scoped, (tx) =>
+          tx.get('SELECT content_type, size, storage_ref FROM files WHERE id = ? AND tenant_id = ? AND store_id = ?', [
+            id,
+            tenant,
+            storeId,
+          ]),
         );
       },
     });

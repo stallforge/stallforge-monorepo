@@ -373,6 +373,7 @@ export async function createKernel(options = {}) {
           settings,
           slots: loader?.host?.slots ?? null,
           gate: mediaGate,
+          scope: () => services.scopeSupplier('core'),
           clock,
         })),
         ...authRoutes,
