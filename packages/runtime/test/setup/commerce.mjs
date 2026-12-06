@@ -73,7 +73,7 @@ async function waitForMigrateDone(call, token) {
   return final;
 }
 
-function bootOptions({ dataDir, imageDir, masterKey }) {
+function bootOptions({ dataDir, imageDir, masterKey, clock }) {
   return {
     dir: dataDir,
     env: {
@@ -84,6 +84,7 @@ function bootOptions({ dataDir, imageDir, masterKey }) {
     imageDir,
     // Tests install from PG_PLUGIN_BUNDLE; that file is not always the image pin.
     imagePins: null,
+    ...(typeof clock === 'function' ? { clock } : {}),
     createLoader: (context) =>
       createKernelLoader(context, {
         network: { allowLoopback: true },
@@ -97,7 +98,7 @@ function bootOptions({ dataDir, imageDir, masterKey }) {
 /**
  * Boots a commerce-stage kernel on a fresh PostgreSQL database with core plugin bundles installed.
  * @param {import('node:test').TestContext} t
- * @param {{ dataDir?: string, database?: object, imageDir?: string, masterKey?: string, admin?: { email: string, password: string, token?: string }, extraPlugins?: string[] }} [options]
+ * @param {{ dataDir?: string, database?: object, imageDir?: string, masterKey?: string, admin?: { email: string, password: string, token?: string }, extraPlugins?: string[], clock?: () => Date }} [options]
  */
 export async function bootCommerce(t, options = {}) {
   if (skipPg) throw new Error(typeof skipPg === 'string' ? skipPg : 'PostgreSQL is not available');
@@ -160,7 +161,7 @@ export async function bootCommerce(t, options = {}) {
   });
 
   const startKernel = async () => {
-    const started = await boot(t, bootOptions({ dataDir, imageDir, masterKey }));
+    const started = await boot(t, bootOptions({ dataDir, imageDir, masterKey, clock: options.clock }));
     live = started;
     return started;
   };
