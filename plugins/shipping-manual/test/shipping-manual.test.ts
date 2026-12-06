@@ -367,3 +367,43 @@ test('free_over drops to zero when the cart subtotal crosses the threshold with 
     assert.equal(above.rates[0].amount, '0');
   });
 });
+
+test('zone and option writes emit shipping.zones.changed once; a failed write emits nothing', async () => {
+  await withHost(async (host) => {
+    const before = (await host.emitted()).filter((event) => event.name === 'shipping.zones.changed');
+    const failed = await route(host, 'PUT', '/zones', { name: 'Bad', countries: ['usa'] });
+    assert.equal(failed.status, 400);
+    assert.equal(
+      (await host.emitted()).filter((event) => event.name === 'shipping.zones.changed').length,
+      before.length,
+    );
+
+    const zone = await putZone(host, { name: 'Canada', countries: ['CA', 'US'] });
+    const afterZone = (await host.emitted()).filter((event) => event.name === 'shipping.zones.changed');
+    assert.equal(afterZone.length, before.length + 1);
+    assert.deepEqual(afterZone.at(-1)?.payload, { kind: 'zone', id: zone.id });
+
+    await putOption(host, {
+      zone_id: zone.id,
+      type: 'flat',
+      label: 'CA Ground',
+      amount: '700',
+      currency: 'CAD',
+    });
+    const afterOption = (await host.emitted()).filter((event) => event.name === 'shipping.zones.changed');
+    assert.equal(afterOption.length, before.length + 2);
+    const optionPayload = afterOption.at(-1)?.payload as { kind: string } | undefined;
+    assert.equal(optionPayload?.kind, 'option');
+
+    const regions = await route(host, 'GET', '/store/regions');
+    assert.equal(regions.status, 200);
+    const items = (regions.body as { items: Array<{ code: string; name: string; planted?: string }> }).items;
+    assert.ok(items.some((item) => item.code === 'CA'));
+    assert.ok(items.some((item) => item.code === 'US'));
+    for (const item of items) {
+      assert.deepEqual(Object.keys(item).sort(), ['code', 'name']);
+      assert.equal(typeof item.name, 'string');
+      assert.ok(item.name.length > 0);
+    }
+  });
+});

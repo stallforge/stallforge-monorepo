@@ -9,6 +9,11 @@ const fail = (code: string, message: string, details?: Record<string, Plain>) =>
 
 const COUNTRY = /^[A-Z]{2}$/;
 const OPTION_TYPES = new Set<OptionType>(['flat', 'free_over', 'pickup']);
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+
+async function announceZonesChanged(ctx: PluginContext, kind: string, id: string) {
+  await ctx.sdk.events.emit('shipping.zones.changed', { kind, id });
+}
 
 function asRecord(value: unknown): Record<string, Plain> | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -237,9 +242,11 @@ export const handlers = {
         patch: row,
         expected_version: current.version,
       })) as Row;
+      await announceZonesChanged(ctx, 'zone', String(updated.id));
       return { status: 200, body: updated };
     }
     const created = (await ctx.sdk.data.insert({ table: 'zones', row })) as Row;
+    await announceZonesChanged(ctx, 'zone', String(created.id));
     return { status: 201, body: created };
   },
 
@@ -269,6 +276,7 @@ export const handlers = {
     } else {
       await ctx.sdk.data.batch({ operations });
     }
+    await announceZonesChanged(ctx, 'zone', id);
     return { status: 200, body: { deleted: true } };
   },
 
@@ -285,9 +293,11 @@ export const handlers = {
         patch: parsed,
         expected_version: current.version,
       })) as Row;
+      await announceZonesChanged(ctx, 'option', String(updated.id));
       return { status: 200, body: updated };
     }
     const created = (await ctx.sdk.data.insert({ table: 'options', row: parsed })) as Row;
+    await announceZonesChanged(ctx, 'option', String(created.id));
     return { status: 201, body: created };
   },
 
@@ -301,7 +311,24 @@ export const handlers = {
     const id = params && typeof params.id === 'string' ? params.id : '';
     if (id === '') throw fail('bad_input', 'id is required');
     await ctx.sdk.data.delete({ table: 'options', id });
+    await announceZonesChanged(ctx, 'option', id);
     return { status: 200, body: { deleted: true } };
+  },
+
+  async listStoreRegions(_request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const codes = new Set<string>();
+    for (const zone of await listAll(ctx, 'zones', { active: true })) {
+      const countries = Array.isArray(zone.countries) ? zone.countries : [];
+      for (const raw of countries) {
+        const code = String(raw).toUpperCase();
+        if (COUNTRY.test(code)) codes.add(code);
+      }
+    }
+    const items = [...codes].sort().map((code) => ({
+      code,
+      name: regionNames.of(code) ?? code,
+    }));
+    return { status: 200, body: { items } };
   },
 
   async listRates(input: Record<string, unknown>, ctx: PluginContext) {

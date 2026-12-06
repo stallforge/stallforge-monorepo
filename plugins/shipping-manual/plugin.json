@@ -7,9 +7,12 @@
   "sdk": "^0.4.0",
   "entry": "src/index.ts",
   "required": true,
-  "capabilities": ["data:own", "plugins:call"],
+  "capabilities": ["data:own", "events:emit", "plugins:call"],
   "dependencies": [{ "plugin": "cart", "range": "^0.1.0" }],
   "policies": [{ "resource": "shipping", "operations": ["read", "write"] }],
+  "events": {
+    "emits": ["shipping.zones.changed"]
+  },
   "slots": [
     {
       "slot": "fulfillment",
@@ -94,6 +97,17 @@
       "path": "/options/:id",
       "handler": "deleteOption",
       "policy": "shipping:write"
+    },
+    {
+      "method": "GET",
+      "path": "/store/regions",
+      "handler": "listStoreRegions",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "cache": {
+        "ttl_seconds": 300,
+        "invalidated_by": ["shipping.zones.changed"]
+      }
     }
   ]
 }
