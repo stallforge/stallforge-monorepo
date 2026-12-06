@@ -53,8 +53,12 @@ export const DRIVER_NODE_BUILTINS = Object.freeze([
   'zlib',
   'module',
 ]);
+// Built-ins a bundled file-storage plugin may import on top of the default list. Opt-in by name; the host applies it
+// only to image plugins of type file-storage.
+export const STORAGE_NODE_BUILTINS = Object.freeze(['fs', 'fs/promises', 'crypto']);
 export const SCAN_PROFILES = Object.freeze({
   'database-driver': Object.freeze({ allowNode: DRIVER_NODE_BUILTINS, allowProcessEnv: true }),
+  storage: Object.freeze({ allowNode: STORAGE_NODE_BUILTINS, allowProcessEnv: false }),
 });
 const ALLOWED_NODE = new Set(['buffer', 'util', 'events', 'path', 'url', 'assert', 'string_decoder']);
 const REGEX_AFTER = new Set([

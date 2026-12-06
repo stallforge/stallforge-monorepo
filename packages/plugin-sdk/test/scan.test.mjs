@@ -3,7 +3,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { DRIVER_NODE_BUILTINS, formatFinding, SCAN_PROFILES, SCAN_RULES, SDK_PACKAGE, scan } from '../src/scan.mjs';
+import {
+  DRIVER_NODE_BUILTINS,
+  formatFinding,
+  SCAN_PROFILES,
+  SCAN_RULES,
+  SDK_PACKAGE,
+  STORAGE_NODE_BUILTINS,
+  scan,
+} from '../src/scan.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rules = (source, options) =>
@@ -157,12 +165,52 @@ test('the database-driver profile still refuses everything else that is dangerou
 test('an unknown profile name is a TypeError and the exports name the profile and its built-ins', () => {
   assert.throws(() => scan('export default {};', { profile: 'wide-open' }), TypeError);
   assert.throws(() => scan('export default {};', { profile: '' }), TypeError);
-  assert.deepEqual(Object.keys(SCAN_PROFILES), ['database-driver']);
+  assert.deepEqual(Object.keys(SCAN_PROFILES), ['database-driver', 'storage']);
   assert.deepEqual(
     [...DRIVER_NODE_BUILTINS],
     ['net', 'tls', 'dns', 'dns/promises', 'crypto', 'stream', 'os', 'zlib', 'module'],
   );
+  assert.deepEqual([...STORAGE_NODE_BUILTINS], ['fs', 'fs/promises', 'crypto']);
   assert.equal(Object.isFrozen(SCAN_PROFILES), true);
   assert.equal(Object.isFrozen(DRIVER_NODE_BUILTINS), true);
+  assert.equal(Object.isFrozen(STORAGE_NODE_BUILTINS), true);
   assert.equal(scan('export default {};', { profile: undefined }).ok, true);
+});
+
+const STORAGE = { profile: 'storage' };
+const STORAGE_SOURCES = [
+  ["import fs from 'node:fs';", 'forbidden-import'],
+  ["import { open } from 'node:fs/promises';", 'forbidden-import'],
+  ["import crypto from 'node:crypto';", 'bare-specifier'],
+];
+
+test('without a profile the storage imports are refused, as before', () => {
+  for (const [source, rule] of STORAGE_SOURCES) assert.deepEqual(rules(source), [rule], source);
+});
+
+test('the storage profile accepts fs, fs/promises and crypto', () => {
+  for (const [source] of STORAGE_SOURCES) assert.deepEqual(rules(source, STORAGE), [], source);
+  assert.equal(
+    scan(
+      "import fs from 'node:fs';\nimport crypto from 'node:crypto';\nimport { open } from 'node:fs/promises';",
+      STORAGE,
+    ).ok,
+    true,
+  );
+});
+
+test('the storage profile still refuses other dangerous imports and a non-storage plugin importing fs is refused', () => {
+  const still = [
+    ["import cp from 'node:child_process';", ['forbidden-import']],
+    ["import net from 'node:net';", ['forbidden-import']],
+    ["import http from 'node:http';", ['forbidden-import']],
+    ["import { Worker } from 'node:worker_threads';", ['forbidden-import']],
+    ["import vm from 'node:vm';", ['forbidden-import']],
+    ['const x = process.env.X;', ['process-env']],
+    ["eval('1');", ['eval']],
+    ["fetch('https://x.test');", ['direct-fetch']],
+  ];
+  for (const [source, expected] of still) assert.deepEqual(rules(source, STORAGE), expected, source);
+  assert.deepEqual(rules("import fs from 'node:fs';"), ['forbidden-import']);
+  assert.deepEqual(rules("import fs from 'node:fs';", DRIVER), ['forbidden-import']);
 });

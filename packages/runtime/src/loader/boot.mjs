@@ -163,7 +163,12 @@ export function createPluginBoot(options) {
     }
     checkSdkRange(entry, manifest, sdkVersion);
     const { reg, source, file, sha256 } = readBundle(entry, manifest, manifestBytes);
-    const profile = manifest.type === 'database' && entry.source === 'image' ? 'database-driver' : undefined;
+    const profile =
+      entry.source === 'image' && manifest.type === 'database'
+        ? 'database-driver'
+        : entry.source === 'image' && manifest.type === 'file-storage'
+          ? 'storage'
+          : undefined;
     const scanned = scanBundle(entry, manifest, source, { profile });
     for (const warning of scanned.warnings) log.warn('plugin_scan_warning', { plugin: entry.name, warning });
     const own = new Set(policyList(manifest));
