@@ -24,7 +24,7 @@ can pick it up where another one stopped.
 | `authorized` | Every tender holds funds. The provider reference (`provider_ref`) and the provider's answer (`payment_status`) are on the row. |
 | `placed` | The order exists; `order_id` points at it. |
 | `failed` | The attempt ended; `error_code` says why. Repeating the request answers the same error. |
-| `abandoned` | Marked as left unfinished; it can still be completed. |
+| `abandoned` | The provider session was never paid and outlived its lifetime; reconciliation gave the stock back. |
 
 A checkout runs in two halves:
 
@@ -57,7 +57,9 @@ From `authorized`, completion:
    total with that same amount; any difference ends the attempt `amount_mismatch`;
 2. lengthens the stock hold, or, when the hold expired, takes the stock again once under the key
    `<attempt id>:hold` (stored as `hold_id`); stock that cannot be taken again ends the attempt `hold_expired`;
-3. places the order, commits the hold and emits `order.placed`, each step once.
+3. places the order, commits the hold and emits `order.placed`, each step once. Two callers finishing the same
+   attempt at the same time (the browser and a provider event, say) both reach this step; the attempt's `emitted`
+   flag is claimed with a versioned update before the event is written, so only one of them announces the order.
 
 `amount_mismatch` and `hold_expired` reach the caller as `conflict` with the reason in `details.reason`.
 
@@ -80,7 +82,65 @@ concurrent caller from placing the order. When a step fails, the failed row and 
 (attempt, tender, provider, step and error code; never provider payloads) are written, and the attempt stays
 `authorized` with its `undo_reason`. Completing the attempt again, from the browser, a provider event or a
 reconciliation pass, runs the remaining steps; once every step succeeds the hold is released and the attempt
-ends `failed` with the reason.
+ends `failed` with the reason. Two callers running the same undo at once share the ledger rows: both may call the
+provider (void, capture and a keyed refund are safe to repeat), and a result one of them already wrote stands.
+
+## Reconciliation
+
+A paid checkout can be left without an order: the browser closed the tab after paying, the provider event never
+arrived, or the process stopped between the authorization and the order. The orders plugin runs the job
+`reconcile-checkouts` every 60 seconds to finish those attempts. Each run:
+
+- looks at attempts in `authorized` or `session_open` whose last change is older than the store setting
+  `reconcile_after_seconds` (default 120 seconds), so a checkout that is still moving is left to its own request;
+- resolves at most 100 attempts; the next run takes the rest;
+- finishes an `authorized` attempt through the same completion the browser uses, so it places one order, or undoes
+  the payment when the stock is gone or the amount no longer matches, and repeats an undo that did not finish;
+- asks the provider's `getStatus` for a `session_open` attempt: `authorized` or `captured` is recorded and finished
+  as above, `declined` or `canceled` ends the attempt `failed` and gives the stock back, and `created` or
+  `requires_action` older than the 30-minute session lifetime moves the attempt to `abandoned` and gives the stock
+  back;
+- leaves `placed`, `failed` and `abandoned` attempts alone, so a second run changes nothing;
+- records an attempt it could not resolve in the audit log as `plugin.orders.reconcile_failed` with the error code, and
+  carries on with the others; the next run tries that attempt again.
+
+The same work is offered as the service `reconcile_checkouts`, which takes an optional `now` (an ISO time) so tests
+can run it as if time had passed. The host has no "run this job now" call.
+
+## Races the Checkout Survives
+
+Three races are proven on PostgreSQL by tests that drive a test-only payment provider whose `authorize` waits on a
+gate the test opens:
+
+| Race | What happens | Outcome |
+|------|--------------|---------|
+| The webhook arrives before the browser returns | The browser's complete call is waiting inside the provider when the provider's signed status event comes in and finishes the attempt. The browser call then returns. | Exactly one order, one authorization row in the ledger, one `order.placed` event, and the browser gets that same order. |
+| The stock hold expires during authorization | While the provider is still authorizing, the hold expires and another cart takes the last unit. | No order. The payment is voided, or captured and refunded when the provider cannot void. The other cart keeps its stock. |
+| The process is killed after authorization | A second process authorizes, writes the authorization onto the attempt and is killed with SIGKILL before an order exists. After a restart the reconciliation job runs. | Exactly one order when the stock can be held again, or no order and a voided payment when it cannot. Never both. |
+
+## Webhook Signature and Replay Rules
+
+A provider plugin's webhook is a public route, so everything it acts on must be proven to come from the provider:
+
+- The request carries a timestamp and a signature: an HMAC-SHA256 over `<timestamp>.<raw body>`, computed with
+  `sdk.crypto.hmac` and a secret setting, and compared with `sdk.crypto.compare`. A missing signature, a wrong one,
+  or a signature over a different body is refused and changes nothing.
+- An event whose timestamp is too far from the current time is refused as stale, so a captured request cannot be
+  replayed later. The test provider allows five minutes; a real provider uses the tolerance its provider documents.
+- A signed event is applied once: one `data.batch` with a `row_absent` precondition on the event id stores the event
+  and the new session status together, and a repeat is acknowledged without changing anything. The orders plugin
+  then claims the resulting `payment.status_changed` once, as described under Provider Events.
+
+## Running the Race Tests
+
+```sh
+npm run test:races
+```
+
+The race tests need PostgreSQL: set `PG_TEST_URL` to a database the tests may create databases in, and
+`PG_PLUGIN_BUNDLE` to the built PostgreSQL database plugin. They run one file at a time, because each one depends
+on timing inside a single kernel. Without PostgreSQL they are reported as skipped, which means not run; it never
+counts as a pass. `npm run test:e2e` runs them after the other end-to-end tests.
 
 ## Provider Events
 
