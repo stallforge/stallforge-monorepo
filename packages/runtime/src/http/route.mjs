@@ -12,11 +12,12 @@ function normalizePolicy(policy, id) {
   const keys = typeof policy === 'object' && !Array.isArray(policy) ? Object.keys(policy) : [];
   if (keys.length === 1 && PERMISSION.test(policy.permission)) return Object.freeze({ permission: policy.permission });
   if (keys.length === 1 && policy.authenticated === true) return Object.freeze({ authenticated: true });
+  if (keys.length === 1 && policy.publishable === true) return Object.freeze({ publishable: true });
   if (keys.length === 2 && policy.public === true && PUBLIC_REASON.test(policy.reason)) {
     return Object.freeze({ public: true, reason: policy.reason });
   }
   throw new TypeError(
-    `${id}: policy must be { permission }, { authenticated: true } or { public: true, reason: 'setup|sign-in|health|webhook: text' }`,
+    `${id}: policy must be { permission }, { authenticated: true }, { publishable: true } or { public: true, reason: 'setup|sign-in|health|webhook: text' }`,
   );
 }
 
@@ -45,26 +46,12 @@ export function defineRoute(definition) {
     authenticate,
     gateExempt,
     rateLimit,
+    embed,
+    publicFields,
   } = definition ?? {};
   const id = `${String(method)} ${String(path)}`;
   const bad = (why) => new TypeError(`${id}: ${why}`);
   if (gateExempt !== undefined && typeof gateExempt !== 'boolean') throw bad('gateExempt must be a boolean');
-  let frozenRateLimit;
-  if (rateLimit !== undefined) {
-    if (
-      rateLimit === null ||
-      typeof rateLimit !== 'object' ||
-      !Number.isInteger(rateLimit.capacity) ||
-      rateLimit.capacity < 1 ||
-      rateLimit.capacity > 10_000 ||
-      !Number.isInteger(rateLimit.per_second) ||
-      rateLimit.per_second < 1 ||
-      rateLimit.per_second > 1000
-    ) {
-      throw bad('rateLimit must be { capacity: 1..10000, per_second: 1..1000 }');
-    }
-    frozenRateLimit = Object.freeze({ capacity: rateLimit.capacity, per_second: rateLimit.per_second });
-  }
   if (!METHODS.includes(method)) throw bad(`method must be one of ${METHODS.join(', ')}`);
   if (
     typeof path !== 'string' ||
@@ -108,6 +95,47 @@ export function defineRoute(definition) {
   if (!['schema', 'json', 'raw'].includes(bodyMode)) throw bad('bodyMode must be schema, json or raw');
   if (bodyMode !== 'schema' && schema.body !== undefined)
     throw bad('a route with bodyMode json or raw cannot also declare a body schema');
+
+  const normalizedPolicy = normalizePolicy(policy, id);
+  const publishable = normalizedPolicy?.publishable === true;
+  if (embed !== undefined && typeof embed !== 'boolean') throw bad('embed must be a boolean');
+  if (embed === true && !(publishable && method === 'GET'))
+    throw bad('embed is only allowed on a publishable GET route');
+  if (publicFields !== undefined && !publishable) throw bad('publicFields is only allowed on a publishable route');
+  if (publishable) {
+    if (bodyMode === 'raw') throw bad('a publishable route cannot use bodyMode raw');
+    // An embed route returns bytes, so it has no JSON to filter. Every other publishable route filters its answer.
+    if (publicFields === undefined ? embed !== true : typeof publicFields !== 'function')
+      throw bad('a publishable route needs a publicFields filter function');
+  }
+
+  let frozenRateLimit;
+  if (rateLimit !== undefined) {
+    if (publishable && typeof rateLimit === 'number') {
+      if (!Number.isInteger(rateLimit) || rateLimit < 1 || rateLimit > 10_000) {
+        throw bad('rateLimit must be an integer from 1 to 10000');
+      }
+      frozenRateLimit = Object.freeze({ capacity: rateLimit, per_second: rateLimit });
+    } else if (
+      rateLimit === null ||
+      typeof rateLimit !== 'object' ||
+      !Number.isInteger(rateLimit.capacity) ||
+      rateLimit.capacity < 1 ||
+      rateLimit.capacity > 10_000 ||
+      !Number.isInteger(rateLimit.per_second) ||
+      rateLimit.per_second < 1 ||
+      rateLimit.per_second > (publishable ? 10_000 : 1000)
+    ) {
+      throw bad(
+        publishable
+          ? 'rateLimit must be an integer 1..10000 or { capacity: 1..10000, per_second: 1..10000 }'
+          : 'rateLimit must be { capacity: 1..10000, per_second: 1..1000 }',
+      );
+    } else {
+      frozenRateLimit = Object.freeze({ capacity: rateLimit.capacity, per_second: rateLimit.per_second });
+    }
+  }
+
   for (const n of names) if (!(n in (params.properties ?? {}))) throw bad(`the params schema does not describe :${n}`);
   return Object.freeze({
     [ROUTE]: true,
@@ -115,7 +143,9 @@ export function defineRoute(definition) {
     method,
     path,
     stages: Object.freeze([...stages]),
-    policy: normalizePolicy(policy, id),
+    policy: normalizedPolicy,
+    embed: embed === true,
+    publicFields,
     schema: Object.freeze({ params, query, body: schema.body }),
     handler,
     idempotency: mode,

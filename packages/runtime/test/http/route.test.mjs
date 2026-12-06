@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRouteLayer } from '../../src/http/layer.mjs';
 import { defineRoute, isRoute } from '../../src/http/route.mjs';
+import { call, makeLayer } from './helpers.mjs';
 
-const handler = async () => ({ body: {} });
+const handler = async () => ({ body: { id: 1, secret: 'x' } });
 const base = { method: 'GET', path: '/r/x', stages: ['system'], handler };
+const keep = (value) => value;
 
 test('missing policy is null; the three forms are accepted', () => {
   assert.equal(defineRoute({ ...base }).policy, null);
@@ -18,6 +20,94 @@ test('missing policy is null; the three forms are accepted', () => {
   );
   assert.equal(isRoute(defineRoute(base)), true);
   assert.equal(isRoute({}), false);
+});
+
+test('publishable is a fourth explicit policy form', () => {
+  const route = defineRoute({ ...base, policy: { publishable: true }, publicFields: keep });
+  assert.deepEqual(route.policy, { publishable: true });
+  assert.equal(route.embed, false);
+  assert.equal(route.publicFields, keep);
+});
+
+test('policy shapes that only look like publishable are refused', () => {
+  const bad = [
+    { publishable: false },
+    { publishable: 'true' },
+    { publishable: true, extra: 1 },
+    { publishable: true, public: true },
+    { publishable: true, permission: 'orders:read' },
+  ];
+  for (const policy of bad) assert.throws(() => defineRoute({ ...base, policy, publicFields: keep }), TypeError);
+});
+
+test('a publishable route needs a field filter, unless it is an embed route that returns bytes', () => {
+  assert.throws(() => defineRoute({ ...base, policy: { publishable: true } }), /publicFields/);
+  assert.throws(() => defineRoute({ ...base, policy: { publishable: true }, publicFields: 'id' }), /publicFields/);
+  assert.equal(defineRoute({ ...base, policy: { publishable: true }, embed: true }).embed, true);
+});
+
+test('embed needs a publishable GET route', () => {
+  assert.throws(() => defineRoute({ ...base, policy: { authenticated: true }, embed: true }), /embed/);
+  assert.throws(
+    () =>
+      defineRoute({
+        ...base,
+        method: 'POST',
+        path: '/r/p',
+        policy: { publishable: true },
+        publicFields: keep,
+        embed: true,
+      }),
+    /embed/,
+  );
+  assert.throws(
+    () => defineRoute({ ...base, policy: { publishable: true }, publicFields: keep, embed: 'yes' }),
+    /embed/,
+  );
+});
+
+test('publishable with a raw body is refused', () => {
+  assert.throws(
+    () =>
+      defineRoute({
+        ...base,
+        method: 'POST',
+        path: '/r/p',
+        policy: { publishable: true },
+        publicFields: keep,
+        bodyMode: 'raw',
+      }),
+    /raw/,
+  );
+});
+
+test('publicFields on a route that is not publishable is refused', () => {
+  assert.throws(() => defineRoute({ ...base, policy: { authenticated: true }, publicFields: keep }), /publicFields/);
+});
+
+test('a publishable rateLimit must be an integer from 1 to 10000', () => {
+  assert.deepEqual(
+    defineRoute({ ...base, policy: { publishable: true }, publicFields: keep, rateLimit: 60 }).rateLimit,
+    { capacity: 60, per_second: 60 },
+  );
+  for (const bad of [0, -1, 1.5, 10001]) {
+    assert.throws(
+      () => defineRoute({ ...base, policy: { publishable: true }, publicFields: keep, rateLimit: bad }),
+      /rateLimit/,
+    );
+  }
+});
+
+test('a publishable route fails closed without the gate', async () => {
+  const route = defineRoute({
+    ...base,
+    path: '/store/things',
+    policy: { publishable: true },
+    publicFields: keep,
+  });
+  const { layer } = makeLayer([route]);
+  const response = await call(layer, 'GET', '/store/things');
+  assert.equal(response.status, 401);
 });
 
 test('malformed declarations throw TypeError', () => {
