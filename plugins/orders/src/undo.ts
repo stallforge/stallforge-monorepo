@@ -5,7 +5,7 @@
 // Never stores or announces tokens, provider payloads or signatures.
 import type { Plain } from '#sdk';
 import type { OrdersSdk, Row } from './transitions.ts';
-import { codeOf, record, str, text } from './types.ts';
+import { codeOf, isRace, record, str, text } from './types.ts';
 
 export type UndoInput = {
   attempt_id: string;
@@ -38,13 +38,29 @@ async function announce(sdk: OrdersSdk, input: UndoInput, step: UndoStep, code: 
   });
 }
 
-async function settle(sdk: OrdersSdk, row: Row, status: StepStatus, code: string | null): Promise<void> {
-  await sdk.data.update({
-    table: 'payments',
-    id: row.id,
-    patch: { status, error_code: code },
-    expected_version: row.version,
-  });
+/**
+ * Writes the step's result and answers the result that stands. Two callers undoing the same payment at once share
+ * one row: when the other one already wrote a final result, that result stands; a pending or failed row is overwritten.
+ */
+async function settle(sdk: OrdersSdk, row: Row, status: StepStatus, code: string | null): Promise<StepStatus> {
+  let current = row;
+  for (let tries = 0; tries < 3; tries += 1) {
+    try {
+      await sdk.data.update({
+        table: 'payments',
+        id: current.id,
+        patch: { status, error_code: code },
+        expected_version: current.version,
+      });
+      return status;
+    } catch (error) {
+      if (!isRace(error)) throw error;
+    }
+    current = await sdk.data.get({ table: 'payments', id: current.id });
+    const stored = text(current, 'status');
+    if (stored === 'succeeded' || stored === 'not_supported') return stored;
+  }
+  throw Object.assign(new Error('the undo step kept changing'), { code: 'conflict' });
 }
 
 async function runStep(
@@ -78,16 +94,12 @@ async function runStep(
     await call();
   } catch (error) {
     const code = codeOf(error);
-    if (step === 'void' && code === 'not_supported') {
-      await settle(sdk, claimed.row, 'not_supported', code);
-      return 'not_supported';
-    }
-    await settle(sdk, claimed.row, 'failed', code);
-    await announce(sdk, input, step, code);
-    return 'failed';
+    if (step === 'void' && code === 'not_supported') return settle(sdk, claimed.row, 'not_supported', code);
+    const stands = await settle(sdk, claimed.row, 'failed', code);
+    if (stands === 'failed') await announce(sdk, input, step, code);
+    return stands;
   }
-  await settle(sdk, claimed.row, 'succeeded', null);
-  return 'succeeded';
+  return settle(sdk, claimed.row, 'succeeded', null);
 }
 
 export async function undoPayment(sdk: OrdersSdk, input: UndoInput): Promise<UndoOutcome> {

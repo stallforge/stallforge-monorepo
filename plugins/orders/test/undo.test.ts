@@ -116,6 +116,38 @@ describe('undoPayment', () => {
     );
   });
 
+  for (const voidSupported of [true, false]) {
+    test(`two callers undoing the same payment at once both finish (void supported: ${voidSupported})`, async () => {
+      const s = authorized();
+      s.provider.voidSupported = voidSupported;
+      // Both callers reach each provider call before either one writes its step's result.
+      const slots = s.sdk.slots as { call: (input: { handler: string }) => Promise<unknown> };
+      const call = slots.call;
+      const arrived = new Map<string, number>();
+      const waiting = new Map<string, () => void>();
+      slots.call = async (request) => {
+        const seen = (arrived.get(request.handler) ?? 0) + 1;
+        arrived.set(request.handler, seen);
+        if (seen === 1) await new Promise<void>((resolve) => waiting.set(request.handler, resolve));
+        else waiting.get(request.handler)?.();
+        return call(request);
+      };
+      const outcome = voidSupported ? 'voided' : 'refunded';
+      assert.deepEqual(await Promise.all([undoPayment(s.sdk, input), undoPayment(s.sdk, input)]), [
+        { outcome, step: null },
+        { outcome, step: null },
+      ]);
+      const settled = (await undoRows(s)).map((row) => `${row.op_key}=${row.status}`).sort();
+      assert.deepEqual(
+        settled,
+        voidSupported
+          ? ['undo-void:att-1:0=succeeded']
+          : ['undo-capture:att-1:0=succeeded', 'undo-refund:att-1:0=succeeded', 'undo-void:att-1:0=not_supported'],
+      );
+      assert.equal(s.provider.refunds.size, voidSupported ? 0 : 1, 'one refund under its key');
+    });
+  }
+
   test('a status read that fails after an unsupported void is announced and nothing is captured', async () => {
     const s = authorized();
     s.provider.voidSupported = false;
