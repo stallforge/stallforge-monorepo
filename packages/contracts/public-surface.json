@@ -47,7 +47,7 @@
       "id": "file:schemas/slot-shape.schema.json",
       "kind": "contract-file",
       "path": "schemas/slot-shape.schema.json",
-      "signature_hash": "4a4f8605f514fc1452428d98144d02b22aa813e3d3cb589d97578c0fd5739191",
+      "signature_hash": "375bc655fc8c33706a703514cba5cbd43ccc5e9623d195c3b2902130b5957526",
       "stability": "experimental"
     },
     {
@@ -152,7 +152,7 @@
       "id": "file:slot-shapes/payment.json",
       "kind": "contract-file",
       "path": "slot-shapes/payment.json",
-      "signature_hash": "635146f66154e7e9d2ef03e07af35c85b54dfe6066cead0ccbf24305ab558390",
+      "signature_hash": "9e9b49a1d0ec4feae5b7bb2b52b01af3d17d4338c07784930a2db167d9cce0ae",
       "stability": "experimental"
     },
     {
@@ -194,7 +194,7 @@
       "id": "file:slots.json",
       "kind": "contract-file",
       "path": "slots.json",
-      "signature_hash": "98fef32c64d5763ff1c26621bd3bf237642aaebf18e6962270fc08bf8ca33478",
+      "signature_hash": "2cc34446817c277ae9940f78dc7ea064df4d67defcd5cee18241b7be5d394e23",
       "stability": "experimental"
     },
     {
@@ -334,7 +334,7 @@
       "id": "file:specs/slot-payment.md",
       "kind": "contract-file",
       "path": "specs/slot-payment.md",
-      "signature_hash": "fbe28eec7eebeeb50b75acd8124c6c069d538d15adad58d0384d2699140bb20d",
+      "signature_hash": "364ccc92184db0c4f141945a5ea127252f308589b76152c8cc770d4cba6053bf",
       "stability": "experimental"
     },
     {

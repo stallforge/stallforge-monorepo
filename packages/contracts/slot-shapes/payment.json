@@ -1,7 +1,7 @@
 {
   "format": 1,
   "slot": "payment",
-  "contract_version": "0.2.0",
+  "contract_version": "0.3.0",
   "summary": "A payment provider. Several can be active at once and the host picks one per order by plugin name.",
   "handlers": [
     {
@@ -253,6 +253,171 @@
           "expect": { "error": "not_found" }
         },
         { "handler": "getStatus", "input": { "session_id": "does-not-exist" }, "expect": { "error": "not_found" } }
+      ]
+    },
+    {
+      "id": "create-session-is-idempotent-per-order",
+      "summary": "createSession called twice with the same order_id returns the same session_id.",
+      "steps": [
+        {
+          "as": "first",
+          "handler": "createSession",
+          "input": { "order_id": "o-idem", "amount": "1000", "currency": "USD", "capture_method": "automatic" },
+          "expect": { "output": {} }
+        },
+        {
+          "handler": "createSession",
+          "input": { "order_id": "o-idem", "amount": "1000", "currency": "USD", "capture_method": "automatic" },
+          "expect": { "output": { "session_id": { "$step": "first.session_id" } } }
+        }
+      ]
+    },
+    {
+      "id": "capture-above-authorized-fails-bad-input",
+      "summary": "capture with an amount above the authorized amount fails with bad_input.",
+      "steps": [
+        {
+          "as": "made",
+          "handler": "createSession",
+          "input": { "order_id": "o-over-capture", "amount": "1000", "currency": "USD", "capture_method": "manual" },
+          "expect": { "output": {} }
+        },
+        {
+          "handler": "authorize",
+          "input": {
+            "session_id": { "$step": "made.session_id" },
+            "provider_payload": { "payment_id": "pay_1", "signature": "sig_1" }
+          },
+          "expect": { "output": { "status": "authorized" } }
+        },
+        {
+          "handler": "capture",
+          "input": { "session_id": { "$step": "made.session_id" }, "amount": "1001" },
+          "expect": { "error": "bad_input" }
+        }
+      ]
+    },
+    {
+      "id": "refund-is-idempotent-per-refund-key",
+      "summary": "refund with the same refund_key twice returns the first result.",
+      "steps": [
+        {
+          "as": "made",
+          "handler": "createSession",
+          "input": { "order_id": "o-refund-idem", "amount": "1000", "currency": "USD", "capture_method": "manual" },
+          "expect": { "output": {} }
+        },
+        {
+          "handler": "authorize",
+          "input": {
+            "session_id": { "$step": "made.session_id" },
+            "provider_payload": { "payment_id": "pay_1", "signature": "sig_1" }
+          },
+          "expect": { "output": { "status": "authorized" } }
+        },
+        {
+          "handler": "capture",
+          "input": { "session_id": { "$step": "made.session_id" }, "amount": "1000" },
+          "expect": { "output": { "status": "captured", "captured": "1000" } }
+        },
+        {
+          "as": "first",
+          "handler": "refund",
+          "input": { "session_id": { "$step": "made.session_id" }, "amount": "400", "refund_key": "rk-idem-1" },
+          "expect": { "output": { "refunded": "400" } }
+        },
+        {
+          "handler": "refund",
+          "input": { "session_id": { "$step": "made.session_id" }, "amount": "400", "refund_key": "rk-idem-1" },
+          "expect": { "output": { "status": { "$step": "first.status" }, "refunded": { "$step": "first.refunded" } } }
+        }
+      ]
+    },
+    {
+      "id": "refund-above-captured-fails-refund-rejected",
+      "summary": "refund above the captured amount fails with refund_rejected.",
+      "steps": [
+        {
+          "as": "made",
+          "handler": "createSession",
+          "input": { "order_id": "o-over-refund", "amount": "1000", "currency": "USD", "capture_method": "manual" },
+          "expect": { "output": {} }
+        },
+        {
+          "handler": "authorize",
+          "input": {
+            "session_id": { "$step": "made.session_id" },
+            "provider_payload": { "payment_id": "pay_1", "signature": "sig_1" }
+          },
+          "expect": { "output": { "status": "authorized" } }
+        },
+        {
+          "handler": "capture",
+          "input": { "session_id": { "$step": "made.session_id" }, "amount": "1000" },
+          "expect": { "output": { "status": "captured", "captured": "1000" } }
+        },
+        {
+          "handler": "refund",
+          "input": { "session_id": { "$step": "made.session_id" }, "amount": "1001", "refund_key": "rk-over-1" },
+          "expect": { "error": "refund_rejected" }
+        }
+      ]
+    },
+    {
+      "id": "void-authorized-cancels-or-not-supported",
+      "summary": "voidPayment on an authorized session cancels or fails with not_supported.",
+      "steps": [
+        {
+          "as": "made",
+          "handler": "createSession",
+          "input": { "order_id": "o-void-auth", "amount": "1000", "currency": "USD", "capture_method": "manual" },
+          "expect": { "output": {} }
+        },
+        {
+          "handler": "authorize",
+          "input": {
+            "session_id": { "$step": "made.session_id" },
+            "provider_payload": { "payment_id": "pay_1", "signature": "sig_1" }
+          },
+          "expect": { "output": { "status": "authorized" } }
+        },
+        {
+          "handler": "voidPayment",
+          "input": { "session_id": { "$step": "made.session_id" } },
+          "expect": {
+            "any_of": [{ "output": { "status": "canceled" } }, { "error": "not_supported" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "authorize-without-usable-credentials-never-captures",
+      "summary": "authorize with no usable token and no provider payload never answers captured.",
+      "steps": [
+        {
+          "as": "no_creds",
+          "handler": "createSession",
+          "input": { "order_id": "o-no-creds", "amount": "1000", "currency": "USD", "capture_method": "automatic" },
+          "expect": { "output": {} }
+        },
+        {
+          "handler": "authorize",
+          "input": { "session_id": { "$step": "no_creds.session_id" } },
+          "expect": { "error": "bad_input" }
+        },
+        {
+          "as": "bad_tok",
+          "handler": "createSession",
+          "input": { "order_id": "o-bad-tok", "amount": "1000", "currency": "USD", "capture_method": "automatic" },
+          "expect": { "output": {} }
+        },
+        {
+          "handler": "authorize",
+          "input": { "session_id": { "$step": "bad_tok.session_id" }, "token": "tok_unusable" },
+          "expect": {
+            "any_of": [{ "not_output": { "status": "captured" } }, { "error": "bad_input" }]
+          }
+        }
       ]
     }
   ]

@@ -137,8 +137,9 @@ test('fake payment: the provider tokens map onto the contract, and capture then 
   const loaded = await loadPlugin({ dir: paymentDir, ...fixture });
   assert.equal(loaded.state, 'active', loaded.errors.join('; '));
   const call = (handler, input) => fixture.host.callHandler('fake-payment', handler, input);
+  let nextOrder = 1;
   const session = (method = 'automatic') =>
-    call('createSession', { order_id: 'o1', amount: '1000', currency: 'USD', capture_method: method });
+    call('createSession', { order_id: `o${nextOrder++}`, amount: '1000', currency: 'USD', capture_method: method });
   const refused = (code) => (error) => error.code === code;
 
   const declined = await session();
@@ -352,4 +353,62 @@ test('a network option that is not a plain object of fetchImpl and allowLoopback
       JSON.stringify(bad),
     );
   }
+});
+
+test('shape cases support not_output and any_of branches', async () => {
+  const dir = makePluginDir({
+    manifest: baseManifest({
+      name: 'expect-probe',
+      type: 'database',
+      entry: 'index.mjs',
+      slots: [{ slot: 'database', mode: 'exclusive' }],
+    }),
+    files: {
+      'index.mjs': `export default { async activate() {}, async dispose() {} };
+export const handlers = {
+  async ping(input) {
+    if (input.connection?.local === true) throw Object.assign(new Error('nope'), { code: 'bad_input' });
+    return { ok: true, latency_ms: 4 };
+  },
+};`,
+    },
+  });
+  const base = defineSuite('database');
+  const ping = { ...base.shape.handlers.find((h) => h.name === 'ping'), output: { ok: 'bool', latency_ms: 'int:0' } };
+  const runCase = (steps) =>
+    runPluginCases(
+      {
+        ...base,
+        handlers: ['ping'],
+        shape: { ...base.shape, handlers: [ping] },
+        cases: [{ id: 'branch-probe', summary: 'checks expect branch variants', steps }],
+        extraCases: [],
+      },
+      dir,
+    );
+
+  const ok = await runCase([
+    { handler: 'ping', input: {}, expect: { not_output: { ok: false } } },
+    {
+      handler: 'ping',
+      input: {
+        connection: {
+          runtime_url: 'postgresql://app_runtime@db.invalid/shop',
+          pooled: false,
+          tls_mode: 'verify-full',
+          local: true,
+        },
+      },
+      expect: { any_of: [{ output: { ok: true } }, { error: 'bad_input' }] },
+    },
+  ]);
+  assert.equal(ok.find((item) => item.id === 'case:branch-probe').status, 'pass');
+
+  const badNot = await runCase([{ handler: 'ping', input: {}, expect: { not_output: { ok: true } } }]);
+  assert.equal(badNot.find((item) => item.id === 'case:branch-probe').status, 'fail');
+
+  const badAny = await runCase([
+    { handler: 'ping', input: {}, expect: { any_of: [{ output: { ok: false } }, { error: 'bad_input' }] } },
+  ]);
+  assert.equal(badAny.find((item) => item.id === 'case:branch-probe').status, 'fail');
 });

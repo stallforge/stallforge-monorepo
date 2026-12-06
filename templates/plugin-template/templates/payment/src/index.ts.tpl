@@ -63,6 +63,17 @@ function patchFor(row, event) {
   return { status: 'captured', captured };
 }
 
+async function refundedSoFar(ctx, sessionId) {
+  let total = 0n;
+  let cursor = null;
+  do {
+    const page = await ctx.sdk.data.list({ table: 'refunds', where: { session_id: sessionId }, limit: 200, cursor });
+    for (const item of page.items) total += BigInt(String(item.amount));
+    cursor = page.next_cursor;
+  } while (cursor);
+  return total;
+}
+
 export default {
   async activate() {},
   async dispose() {},
@@ -76,22 +87,31 @@ export const handlers = {
     }
     const suffix = (await ctx.sdk.crypto.random_bytes({ length: 9 })).replace(/[^A-Za-z0-9]/g, 'x');
     const orderId = String(input.order_id);
-    const row = await ctx.sdk.data.insert({
+    const currency = String(input.currency);
+    const captureMethod = input.capture_method === 'manual' ? 'manual' : 'automatic';
+    const made = await ctx.sdk.data.insert_if_absent({
       table: 'sessions',
+      key: ['order_id'],
       row: {
         session_id: `ps_${suffix}`,
         order_id: orderId,
         status: 'created',
         amount: input.amount,
-        currency: String(input.currency),
-        capture_method: input.capture_method === 'manual' ? 'manual' : 'automatic',
+        currency,
+        capture_method: captureMethod,
         captured: '0',
       },
     });
-    await ctx.sdk.events.emit('payment.status_changed', { session_id: row.session_id, status: 'created' });
+    const row = made.row;
+    if (row.amount !== input.amount || row.currency !== currency) {
+      throw fail('conflict', 'this order already has a payment session with different details');
+    }
+    if (made.inserted) {
+      await ctx.sdk.events.emit('payment.status_changed', { session_id: row.session_id, status: 'created' });
+    }
     return {
       session_id: row.session_id,
-      status: 'created',
+      status: row.status,
       client: { order_id: `prov_${orderId}`, key_id: 'pk_test' },
     };
   },
@@ -138,11 +158,45 @@ export const handlers = {
   },
   async refund(input, ctx) {
     const row = await load(ctx, input.session_id);
-    if (row.status !== 'captured') throw fail('refund_rejected', 'only a captured session can be refunded');
-    if (minor(input.amount, 'amount') > minor(row.captured, 'captured'))
+    const amount = String(input.amount);
+    const refundKey = String(input.refund_key);
+    if (refundKey === '') throw fail('bad_input', 'refund needs a refund_key');
+    const prior = await ctx.sdk.data.list({ table: 'refunds', where: { refund_key: refundKey }, limit: 1 });
+    if (prior.items.length > 0) {
+      const first = prior.items[0];
+      if (first.session_id !== row.session_id || first.amount !== amount) {
+        throw fail('conflict', 'this refund_key was already used for another refund');
+      }
+      return { status: first.status, refunded: first.amount };
+    }
+    if (row.status !== 'captured' && row.status !== 'refunded') {
+      throw fail('refund_rejected', 'only a captured session can be refunded');
+    }
+    const wanted = minor(amount, 'amount');
+    const already = await refundedSoFar(ctx, row.session_id);
+    if (wanted + already > minor(row.captured, 'captured')) {
       throw fail('refund_rejected', 'the refund is more than the captured amount');
-    const next = await setStatus(ctx, row, { status: 'refunded' });
-    return { status: next.status, refunded: input.amount };
+    }
+    const nextStatus = wanted + already >= minor(row.captured, 'captured') ? 'refunded' : row.status;
+    const made = await ctx.sdk.data.insert_if_absent({
+      table: 'refunds',
+      key: ['refund_key'],
+      row: {
+        refund_key: refundKey,
+        session_id: row.session_id,
+        amount,
+        status: nextStatus,
+      },
+    });
+    if (!made.inserted) {
+      const existing = made.row;
+      if (existing.session_id !== row.session_id || existing.amount !== amount) {
+        throw fail('conflict', 'this refund_key was already used for another refund');
+      }
+      return { status: existing.status, refunded: existing.amount };
+    }
+    const next = nextStatus === row.status ? row : await setStatus(ctx, row, { status: nextStatus });
+    return { status: next.status, refunded: amount };
   },
   async getStatus(input, ctx) {
     const row = await load(ctx, input.session_id);

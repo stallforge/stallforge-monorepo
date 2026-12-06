@@ -152,6 +152,24 @@ async function withPlugin(dir, { afterLoad, scanProfile, allowRelative, network 
   }
 }
 
+function matchExpectBranch(branch, { rejected, output, outputs }) {
+  if (branch.error !== undefined) {
+    if (rejected === null) return `expected the error ${branch.error} but the call returned an answer`;
+    if (rejected.code !== branch.error)
+      return `expected the error ${branch.error} but got ${rejected.code}: ${rejected.message}`;
+    return null;
+  }
+  if (rejected !== null) return `the call failed with ${rejected.code}: ${rejected.message}`;
+  if (branch.not_output !== undefined) {
+    const forbidden = substitute(branch.not_output, outputs);
+    const mismatch = subsetProblems(forbidden, output);
+    return mismatch.length > 0 ? null : `expected output not to match ${JSON.stringify(forbidden)}`;
+  }
+  const expected = substitute(branch.output, outputs);
+  const mismatch = subsetProblems(expected, output);
+  return mismatch.length > 0 ? mismatch.join('; ') : null;
+}
+
 // One shape case: its steps run in order against one loaded plugin.
 async function runShapeCase(kase, compiled, { fixture, loaded }, inputDefaults) {
   const id = `case:${kase.id}`;
@@ -178,29 +196,36 @@ async function runShapeCase(kase, compiled, { fixture, loaded }, inputDefaults) 
     } catch (error) {
       rejected = error;
     }
-    if (step.expect.error !== undefined) {
-      if (rejected === null)
-        return fail(id, `${label}: expected the error ${step.expect.error} but the call returned an answer`);
-      if (rejected.code !== step.expect.error)
-        return fail(
-          id,
-          `${label}: expected the error ${step.expect.error} but got ${rejected.code}: ${rejected.message}`,
-        );
-      continue;
+    const branches = step.expect.any_of ?? [step.expect];
+    if (rejected === null && branches.some((branch) => branch.error === undefined)) {
+      const outputProblems = handler.outputProblems(output);
+      if (outputProblems.length > 0)
+        return fail(id, `${label}: the output does not fit the shape: ${outputProblems.join('; ')}`);
     }
-    if (rejected !== null) return fail(id, `${label}: the call failed with ${rejected.code}: ${rejected.message}`);
-    const outputProblems = handler.outputProblems(output);
-    if (outputProblems.length > 0)
-      return fail(id, `${label}: the output does not fit the shape: ${outputProblems.join('; ')}`);
-    let expected;
-    try {
-      expected = substitute(step.expect.output, outputs);
-    } catch (error) {
-      return fail(id, `${label}: ${error.message}`);
+    const problems = [];
+    let matched = false;
+    for (const branch of branches) {
+      let problem;
+      try {
+        problem = matchExpectBranch(branch, { rejected, output, outputs });
+      } catch (error) {
+        return fail(id, `${label}: ${error.message}`);
+      }
+      if (problem === null) {
+        matched = true;
+        break;
+      }
+      problems.push(problem);
     }
-    const mismatch = subsetProblems(expected, output);
-    if (mismatch.length > 0) return fail(id, `${label}: ${mismatch.join('; ')}`);
-    if (step.as !== undefined) outputs[step.as] = output;
+    if (!matched) {
+      return fail(
+        id,
+        branches.length === 1
+          ? `${label}: ${problems[0]}`
+          : `${label}: none of any_of matched (${problems.join(' | ')})`,
+      );
+    }
+    if (rejected === null && step.as !== undefined) outputs[step.as] = output;
   }
   return pass(id);
 }

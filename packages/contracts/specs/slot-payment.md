@@ -1,4 +1,4 @@
-# Payment slot contract (version 0.2.0, experimental)
+# Payment slot contract (version 0.3.0, experimental)
 
 A payment provider. Several can be active at once and the host picks one per order by plugin name.
 
@@ -61,3 +61,9 @@ All values cross the SDK as plain data. Amounts are strings of integer minor uni
 - `status-after-create`: The stored record repeats what the session was created with.
 - `void-a-new-session`: A session that was never paid can be canceled.
 - `unknown-session-fails-with-not-found`: Every handler that takes a session id refuses an unknown one with a listed code.
+- `create-session-is-idempotent-per-order`: createSession called twice with the same order_id returns the same session_id.
+- `capture-above-authorized-fails-bad-input`: capture with an amount above the authorized amount fails with bad_input.
+- `refund-is-idempotent-per-refund-key`: refund with the same refund_key twice returns the first result.
+- `refund-above-captured-fails-refund-rejected`: refund above the captured amount fails with refund_rejected.
+- `void-authorized-cancels-or-not-supported`: voidPayment on an authorized session cancels or fails with not_supported.
+- `authorize-without-usable-credentials-never-captures`: authorize with no usable token and no provider payload never answers captured.
