@@ -7,7 +7,15 @@
   "sdk": "^0.4.0",
   "entry": "src/index.ts",
   "required": true,
-  "capabilities": ["data:own", "events:emit", "numbers:use", "slots:call", "plugins:call", "settings:read"],
+  "capabilities": [
+    "data:own",
+    "events:emit",
+    "numbers:use",
+    "slots:call",
+    "plugins:call",
+    "settings:read",
+    "audit:write"
+  ],
   "dependencies": [
     {
       "plugin": "cart",
@@ -25,8 +33,24 @@
     }
   ],
   "events": {
-    "emits": ["order.placed"]
+    "emits": ["order.placed", "payment.capture_failed"]
   },
+  "settings": [
+    {
+      "key": "mode",
+      "type": "enum",
+      "values": ["test", "live"],
+      "default": "test",
+      "label": "Store mode"
+    },
+    {
+      "key": "capture_mode",
+      "type": "enum",
+      "values": ["automatic", "on_fulfillment", "manual"],
+      "default": "automatic",
+      "label": "When to capture payment"
+    }
+  ],
   "states": {
     "order": {
       "add": ["draft", "pending", "open", "completed", "canceled"],
@@ -205,6 +229,20 @@
       "method": "POST",
       "path": "/orders/:id/transition",
       "handler": "transition",
+      "policy": "orders:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:id/capture",
+      "handler": "capture",
+      "policy": "orders:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:id/refund",
+      "handler": "refund",
       "policy": "orders:write",
       "idempotency": "required"
     }

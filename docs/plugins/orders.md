@@ -37,3 +37,20 @@ Checkout copies `email`, `billing_address` and `customer_id` (nullable for guest
 `POST /orders/:id/transition` with `{ dimension, to, reason }` (policy `orders:write`, idempotency required) asks `states.check`, then in one `data.batch` updates the order (with a `version_is` precondition), appends an `order_transitions` row and an `order_changes` row. A disallowed pair is `conflict` and writes nothing. A stale version surfaces as `conflict` with `details.reason` equal to `stale_version`.
 
 Every order update goes through one function, `applyOrderChange`. The change ledger is append-only and keyed by `(order_id, seq)`, where `seq` equals the order row version after the change, so values are gapless. The first change row (`seq` 1, kind `placed`) is written right after the order insert; a crash between those steps is repaired on retry by calling `initialChange` once.
+
+## Payment Ledger and Capture Timing
+
+Payments are a ledger of rows with `kind` (`authorization`, `capture`, `refund`, `void`), `provider`, `amount`, `status` and `provider_ref`. An order may hold rows from several providers. Only rows with status `succeeded` count toward totals; the sum of captures minus refunds never goes below zero, and a refund above the captured amount is `bad_input`.
+
+Store settings (changed through the host settings route):
+
+| Key | Values | Default | Effect |
+|-----|--------|---------|--------|
+| `mode` | `test`, `live` | `test` | Every payment `createSession` call carries `test_mode` true when the mode is `test`. |
+| `capture_mode` | `automatic`, `on_fulfillment`, `manual` | `automatic` | When money is captured. |
+
+- **automatic** — capture through the payment slot right after placement, using an idempotent key equal to the attempt id. On failure the order stays `open` / `authorized`, a failed capture row is written, and `payment.capture_failed` is emitted.
+- **manual** — wait for `POST /orders/:id/capture` (optional `amount` for a partial capture).
+- **on_fulfillment** — capture when the fulfillment dimension first reaches `fulfilled` or `shipped`.
+
+`POST /orders/:id/refund` (policy `orders:write`, idempotency required) calls the payment slot `refund` with `refund_key` equal to the Idempotency-Key, writes the ledger row, moves payment to `partially_refunded` or `refunded`, and records an audit entry. Provider payloads are never stored in the ledger.

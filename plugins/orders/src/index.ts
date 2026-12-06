@@ -1,8 +1,16 @@
 import type { Plain, PluginContext, PluginModule } from '#sdk';
 import { asRecord, fail, headersOf, onlyKeys, runCheckout, textOf } from './checkout.ts';
-import { actorOf, type OrdersSdk, parseTransitionBody, transitionOrder } from './transitions.ts';
+import { captureOnFulfillment, captureOrder, refundOrder } from './payments.ts';
+import { actorOf, type OrdersSdk, parseTransitionBody, STATE_COLUMN, transitionOrder } from './transitions.ts';
 
 export { runCheckout, setKillAfter } from './checkout.ts';
+export {
+  captureAfterPlacement,
+  captureOnFulfillment,
+  captureOrder,
+  refundOrder,
+  sessionInput,
+} from './payments.ts';
 export {
   applyOrderChange,
   ensureInitialChange,
@@ -59,13 +67,66 @@ export const handlers = {
     const orderId = textOf(params.id, 'id');
     const parsed = parseTransitionBody(request?.body);
     const actor = actorOf(request as Record<string, unknown>);
-    const order = await transitionOrder(ctx.sdk as unknown as OrdersSdk, {
+    const sdk = ctx.sdk as unknown as OrdersSdk;
+    const before = await sdk.data.get({ table: 'orders', id: orderId });
+    const from = String(before[STATE_COLUMN[parsed.dimension]]);
+    const order = await transitionOrder(sdk, {
       orderId,
       dimension: parsed.dimension,
       to: parsed.to,
       reason: parsed.reason,
       actor,
     });
-    return { status: 200, body: { order: order as unknown as Plain } };
+    // Capture-on-fulfillment runs after the transition commits; a capture error must not roll it back.
+    try {
+      await captureOnFulfillment(sdk, {
+        orderId,
+        dimension: parsed.dimension,
+        from,
+        to: parsed.to,
+      });
+    } catch {
+      // Transition already committed.
+    }
+    const fresh = await sdk.data.get({ table: 'orders', id: orderId });
+    return { status: 200, body: { order: (fresh ?? order) as unknown as Plain } };
+  },
+
+  async capture(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const params = asRecord(request?.params) ?? {};
+    const orderId = textOf(params.id, 'id');
+    const body = asRecord(request?.body) ?? {};
+    onlyKeys(body, ['amount'], 'body');
+    const headers = headersOf(request);
+    const opKey = headers['idempotency-key'];
+    if (!opKey) throw fail('idempotency_key_missing', 'This route needs an Idempotency-Key header.');
+    const amount = body.amount === undefined ? undefined : textOf(body.amount, 'amount');
+    const result = await captureOrder(ctx.sdk as unknown as OrdersSdk, {
+      orderId,
+      amount,
+      opKey,
+      actor: actorOf(request as Record<string, unknown>),
+    });
+    const order = await ctx.sdk.data.get({ table: 'orders', id: orderId });
+    return { status: 200, body: { order: order as unknown as Plain, capture: result as unknown as Plain } };
+  },
+
+  async refund(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const params = asRecord(request?.params) ?? {};
+    const orderId = textOf(params.id, 'id');
+    const body = asRecord(request?.body) ?? {};
+    onlyKeys(body, ['amount'], 'body');
+    const headers = headersOf(request);
+    const refundKey = headers['idempotency-key'];
+    if (!refundKey) throw fail('idempotency_key_missing', 'This route needs an Idempotency-Key header.');
+    const amount = textOf(body.amount, 'amount');
+    const result = await refundOrder(ctx.sdk as unknown as OrdersSdk, {
+      orderId,
+      amount,
+      refundKey,
+      actor: actorOf(request as Record<string, unknown>),
+    });
+    const order = await ctx.sdk.data.get({ table: 'orders', id: orderId });
+    return { status: 200, body: { order: order as unknown as Plain, refund: result as unknown as Plain } };
   },
 };

@@ -1,4 +1,5 @@
 import type { Plain, PluginContext } from '#sdk';
+import { captureAfterPlacement, readCaptureMode, readStoreMode, sessionInput } from './payments.ts';
 import { ensureInitialChange, type OrdersSdk, placementStates } from './transitions.ts';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
@@ -131,16 +132,19 @@ async function ensureAuthorized(
       : String(attempt.payment_session_id);
 
   if (sessionId === null) {
+    const mode = await readStoreMode(ctx.sdk as unknown as OrdersSdk);
+    const captureMode = await readCaptureMode(ctx.sdk as unknown as OrdersSdk);
     const session = (await ctx.sdk.slots.call({
       slot: 'payment',
       handler: 'createSession',
       provider,
-      input: {
-        order_id: attemptId,
+      input: sessionInput({
+        orderId: attemptId,
         amount: snap.total,
         currency: snap.currency,
-        capture_method: 'automatic',
-      },
+        mode,
+        captureMode,
+      }),
     })) as { session_id: string };
     sessionId = String(session.session_id);
     attempt = await patchAttempt(ctx, attempt, {
@@ -407,6 +411,7 @@ async function finalize(ctx: PluginContext, attempt: Row, attemptId: string): Pr
   const orderId = String(current.order_id);
   current = await ensureCommitted(ctx, current, attemptId);
   current = await ensureEmitted(ctx, current, orderId);
+  await captureAfterPlacement(ctx.sdk as unknown as OrdersSdk, { orderId, attemptId });
   return current;
 }
 

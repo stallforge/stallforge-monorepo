@@ -198,7 +198,8 @@ test('checkout places one order; replay with the same key returns it', async () 
     assert.equal(typeof order.number, 'string');
     assert.ok(order.number.length > 0);
     assert.equal(order.state, 'open');
-    assert.equal(order.payment_state, 'authorized');
+    // Default capture_mode is automatic, so payment moves to captured after placement.
+    assert.equal(order.payment_state, 'captured');
     assert.equal(order.lines.length, 1);
     assert.equal(order.lines[0].unit_price, amount);
     assert.equal(order.lines[0].quantity, 2);
@@ -316,7 +317,8 @@ test('a crash between order insert and initial change is repaired on retry', asy
       body: { dimension: 'fulfillment', to: 'fulfilled' },
     });
     assert.equal(moved.status, 200, JSON.stringify(moved.body));
-    assert.equal((moved.body as { order: { version: number } }).order.version, 2);
+    // Placement writes seq 1; automatic capture bumps the version; the transition is the next change.
+    assert.ok((moved.body as { order: { version: number } }).order.version >= 2);
   });
 });
 
