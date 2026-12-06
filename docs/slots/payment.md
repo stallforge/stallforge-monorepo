@@ -7,7 +7,7 @@ order: 10
 
 # Payment slot
 
-A payment provider opens sessions, authorizes, captures, voids and refunds. Several providers can be active; the host picks one per order by plugin name. Field tables and plugin cases live in the generated [payment slot contract](../../packages/contracts/specs/slot-payment.md).
+A payment provider opens sessions, authorizes, captures, voids and refunds. Several providers can be active; the host picks one per order by plugin name. Field tables and plugin cases live in the generated [payment slot contract](../../packages/contracts/specs/slot-payment.md). [Writing a payment plugin](../payment-plugin-guide.md) walks through every handler with the Razorpay plugin as the example.
 
 ## createSession
 

@@ -6,7 +6,7 @@ order: 60
 
 # Razorpay payment plugin
 
-The Razorpay plugin (`plugins/payment-razorpay`) is the reference payment provider: it opens Razorpay's hosted Checkout, so no card data reaches the platform, and it confirms every payment on the server. The API facts it relies on were checked in the Razorpay documentation before any code was written. How it sends Razorpay's integer amounts through the host is described in [Request bodies and the host money rule](#request-bodies-and-the-host-money-rule).
+The Razorpay plugin (`plugins/payment-razorpay`) is the reference payment provider: it opens Razorpay's hosted Checkout, so no card data reaches the platform, and it confirms every payment on the server. The API facts it relies on were checked in the Razorpay documentation before any code was written. How it sends Razorpay's integer amounts through the host is described in [Request bodies and the host money rule](#request-bodies-and-the-host-money-rule). [Writing a payment plugin](../payment-plugin-guide.md) explains each handler of the payment contract with this plugin as the worked example.
 
 ## API facts this plugin relies on
 
@@ -90,3 +90,32 @@ The host refuses a JSON request body that holds a number in a field named `amoun
 The owner chose a narrow, declared host option instead of relying on undocumented form encoding. A plugin manifest may name one of its `network.domains` as `network.integer_amount_host`. Only in JSON request bodies sent to that host may a field named exactly `amount` hold a non-negative safe integer. Floats, negative numbers, other money fields, the date rule, every other host and every answer stay refused as before. The Razorpay plugin declares `api.razorpay.com` for both. The contract change is described in `packages/contracts/rfc/0009-integer-amount-host.md`.
 
 The owner also chose to send the `X-Refund-Idempotency` header on every refund call as a second safeguard next to the plugin's own refund ledger. The header value is derived from the payment contract's `refund_key`, so a retry of the same refund always sends the same key and the same body.
+
+## Setup
+
+1. In the Razorpay dashboard, in test mode, create an API key. You get a key id (`rzp_test_...`) and a key secret. Use a live key (`rzp_live_...`) only for a store whose orders `mode` setting is `live`; the plugin refuses a key that does not match the mode with `not_configured`.
+2. Store the settings. `key_id` is a plain setting, because the storefront needs it to open Checkout. `key_secret`, `webhook_secret` and `api_basic` are secret settings. `api_basic` is the base64 of `<key id>:<key secret>`, which the plugin sends as HTTP Basic authentication; print it with `node plugins/payment-razorpay/tools/encode-credentials.mjs --env-file <path>` (the env file is described under [Live test-mode run](#live-test-mode-run)). There is no admin screen or API route for plugin settings yet; until there is, they are stored through the host's `setSetting` and `setSecret` calls, as the live-run tool does. The plugin is refused at boot until all four are stored, so activate it after storing them.
+3. In the Razorpay dashboard, add a webhook pointing at `https://<your public host>/webhooks/payment-razorpay/razorpay` with a secret you choose (store the same value as `webhook_secret`), and subscribe to `payment.authorized`, `payment.captured`, `payment.failed`, `payment.pending` and `order.paid`. Events the plugin does not use are answered 200 and ignored.
+4. Keep checkout attempt ids short. Checkout opens each tender's session with the order reference `<attempt id>:<tender number>`, and the plugin sends it unchanged as Razorpay's `receipt`, which allows at most 40 characters. The attempt id is the `Idempotency-Key` of the checkout start call; a UUID (36 characters) leaves room for the tender number. A longer reference is refused with `bad_input` before any call to Razorpay.
+5. Refund keys can be any string. The plugin turns each `refund_key` into a UUID-shaped `X-Refund-Idempotency` value with SHA-256, because Razorpay documents a 10-character minimum and a UUID example but no maximum length.
+6. For test payments, use the test cards in Razorpay's documentation, including one that asks for 3-D Secure (the test card page was not fetched for this page, so look it up there).
+
+Only INR is supported. Amounts are paise, as strings of minor units in the platform and integers on the Razorpay wire.
+
+## Live test-mode run
+
+`plugins/payment-razorpay/tools/live-run.mjs` checks the plugin against Razorpay's real test mode. It boots a scratch kernel on the local PostgreSQL test database with the plugin, seeds an INR product and cart, starts checkout, and serves a page on the loopback address that opens Razorpay Checkout. When you pay, it completes the order with the values Checkout returns, then prints the order number, the payment ledger and the plugin's session status, and ends with `result: PASS`. Any failure ends with `result: FAIL` and exit code 1.
+
+1. Create an env file outside every repository, for example `~/secrets/razorpay-test.env`:
+
+   ```
+   RAZORPAY_KEY_ID=rzp_test_...
+   RAZORPAY_KEY_SECRET=...
+   RAZORPAY_WEBHOOK_SECRET=...
+   ```
+
+2. Set `PG_TEST_URL` to the local PostgreSQL test database and `PG_PLUGIN_BUNDLE` to the built database plugin bundle, as for the PostgreSQL tests.
+3. From the monorepo root run `node plugins/payment-razorpay/tools/live-run.mjs --env-file ~/secrets/razorpay-test.env`, open the page it prints, and pay with a 3-D Secure test card, choosing Success on the mock bank page.
+4. To try the webhook path too, expose the kernel webhook URL the tool prints through a tunnel you control, register it in the Razorpay test dashboard, and add `--webhook-wait <seconds>`; the run then fails if no signed event arrives in time. Without the flag, the server-side payment fetch alone confirms the payment. `--pay-timeout <seconds>` (default 600) limits the wait for the payment.
+
+The tool never prints, logs or stores the credentials: every line it and the kernel print is redacted. It refuses to run (exit code 2) without `--env-file`, with an env file inside a git working tree, with a missing variable, or with a key id that does not start with `rzp_test_`. Node itself refuses an `--env-file` path that does not exist (exit code 9). A run with a wrong key secret fails at checkout start with `not_configured` and prints no secret.
