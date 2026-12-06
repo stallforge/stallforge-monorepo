@@ -39,4 +39,4 @@ Reads the stored payment record. Input is the session id. Output repeats the ses
 
 ## handleWebhook
 
-Receives an inbound provider event. Input is headers plus the raw body as text and base64. Output is an HTTP status and body text. Errors: `bad_input`, `not_configured`.
+Receives an inbound provider event. Input is headers plus the raw body as text and base64. Output is an HTTP status and body text. Errors: `bad_input`, `not_configured`. How a handler turns away repeated deliveries with `sdk.inbound.once` beside its own duplicate check is explained in [Checkout Under Retries, Webhooks and Crashes](../checkout-races.md).

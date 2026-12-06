@@ -65,6 +65,8 @@ Cart lines, addresses, the no-shipping rule, quantity rules, adjustment lines an
 
 How plugins declare extra states and transitions, and how `sdk.states.list` / `sdk.states.check` read the active union, are documented in [Orders](plugins/orders.md).
 
+How checkout stays correct when webhooks repeat, clients retry and processes stop halfway, starting with the once-only `sdk.inbound.once` claim, is explained in [Checkout Under Retries, Webhooks and Crashes](checkout-races.md).
+
 ## Customers
 
 Customer and address fields, guest checkout, built-in address validation and the customer session token model are documented in [Customers plugin](plugins/customers.md).
