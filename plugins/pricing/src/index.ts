@@ -1,5 +1,6 @@
 import type { Plain, PluginContext, PluginModule } from '#sdk';
 import { exponentFor, parseMinor } from '#sdk/money';
+import { checkQuantity, checkRuleShape, type QuantityRule } from './quantity.ts';
 import { isInstant, OPEN_START, type PriceRow, pickPrice, windowIsValid } from './resolve.ts';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
@@ -90,6 +91,26 @@ async function readPrices(ctx: PluginContext, variantId: string, currency: strin
     cursor = page.next_cursor;
   } while (cursor !== null);
   return rows;
+}
+
+async function readRule(ctx: PluginContext, variantId: string): Promise<QuantityRule | null> {
+  const page = await ctx.sdk.data.list({
+    table: 'quantity_rules',
+    where: { variant_id: variantId },
+    limit: 1,
+  });
+  const found = page.items[0] as Row | undefined;
+  if (found === undefined) return null;
+  const max = found.max;
+  return {
+    min: whole(found, 'min'),
+    max: typeof max === 'number' ? max : null,
+    increment: whole(found, 'increment'),
+  };
+}
+
+async function announcePriceChange(ctx: PluginContext, variantId: string, currency: string): Promise<void> {
+  await ctx.sdk.events.emit('price.changed', { variant_id: variantId, currency });
 }
 
 function readAmount(value: unknown): string {
@@ -208,6 +229,7 @@ export const handlers = {
     } catch (error) {
       mapDataError(error);
     }
+    await announcePriceChange(ctx, price.variant_id, price.currency);
     return { status: 201, body: presentPrice(created) };
   },
 
@@ -239,13 +261,71 @@ export const handlers = {
     const params = asRecord(request?.params);
     const id = params && typeof params.id === 'string' ? params.id : '';
     if (id === '') throw fail('bad_input', 'id is required');
+    let row: Row;
     try {
-      await ctx.sdk.data.get({ table: 'prices', id });
+      row = (await ctx.sdk.data.get({ table: 'prices', id })) as Row;
       await ctx.sdk.data.delete({ table: 'prices', id });
     } catch (error) {
       mapDataError(error);
     }
+    await announcePriceChange(ctx, text(row, 'variant_id'), text(row, 'currency'));
     return { status: 200, body: { deleted: true } };
+  },
+
+  async putQuantityRule(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const params = asRecord(request?.params);
+    const variantId = params && typeof params.variant_id === 'string' ? params.variant_id : '';
+    const body = asRecord(request?.body);
+    if (variantId === '' || body === null) throw fail('bad_input', 'variant_id and a body are required');
+    for (const key of Object.keys(body)) {
+      if (!['min', 'max', 'increment'].includes(key)) throw fail('bad_input', `unknown field ${key}`);
+    }
+    const rule = {
+      min: body.min,
+      max: body.max === undefined ? null : body.max,
+      increment: body.increment === undefined ? 1 : body.increment,
+    };
+    if (typeof rule.min !== 'number' || typeof rule.increment !== 'number') {
+      throw fail('bad_input', 'min and increment must be integers');
+    }
+    if (rule.max !== null && typeof rule.max !== 'number') throw fail('bad_input', 'max must be an integer or null');
+    const broken = checkRuleShape({
+      min: rule.min,
+      max: rule.max as number | null,
+      increment: rule.increment,
+    });
+    if (broken !== null) throw fail('bad_input', `${broken} breaks the quantity rule shape`, { field: broken });
+    const stored = await ctx.sdk.data.insert_if_absent({
+      table: 'quantity_rules',
+      key: ['variant_id'],
+      row: {
+        variant_id: variantId,
+        min: rule.min,
+        max: rule.max,
+        increment: rule.increment,
+      },
+    });
+    if (!stored.inserted) {
+      await ctx.sdk.data.update({
+        table: 'quantity_rules',
+        id: String(stored.row.id),
+        patch: { min: rule.min, max: rule.max, increment: rule.increment },
+        expected_version: stored.row.version,
+      });
+    }
+    return {
+      status: 200,
+      body: { variant_id: variantId, min: rule.min, max: rule.max, increment: rule.increment },
+    };
+  },
+
+  async getQuantityRule(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const params = asRecord(request?.params);
+    const variantId = params && typeof params.variant_id === 'string' ? params.variant_id : '';
+    if (variantId === '') throw fail('bad_input', 'variant_id is required');
+    const rule = await readRule(ctx, variantId);
+    if (rule === null) throw fail('not_found', `no quantity rule for variant ${variantId}`, { variant_id: variantId });
+    return { status: 200, body: { variant_id: variantId, ...rule } };
   },
 
   async priceLines(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
@@ -256,6 +336,17 @@ export const handlers = {
     const customerGroup = optionalLabel(body.customer_group, 'customer_group');
     const now = body.now === undefined || body.now === null ? new Date().toISOString() : body.now;
     if (!isInstant(now)) throw fail('bad_input', 'now must be an ISO timestamp');
+
+    // Every quantity is checked before any price is read, so a broken line never reaches a lookup.
+    for (const line of lines) {
+      const verdict = checkQuantity(line.quantity, await readRule(ctx, line.variant_id));
+      if (verdict !== null) {
+        throw fail('bad_input', `variant ${line.variant_id} breaks the quantity rule ${verdict}`, {
+          variant_id: line.variant_id,
+          rule: verdict,
+        });
+      }
+    }
 
     const priced: Plain[] = [];
     for (const line of lines) {

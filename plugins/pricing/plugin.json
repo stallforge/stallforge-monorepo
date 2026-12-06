@@ -7,7 +7,7 @@
   "sdk": "^0.4.0",
   "entry": "src/index.ts",
   "required": true,
-  "capabilities": ["data:own"],
+  "capabilities": ["data:own", "events:emit"],
   "policies": [{ "resource": "pricing", "operations": ["write"] }],
   "tables": [
     {
@@ -25,8 +25,21 @@
       ],
       "unique": [["variant_id", "currency", "market", "customer_group", "min_quantity", "starts_at"]],
       "indexes": [{ "columns": ["variant_id"] }, { "columns": ["currency"] }]
+    },
+    {
+      "name": "quantity_rules",
+      "columns": [
+        { "name": "variant_id", "type": "text" },
+        { "name": "min", "type": "integer" },
+        { "name": "max", "type": "integer", "nullable": true },
+        { "name": "increment", "type": "integer" }
+      ],
+      "unique": [["variant_id"]]
     }
   ],
+  "events": {
+    "emits": ["price.changed"]
+  },
   "routes": [
     {
       "method": "PUT",
@@ -47,6 +60,19 @@
       "handler": "deletePrice",
       "policy": "pricing:write",
       "idempotency": "optional"
+    },
+    {
+      "method": "PUT",
+      "path": "/quantity-rules/:variant_id",
+      "handler": "putQuantityRule",
+      "policy": "pricing:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/quantity-rules/:variant_id",
+      "handler": "getQuantityRule",
+      "policy": "pricing:write"
     }
   ],
   "services": [{ "name": "price_lines", "handler": "priceLines" }]
