@@ -37,7 +37,7 @@
     }
   ],
   "events": {
-    "emits": ["order.placed", "payment.capture_failed"]
+    "emits": ["order.placed", "payment.capture_failed", "payment.void_failed"]
   },
   "settings": [
     {
@@ -168,7 +168,9 @@
     {
       "name": "payments",
       "columns": [
-        { "name": "order_id", "type": "text" },
+        { "name": "order_id", "type": "text", "nullable": true },
+        { "name": "attempt_id", "type": "text", "nullable": true },
+        { "name": "tender", "type": "integer" },
         { "name": "provider", "type": "text" },
         { "name": "kind", "type": "text" },
         { "name": "amount", "type": "money" },
@@ -177,7 +179,7 @@
         { "name": "op_key", "type": "text", "nullable": true }
       ],
       "unique": [["op_key"]],
-      "indexes": [{ "columns": ["order_id"] }, { "columns": ["provider_ref"] }]
+      "indexes": [{ "columns": ["order_id"] }, { "columns": ["attempt_id"] }, { "columns": ["provider_ref"] }]
     },
     {
       "name": "order_transitions",
@@ -215,7 +217,7 @@
         { "name": "error_code", "type": "text", "nullable": true },
         { "name": "cart_id", "type": "text", "nullable": true },
         { "name": "payment_provider", "type": "text", "nullable": true },
-        { "name": "payment_session_id", "type": "text", "nullable": true },
+        { "name": "tenders", "type": "json", "nullable": true },
         { "name": "is_test", "type": "boolean", "nullable": true }
       ],
       "unique": [["attempt_id"]],

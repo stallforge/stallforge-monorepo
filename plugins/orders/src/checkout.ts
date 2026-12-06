@@ -2,12 +2,26 @@ import type { Plain, PluginContext } from '#sdk';
 import { allocateOrderNumber, pickMode, readMode, type StoreMode } from './numbering.ts';
 import {
   captureAfterPlacement,
+  derivePaymentState,
   extendPendingHold,
+  type LedgerRow,
   placementPlan,
   readCaptureMode,
   readStoreMode,
-  sessionInput,
+  summarize,
+  tenderKey,
 } from './payments.ts';
+import {
+  authorizeTenders,
+  isPlaceable,
+  MAX_TENDERS,
+  parseTenderRequests,
+  samePlan,
+  splitTenders,
+  storedTenders,
+  type TenderRequest,
+  type TenderState,
+} from './tenders.ts';
 import { ensureInitialChange, type OrdersSdk } from './transitions.ts';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
@@ -123,8 +137,34 @@ async function ensureReserved(ctx: PluginContext, attempt: Row, attemptId: strin
   return next;
 }
 
-function isPlaceableStatus(status: string): boolean {
-  return status === 'authorized' || status === 'captured' || status === 'pending';
+function isKill(error: unknown): boolean {
+  return (
+    (error as { code?: string })?.code === 'unavailable' && String((error as Error).message).startsWith('killed after')
+  );
+}
+
+function tendersOf(attempt: Row): TenderState[] {
+  const tenders = storedTenders(attempt.tenders);
+  if (tenders === null) throw fail('conflict', 'the checkout attempt has no tender plan');
+  return tenders;
+}
+
+/** Store the split on the attempt once; a retry must ask for the same split. */
+async function ensurePlanned(
+  ctx: PluginContext,
+  attempt: Row,
+  requests: TenderRequest[],
+  snap: Snapshot,
+): Promise<Row> {
+  const plan = splitTenders(requests, snap.total);
+  const stored = storedTenders(attempt.tenders);
+  if (stored !== null) {
+    if (!samePlan(stored, plan)) throw fail('conflict', 'this Idempotency-Key was used with a different payment split');
+    return attempt;
+  }
+  return patchAttempt(ctx, attempt, {
+    tenders: plan.map((item) => ({ ...item, session_id: null, status: null })) as Plain,
+  });
 }
 
 async function ensureAuthorized(
@@ -132,80 +172,66 @@ async function ensureAuthorized(
   attempt: Row,
   attemptId: string,
   snap: Snapshot,
-  provider: string,
-  token: string,
+  tokens: string[],
 ): Promise<Row> {
   if (['authorized', 'placed'].includes(String(attempt.state))) return attempt;
-
-  let sessionId =
-    attempt.payment_session_id === null || attempt.payment_session_id === undefined
-      ? null
-      : String(attempt.payment_session_id);
-
-  if (sessionId === null) {
-    const mode = await readStoreMode(ctx.sdk as unknown as OrdersSdk);
-    const captureMode = await readCaptureMode(ctx.sdk as unknown as OrdersSdk);
-    const session = (await ctx.sdk.slots.call({
-      slot: 'payment',
-      handler: 'createSession',
-      provider,
-      input: sessionInput({
-        orderId: attemptId,
-        amount: snap.total,
-        currency: snap.currency,
-        mode,
-        captureMode,
-      }),
-    })) as { session_id: string };
-    sessionId = String(session.session_id);
-    attempt = await patchAttempt(ctx, attempt, {
-      payment_session_id: sessionId,
-      payment_provider: provider,
+  const sdk = ctx.sdk as unknown as OrdersSdk;
+  let current = attempt;
+  try {
+    await authorizeTenders(sdk, {
+      attemptId,
+      tenders: tendersOf(current),
+      tokens,
+      currency: snap.currency,
+      mode: await readStoreMode(sdk),
+      captureMode: await readCaptureMode(sdk),
+      save: async (tenders) => {
+        current = await patchAttempt(ctx, current, { tenders: tenders as unknown as Plain });
+      },
+      step: maybeKill,
     });
-    maybeKill('createSession');
-  }
-
-  // Retry path: if the provider already holds the funds, finish without authorize again.
-  const prior = (await ctx.sdk.slots.call({
-    slot: 'payment',
-    handler: 'getStatus',
-    provider,
-    input: { session_id: sessionId },
-  })) as { status: string };
-  if (isPlaceableStatus(prior.status)) {
-    const next = await patchAttempt(ctx, attempt, { state: 'authorized' });
-    maybeKill('authorize');
-    return next;
-  }
-
-  const authorized = (await ctx.sdk.slots.call({
-    slot: 'payment',
-    handler: 'authorize',
-    provider,
-    input: { session_id: sessionId, token },
-  })) as { status: string; code?: string | null };
-  // Crash window: provider holds funds but the attempt row is not updated yet.
-  maybeKill('provider');
-
-  if (!isPlaceableStatus(authorized.status)) {
+  } catch (error) {
+    if (isKill(error)) throw error;
     await ctx.sdk.plugins.call({
       plugin: 'inventory',
       service: 'release',
       input: { attempt_id: attemptId },
     });
-    await patchAttempt(ctx, attempt, {
+    await patchAttempt(ctx, current, {
       state: 'failed',
-      error_code: String(authorized.code ?? 'card_declined'),
+      error_code: String((error as { code?: string })?.code ?? 'card_declined'),
     });
-    throw fail('card_declined', 'payment authorization failed', {
-      status: authorized.status,
-      code: authorized.code ?? null,
-    });
+    throw error;
   }
-
-  const next = await patchAttempt(ctx, attempt, { state: 'authorized' });
+  const next = await patchAttempt(ctx, current, { state: 'authorized' });
   maybeKill('authorize');
   return next;
+}
+
+type LedgerDraft = Record<string, Plain>;
+
+/** One authorization row per tender, plus a capture row for a tender the provider already captured. */
+function placementLedger(
+  attemptId: string,
+  tenders: TenderState[],
+  authorizationStatus: 'succeeded' | 'pending',
+): LedgerDraft[] {
+  const rows: LedgerDraft[] = [];
+  for (const item of tenders) {
+    const key = tenderKey(attemptId, item.tender);
+    const base = {
+      attempt_id: attemptId,
+      tender: item.tender,
+      provider: item.provider,
+      amount: item.amount,
+      provider_ref: String(item.session_id),
+    };
+    rows.push({ ...base, kind: 'authorization', status: authorizationStatus, op_key: `auth:${key}` });
+    if (item.status === 'captured') {
+      rows.push({ ...base, kind: 'capture', status: 'succeeded', op_key: `capture:${key}` });
+    }
+  }
+  return rows;
 }
 
 async function writeChildren(
@@ -213,9 +239,7 @@ async function writeChildren(
   attempt: Row,
   order: Row,
   snap: Snapshot,
-  provider: string,
-  sessionId: string,
-  authorizationStatus: 'succeeded' | 'pending',
+  ledger: LedgerDraft[],
 ): Promise<void> {
   const linesPage = await ctx.sdk.data.list({
     table: 'order_lines',
@@ -251,19 +275,11 @@ async function writeChildren(
           currency: snap.currency,
         },
       })),
-      {
+      ...ledger.map((row) => ({
         op: 'insert' as const,
         table: 'payments',
-        row: {
-          order_id: String(order.id),
-          provider,
-          kind: 'authorization',
-          amount: snap.total,
-          status: authorizationStatus,
-          provider_ref: sessionId,
-          op_key: `auth:${String(attempt.attempt_id)}`,
-        },
-      },
+        row: { ...row, order_id: String(order.id) },
+      })),
       {
         op: 'update' as const,
         table: 'checkout_attempts',
@@ -291,15 +307,27 @@ async function ensurePlaced(ctx: PluginContext, attempt: Row, attemptId: string,
     limit: 1,
   });
   const existing = existingOrders.items[0] as Row | undefined;
-  const provider = String(attempt.payment_provider ?? 'payment-manual');
-  const sessionId = String(attempt.payment_session_id ?? '');
-  const status = (await ctx.sdk.slots.call({
-    slot: 'payment',
-    handler: 'getStatus',
-    provider,
-    input: { session_id: sessionId },
-  })) as { status: string };
-  const plan = placementPlan(status.status);
+  const planned = tendersOf(attempt);
+  const tenders: TenderState[] = [];
+  for (const item of planned) {
+    const answer = (await ctx.sdk.slots.call({
+      slot: 'payment',
+      handler: 'getStatus',
+      provider: item.provider,
+      input: { session_id: String(item.session_id) },
+    })) as { status: string };
+    if (!isPlaceable(answer.status, planned.length)) {
+      throw fail('conflict', `tender ${item.tender} answered ${answer.status} and cannot be placed`);
+    }
+    tenders.push({ ...item, status: answer.status });
+  }
+  // Several tenders are all authorized or captured; one tender may also be pending.
+  const plan = placementPlan(tenders.length === 1 ? String(tenders[0]?.status) : 'authorized');
+  const ledger = placementLedger(attemptId, tenders, plan.authorizationStatus);
+  const states =
+    plan.authorizationStatus === 'pending'
+      ? plan.states
+      : { ...plan.states, payment_state: derivePaymentState(summarize(ledger as LedgerRow[])) };
   const sdk = ctx.sdk as unknown as OrdersSdk;
 
   if (plan.extendHold) {
@@ -310,7 +338,7 @@ async function ensurePlaced(ctx: PluginContext, attempt: Row, attemptId: string,
     // Crash between order insert and initialChange: repair the ledger, then finish children.
     await ensureInitialChange(sdk, String(existing.id));
     maybeKill('initial_change');
-    await writeChildren(ctx, attempt, existing, snap, provider, sessionId, plan.authorizationStatus);
+    await writeChildren(ctx, attempt, existing, snap, ledger);
     const next = await loadAttempt(ctx, attemptId);
     maybeKill('placed');
     return next;
@@ -325,7 +353,7 @@ async function ensurePlaced(ctx: PluginContext, attempt: Row, attemptId: string,
     series: allocated.series,
     number: allocated.number,
     currency: snap.currency,
-    ...plan.states,
+    ...states,
     subtotal: snap.subtotal,
     shipping_total: snap.shipping,
     tax_total: snap.tax,
@@ -348,7 +376,7 @@ async function ensurePlaced(ctx: PluginContext, attempt: Row, attemptId: string,
   await ensureInitialChange(sdk, String(order.id), placedAt, 'system');
   maybeKill('initial_change');
 
-  await writeChildren(ctx, attempt, order, snap, provider, sessionId, plan.authorizationStatus);
+  await writeChildren(ctx, attempt, order, snap, ledger);
 
   const next = await loadAttempt(ctx, attemptId);
   maybeKill('placed');
@@ -383,13 +411,15 @@ export async function runCheckout(
   input: {
     attempt_id: string;
     cart_id: string;
-    payment: { provider: string; token: string };
+    payments: TenderRequest[];
   },
 ): Promise<Plain> {
   const attemptId = textOf(input.attempt_id, 'attempt_id');
   const cartId = textOf(input.cart_id, 'cart_id');
-  const provider = textOf(input.payment?.provider, 'payment.provider');
-  const token = textOf(input.payment?.token, 'payment.token');
+  const requests = input.payments;
+  if (!Array.isArray(requests) || requests.length < 1 || requests.length > MAX_TENDERS) {
+    throw fail('bad_input', `payments must be a list of 1 to ${MAX_TENDERS} tenders`);
+  }
 
   const sdk = ctx.sdk as unknown as OrdersSdk;
   const storeMode: StoreMode = await readMode(sdk);
@@ -405,8 +435,8 @@ export async function runCheckout(
       emitted: false,
       error_code: null,
       cart_id: cartId,
-      payment_provider: provider,
-      payment_session_id: null,
+      payment_provider: requests[0]?.provider ?? null,
+      tenders: null,
       is_test: storeMode === 'test',
     },
   });
@@ -433,16 +463,18 @@ export async function runCheckout(
   })) as Snapshot;
   maybeKill('snapshot');
 
-  try {
-    attempt = await ensureReserved(ctx, attempt, attemptId, snap);
-    attempt = await ensureAuthorized(ctx, attempt, attemptId, snap, provider, token);
-    attempt = await ensurePlaced(ctx, attempt, attemptId, snap);
-    attempt = await finalize(ctx, attempt, attemptId);
-  } catch (error) {
-    const code = (error as { code?: string })?.code;
-    if (code === 'unavailable' && String((error as Error).message).startsWith('killed after')) throw error;
-    throw error;
-  }
+  // The split is checked against the server total before any hold or provider call.
+  attempt = await ensurePlanned(ctx, attempt, requests, snap);
+  attempt = await ensureReserved(ctx, attempt, attemptId, snap);
+  attempt = await ensureAuthorized(
+    ctx,
+    attempt,
+    attemptId,
+    snap,
+    requests.map((item) => item.token),
+  );
+  attempt = await ensurePlaced(ctx, attempt, attemptId, snap);
+  attempt = await finalize(ctx, attempt, attemptId);
 
   return orderAnswer(ctx, String(attempt.order_id));
 }
@@ -485,13 +517,9 @@ function headersOf(request: Record<string, Plain>): Record<string, string> {
 export async function handleCheckout(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
   const body = asRecord(request?.body);
   if (body === null) throw fail('bad_input', 'a JSON object body is required');
-  onlyKeys(body, ['cart_id', 'payment'], 'body');
+  onlyKeys(body, ['cart_id', 'payment', 'payments'], 'body');
   const cartId = textOf(body.cart_id, 'cart_id');
-  const payment = asRecord(body.payment);
-  if (payment === null) throw fail('bad_input', 'payment must be an object');
-  onlyKeys(payment, ['provider', 'token'], 'payment');
-  const provider = textOf(payment.provider, 'payment.provider');
-  const token = textOf(payment.token, 'payment.token');
+  const payments = parseTenderRequests(body);
 
   const headers = headersOf(request);
   const attemptId = headers['idempotency-key'];
@@ -500,7 +528,7 @@ export async function handleCheckout(request: Record<string, Plain>, ctx: Plugin
   return runCheckout(ctx, {
     attempt_id: attemptId,
     cart_id: cartId,
-    payment: { provider, token },
+    payments,
   });
 }
 

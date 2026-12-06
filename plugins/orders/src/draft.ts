@@ -2,7 +2,7 @@
 // reservation, no payment row. Converting runs the same steps as checkout (reserve, authorize, allocate,
 // write, commit, emit) and moves the order from draft to open through the transition check.
 import { allocateOrderNumber, pickMode, readMode, type StoreMode } from './numbering.ts';
-import { captureAfterPlacement, placementPlan, readCaptureMode, sessionInput } from './payments.ts';
+import { captureAfterPlacement, placementPlan, readCaptureMode, sessionInput, tenderKey } from './payments.ts';
 import {
   applyOrderChange,
   fail,
@@ -220,12 +220,14 @@ export async function convertDraft(
       table: 'payments',
       row: {
         order_id: order.id,
+        attempt_id: attemptId,
+        tender: 0,
         provider: auth.provider,
         kind: 'authorization',
         amount: String(order.total),
         status: plan.authorizationStatus === 'succeeded' ? 'succeeded' : 'pending',
         provider_ref: auth.provider_ref,
-        op_key: `auth:${attemptId}`,
+        op_key: `auth:${tenderKey(attemptId, 0)}`,
       },
     },
   ];
@@ -235,12 +237,14 @@ export async function convertDraft(
       table: 'payments',
       row: {
         order_id: order.id,
+        attempt_id: attemptId,
+        tender: 0,
         provider: auth.provider,
         kind: 'capture',
         amount: String(order.total),
         status: 'succeeded',
         provider_ref: auth.provider_ref,
-        op_key: `capture:${attemptId}`,
+        op_key: `capture:${tenderKey(attemptId, 0)}`,
       },
     });
   }

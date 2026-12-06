@@ -8,6 +8,7 @@ import { setKillAfter } from '../src/checkout.ts';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ordersDir = path.resolve(here, '..');
 const pluginsRoot = path.resolve(here, '../..');
+const fakePayment = path.resolve(pluginsRoot, '../packages/plugin-sdk/fixtures/fake-payment');
 
 type Host = Awaited<ReturnType<ReturnType<typeof createTestkitAdapter>['create']>>;
 
@@ -41,12 +42,16 @@ const orderSeries = [
   },
 ];
 
-async function withHost(run: (host: Host) => Promise<void>) {
+async function withHost(run: (host: Host) => Promise<void>, options: { secondProvider?: boolean } = {}) {
   const host = await createTestkitAdapter().create({ numberSeries: orderSeries });
   try {
     for (const name of deps) {
       const loaded = await host.load(path.join(pluginsRoot, name));
       assert.equal(loaded.state, 'active', `${name}: ${loaded.errors.join('; ')}`);
+    }
+    if (options.secondProvider) {
+      const loaded = await host.load(fakePayment);
+      assert.equal(loaded.state, 'active', `fake-payment: ${loaded.errors.join('; ')}`);
     }
     const orders = await host.load(ordersDir);
     assert.equal(orders.state, 'active', orders.errors.join('; '));
@@ -494,5 +499,121 @@ test('store checkout returns only the public order fields', async () => {
     assert.equal(typeof order.id, 'string');
     assert.equal(typeof order.number, 'string');
     assert.equal(order.state, 'open');
+  });
+});
+
+type Tender = { provider: string; token: string; amount?: string };
+
+function checkoutTenders(host: Host, cartId: string, key: string, payments: Tender[]) {
+  return host.callRoute('orders', {
+    method: 'POST',
+    path: '/checkout',
+    params: {},
+    query: {},
+    headers: { 'idempotency-key': key },
+    body: { cart_id: cartId, payments },
+  });
+}
+
+const statusEvents = (host: Host, source: string, status: string) =>
+  host
+    .emitted()
+    .filter((e) => e.name === 'payment.status_changed' && e.source === source)
+    .filter((e) => (e.payload as { status?: string }).status === status);
+
+async function stockOf(host: Host, variantId: string): Promise<number> {
+  const levels = await host.callRoute('inventory', {
+    method: 'GET',
+    path: '/levels',
+    params: {},
+    query: { variant_id: variantId },
+    headers: {},
+    body: null,
+  });
+  return (levels.body as { items: Array<{ available: number }> }).items.reduce((sum, row) => sum + row.available, 0);
+}
+
+test('two tenders from different providers place one order, capture each, and replay authorizes nothing', async () => {
+  await withHost(
+    async (host) => {
+      const { cartId } = await seedCart(host, 'TENDER-2', '1500', 1);
+      const payments = [
+        { provider: 'fake-payment', token: 'tok_ok', amount: '600' },
+        { provider: 'payment-manual', token: 'tok_ok' },
+      ];
+      const placed = await checkoutTenders(host, cartId, 'tenders-happy', payments);
+      assert.equal(placed.status, 201, JSON.stringify(placed.body));
+      const order = placed.body as { id: string; state: string; payment_state: string };
+      assert.equal(order.state, 'open');
+      assert.equal(order.payment_state, 'captured');
+      assert.equal(statusEvents(host, 'fake-payment', 'authorized').length, 1);
+      assert.equal(statusEvents(host, 'payment-manual', 'authorized').length, 1);
+      assert.equal(statusEvents(host, 'fake-payment', 'captured').length, 1);
+      assert.equal(statusEvents(host, 'payment-manual', 'captured').length, 1);
+
+      const replay = await checkoutTenders(host, cartId, 'tenders-happy', payments);
+      assert.equal(replay.status, 201, JSON.stringify(replay.body));
+      assert.equal((replay.body as { id: string }).id, order.id);
+      assert.equal(statusEvents(host, 'fake-payment', 'authorized').length, 1);
+      assert.equal(statusEvents(host, 'payment-manual', 'authorized').length, 1);
+      assert.equal(host.emitted().filter((e) => e.name === 'order.placed').length, 1);
+    },
+    { secondProvider: true },
+  );
+});
+
+test('a failing second tender voids the first, releases the hold and leaves no order', async () => {
+  await withHost(
+    async (host) => {
+      const { cartId, variantId } = await seedCart(host, 'TENDER-FAIL', '1500', 1);
+      const before = await stockOf(host, variantId);
+      const payments = [
+        { provider: 'payment-manual', token: 'tok_ok', amount: '1000' },
+        { provider: 'fake-payment', token: 'tok_decline' },
+      ];
+      const failed = await checkoutTenders(host, cartId, 'tenders-fail', payments);
+      const error = (failed.body as { error?: { code?: string; details?: { tender?: number } } }).error;
+      assert.equal(error?.code, 'card_declined', JSON.stringify(failed.body));
+      assert.equal(error?.details?.tender, 1);
+      assert.equal(statusEvents(host, 'payment-manual', 'authorized').length, 1);
+      assert.equal(statusEvents(host, 'payment-manual', 'canceled').length, 1);
+      assert.equal(await stockOf(host, variantId), before);
+      assert.equal(host.emitted().filter((e) => e.name === 'order.placed').length, 0);
+
+      const again = await checkoutTenders(host, cartId, 'tenders-fail', payments);
+      assert.equal((again.body as { error?: { code?: string } }).error?.code, 'card_declined');
+      assert.equal(statusEvents(host, 'payment-manual', 'authorized').length, 1);
+    },
+    { secondProvider: true },
+  );
+});
+
+test('a split that does not add up, or both payment forms, is bad_input before any provider call', async () => {
+  await withHost(async (host) => {
+    const { cartId } = await seedCart(host, 'TENDER-BAD', '1500', 1);
+    const mismatch = await checkoutTenders(host, cartId, 'tenders-mismatch', [
+      { provider: 'payment-manual', token: 'a', amount: '1' },
+      { provider: 'payment-manual', token: 'b', amount: '1' },
+    ]);
+    assert.equal((mismatch.body as { error?: { code?: string } }).error?.code, 'bad_input');
+    const over = await checkoutTenders(host, cartId, 'tenders-over', [
+      { provider: 'payment-manual', token: 'a', amount: '99999999' },
+      { provider: 'payment-manual', token: 'b' },
+    ]);
+    assert.equal((over.body as { error?: { code?: string } }).error?.code, 'bad_input');
+    const both = await host.callRoute('orders', {
+      method: 'POST',
+      path: '/checkout',
+      params: {},
+      query: {},
+      headers: { 'idempotency-key': 'tenders-both' },
+      body: {
+        cart_id: cartId,
+        payment: { provider: 'payment-manual', token: 'a' },
+        payments: [{ provider: 'payment-manual', token: 'a' }],
+      },
+    });
+    assert.equal((both.body as { error?: { code?: string } }).error?.code, 'bad_input');
+    assert.equal(host.emitted().filter((e) => e.name === 'payment.status_changed').length, 0);
   });
 });

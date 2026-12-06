@@ -31,6 +31,16 @@ export type CaptureMode = 'automatic' | 'on_fulfillment' | 'manual';
 
 const POSITIVE = /^[1-9][0-9]{0,18}$/;
 
+/** Provider-side key for one tender of one checkout attempt. */
+export function tenderKey(attemptId: string, tender: number): string {
+  return `${attemptId}:${tender}`;
+}
+
+/** Ledger rows written before tenders existed belong to the first tender. */
+export function tenderOf(row: { [column: string]: unknown }): number {
+  return typeof row.tender === 'number' ? row.tender : 0;
+}
+
 /** Only rows whose status is `succeeded` count as money. */
 export function summarize(rows: LedgerRow[], options: { ignoreOpKey?: string } = {}): Totals {
   const totals: Totals = { authorized: 0n, captured: 0n, refunded: 0n, voided: 0n, pendingRefunds: 0n };
@@ -112,7 +122,7 @@ export type CaptureResult = { captured: boolean; replayed?: boolean; amount?: st
 
 export async function captureOrder(
   sdk: OrdersSdk,
-  input: { orderId: string; amount?: string; opKey: string; actor?: string; now?: string },
+  input: { orderId: string; amount?: string; opKey: string; tender?: number; actor?: string; now?: string },
 ): Promise<CaptureResult> {
   const order = await sdk.data.get({ table: 'orders', id: input.orderId });
   if (order.state === 'canceled') throw fail('conflict', 'a canceled order cannot be captured');
@@ -124,16 +134,18 @@ export async function captureOrder(
   if (order.payment_state !== 'authorized' && order.payment_state !== 'partially_captured') {
     throw fail('conflict', `payment is ${String(order.payment_state)} and cannot be captured`);
   }
-  const auth = rows.find((row) => row.kind === 'authorization' && row.status === 'succeeded');
+  const scoped = input.tender === undefined ? rows : rows.filter((row) => tenderOf(row) === input.tender);
+  const auth = scoped.find((row) => row.kind === 'authorization' && row.status === 'succeeded');
   if (!auth) throw fail('conflict', 'the order has no authorization to capture');
   const amount = existing
     ? BigInt(String(existing.amount))
-    : captureAmount(summarize(rows as LedgerRow[]), input.amount);
+    : captureAmount(summarize(scoped as LedgerRow[]), input.amount);
   const claim = await sdk.data.insert_if_absent({
     table: 'payments',
     key: ['op_key'],
     row: {
       order_id: order.id,
+      tender: tenderOf(auth),
       kind: 'capture',
       provider: auth.provider,
       amount: String(amount),
@@ -195,7 +207,7 @@ export async function captureOrder(
   return { captured: true, amount: String(amount) };
 }
 
-/** Automatic mode: capture right after placement, keyed by the attempt id. */
+/** Automatic mode: capture each tender for its own amount right after placement, keyed per tender. */
 export async function captureAfterPlacement(
   sdk: OrdersSdk,
   input: { orderId: string; attemptId: string },
@@ -204,11 +216,29 @@ export async function captureAfterPlacement(
   const order = await sdk.data.get({ table: 'orders', id: input.orderId });
   // Pending orders wait for a payment event; never capture here.
   if (order.state === 'pending' || order.payment_state === 'not_paid') return { captured: false };
-  try {
-    return await captureOrder(sdk, { orderId: input.orderId, opKey: `capture:${input.attemptId}` });
-  } catch {
-    return { captured: false };
+  const rows = await listAll(sdk, { table: 'payments', where: { order_id: order.id } });
+  const tenders = [
+    ...new Set(
+      rows.filter((row) => row.kind === 'authorization' && row.status === 'succeeded').map((row) => tenderOf(row)),
+    ),
+  ].sort((a, b) => a - b);
+  let captured = 0n;
+  let replayed = tenders.length > 0;
+  for (const tender of tenders) {
+    try {
+      const result = await captureOrder(sdk, {
+        orderId: input.orderId,
+        opKey: `capture:${tenderKey(input.attemptId, tender)}`,
+        tender,
+      });
+      captured += BigInt(result.amount ?? '0');
+      replayed &&= result.replayed === true;
+    } catch {
+      return { captured: false };
+    }
   }
+  if (tenders.length === 0) return { captured: false };
+  return { captured: true, amount: String(captured), ...(replayed ? { replayed: true } : {}) };
 }
 
 export type PlacementPlan = {
@@ -336,6 +366,7 @@ export async function paymentEvent(sdk: OrdersSdk, input: Record<string, unknown
         table: 'payments',
         row: {
           order_id: orderId,
+          tender: tenderOf(row),
           kind: 'capture',
           provider,
           amount: row.amount,
@@ -423,6 +454,7 @@ export async function refundOrder(
     key: ['op_key'],
     row: {
       order_id: order.id,
+      tender: tenderOf(capture),
       kind: 'refund',
       provider: capture.provider,
       amount: String(amount),

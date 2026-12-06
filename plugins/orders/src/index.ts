@@ -25,6 +25,7 @@ export {
   refundOrder,
   sessionInput,
 } from './payments.ts';
+export { authorizeTenders, parseTenderRequests, splitTenders, tenderKey, voidTenders } from './tenders.ts';
 export {
   applyOrderChange,
   ensureInitialChange,
