@@ -32,6 +32,7 @@
     "sweep": "bash scripts/test-sweep.sh sweep",
     "brand:check": "node scripts/brand-check.mjs --root .",
     "plan-ids:check": "node scripts/no-plan-ids.mjs --root .",
+    "slot-coverage:check": "node scripts/check-slot-coverage.mjs",
     "ts6:install": "npm --prefix tools/ts6 install --ignore-scripts",
     "prepare": "husky",
     "docs:dev": "npm run dev -w @stallforge/docs",
