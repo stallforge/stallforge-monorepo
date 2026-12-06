@@ -1,0 +1,42 @@
+{
+  "manifest_version": 0,
+  "name": "notification-local",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "notification",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": ["data:own"],
+  "policies": [{ "resource": "notifications", "operations": ["read"] }],
+  "slots": [
+    {
+      "slot": "notification",
+      "mode": "exclusive",
+      "scope_value": "feed"
+    }
+  ],
+  "tables": [
+    {
+      "name": "messages",
+      "columns": [
+        { "name": "channel", "type": "text" },
+        { "name": "recipient", "type": "text" },
+        { "name": "subject", "type": "text", "nullable": true },
+        { "name": "body_text", "type": "text" },
+        { "name": "body_html", "type": "text", "nullable": true },
+        { "name": "body_truncated", "type": "boolean" },
+        { "name": "status", "type": "text" }
+      ],
+      "indexes": [{ "columns": ["channel"] }, { "columns": ["recipient"] }]
+    }
+  ],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/feed",
+      "handler": "getFeed",
+      "policy": "notifications:read"
+    }
+  ]
+}

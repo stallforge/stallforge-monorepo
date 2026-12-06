@@ -75,6 +75,10 @@ Customer and address fields, guest checkout, built-in address validation and the
 
 Publishable routes, response allow-lists, embed and rate limits are documented in [Public API](api.md).
 
+## Notifications
+
+The local feed notification channel and the [Notification slot](slots/notification.md) store messages per store without external network calls.
+
 ## About the name
 
 Stallforge is a placeholder product name until the owner confirms it is final.
