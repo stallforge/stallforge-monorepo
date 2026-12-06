@@ -8,16 +8,12 @@ const BUNDLE = process.env.PG_PLUGIN_BUNDLE ?? '';
 async function defineOrderSeries(commerce) {
   const scope = commerce.scope();
   const numbers = commerce.h.kernel.services.numbers;
-  await numbers.transaction(scope, (tx) =>
-    numbers.define(tx, scope, {
-      name: 'live',
-      prefix: 'TAX-',
-      include_year: false,
-      pad_width: 6,
-      start: 1,
-      scope_level: 'store',
-    }),
-  );
+  for (const def of [
+    { name: 'order', prefix: 'ORD-', include_year: false, pad_width: 6, start: 1, scope_level: 'store' },
+    { name: 'order_test', prefix: 'TEST-', include_year: false, pad_width: 6, start: 1, scope_level: 'store' },
+  ]) {
+    await numbers.transaction(scope, (tx) => numbers.define(tx, scope, def));
+  }
 }
 
 async function seedStock(commerce, variantId, available = 10) {

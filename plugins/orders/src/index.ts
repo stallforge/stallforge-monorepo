@@ -1,9 +1,17 @@
 import type { Plain, PluginContext, PluginModule } from '#sdk';
 import { asRecord, fail, headersOf, onlyKeys, runCheckout, textOf } from './checkout.ts';
+import { purgeTestOrders } from './numbering.ts';
 import { captureOnFulfillment, captureOrder, paymentEvent, refundOrder } from './payments.ts';
 import { actorOf, type OrdersSdk, parseTransitionBody, STATE_COLUMN, transitionOrder } from './transitions.ts';
 
 export { runCheckout, setKillAfter } from './checkout.ts';
+export {
+  allocateOrderNumber,
+  pickMode,
+  purgeTestOrders,
+  readMode,
+  seriesFor,
+} from './numbering.ts';
 export {
   captureAfterPlacement,
   captureOnFulfillment,
@@ -136,5 +144,19 @@ export const handlers = {
   /** Host service only — no route. Resolves a pending authorization from the provider. */
   async paymentEvent(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     return (await paymentEvent(ctx.sdk as unknown as OrdersSdk, input)) as unknown as Plain;
+  },
+
+  async purgeTest(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const body = asRecord(request?.body) ?? {};
+    onlyKeys(body, ['confirm'], 'body');
+    const headers = headersOf(request);
+    if (!headers['idempotency-key']) {
+      throw fail('idempotency_key_missing', 'This route needs an Idempotency-Key header.');
+    }
+    const counts = await purgeTestOrders(ctx.sdk as unknown as OrdersSdk, {
+      confirm: body.confirm,
+      actor: actorOf(request as Record<string, unknown>),
+    });
+    return { status: 200, body: counts as unknown as Plain };
   },
 };

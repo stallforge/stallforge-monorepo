@@ -18,16 +18,12 @@ const usAddress = {
 async function defineOrderSeries(commerce) {
   const scope = commerce.scope();
   const numbers = commerce.h.kernel.services.numbers;
-  await numbers.transaction(scope, (tx) =>
-    numbers.define(tx, scope, {
-      name: 'live',
-      prefix: 'CRT-',
-      include_year: false,
-      pad_width: 6,
-      start: 1,
-      scope_level: 'store',
-    }),
-  );
+  for (const def of [
+    { name: 'order', prefix: 'ORD-', include_year: false, pad_width: 6, start: 1, scope_level: 'store' },
+    { name: 'order_test', prefix: 'TEST-', include_year: false, pad_width: 6, start: 1, scope_level: 'store' },
+  ]) {
+    await numbers.transaction(scope, (tx) => numbers.define(tx, scope, def));
+  }
 }
 
 async function seedVariant(commerce, { amount, requiresShipping = true, skuPrefix = 'CRT' }) {

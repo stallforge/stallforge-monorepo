@@ -22,17 +22,27 @@ const deps = [
   'cart',
 ] as const;
 
-const liveSeries = {
-  name: 'live',
-  prefix: 'ORD-',
-  include_year: false,
-  pad_width: 6,
-  start: 1,
-  scope_level: 'store' as const,
-};
+const orderSeries = [
+  {
+    name: 'order',
+    prefix: 'ORD-',
+    include_year: false,
+    pad_width: 6,
+    start: 1,
+    scope_level: 'store' as const,
+  },
+  {
+    name: 'order_test',
+    prefix: 'TEST-',
+    include_year: false,
+    pad_width: 6,
+    start: 1,
+    scope_level: 'store' as const,
+  },
+];
 
 async function withHost(run: (host: Host) => Promise<void>) {
-  const host = await createTestkitAdapter().create({ numberSeries: [liveSeries] });
+  const host = await createTestkitAdapter().create({ numberSeries: orderSeries });
   try {
     for (const name of deps) {
       const loaded = await host.load(path.join(pluginsRoot, name));

@@ -46,7 +46,7 @@ Store settings (changed through the host settings route):
 
 | Key | Values | Default | Effect |
 |-----|--------|---------|--------|
-| `mode` | `test`, `live` | `test` | Every payment `createSession` call carries `test_mode` true when the mode is `test`. |
+| `mode` | `test`, `live` | `test` | Selects the order number series and sets `test_mode` on every payment `createSession` call. Switching modes does not change existing orders. |
 | `capture_mode` | `automatic`, `on_fulfillment`, `manual` | `automatic` | When money is captured. |
 
 - **automatic** — capture through the payment slot right after placement, using an idempotent key equal to the attempt id. On failure the order stays `open` / `authorized`, a failed capture row is written, and `payment.capture_failed` is emitted.
@@ -73,3 +73,9 @@ The stock stay held until the provider resolves. The host service `payment_event
 No event announces that a pending order later opened. Consumers that need the opening read the order state. The payment provider may emit `payment.status_changed` with only `session_id` and `status`; there is no `order.opened` event.
 
 Checkout retries for the same attempt id call `getStatus` on the recorded session before `authorize` or `capture` again. When the provider already holds the funds, the saga finalizes the order without a second charge.
+
+## Number Series and Test Mode
+
+Each placed order draws a customer-facing number from a per-store series: `order` in live mode and `order_test` in test mode. Allocation uses `numbers.allocate` with the checkout attempt id as the document id, so a retry returns the same number and creates no gap. The call runs immediately before the order write (allocation cannot join a data batch). The order row stores `number`, `series`, `placed_at` and `is_test`; drafts and rows that are not yet placed keep `number` and `placed_at` null. Uniqueness is on `(series, number)`, so the same formatted value can exist in both series, and null numbers do not collide.
+
+`POST /orders/purge-test` (policy `orders:purge`, idempotency required) takes `{ confirm: "purge test orders" }` and deletes only rows with `is_test` true — orders, lines, payments, transitions, changes and attempts — in batches of at most 100 orders per call. Each deleted number is voided through `numbers.void` (keyed by the attempt id the number was allocated for); issued rows stay in the series and are never reissued or deleted. A wrong confirm phrase is `bad_input` and deletes nothing. Live orders are untouched. The purge writes one audit entry with the counts.

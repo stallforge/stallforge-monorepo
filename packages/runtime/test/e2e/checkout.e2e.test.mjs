@@ -17,18 +17,14 @@ test('checkout: place an order on PostgreSQL with replay and failure paths', {
     storeId: scope.store,
   });
 
-  // Define the live order number series for this store.
+  // Define the live and test order number series for this store.
   const numbers = commerce.h.kernel.services.numbers;
-  await numbers.transaction(scope, (tx) =>
-    numbers.define(tx, scope, {
-      name: 'live',
-      prefix: 'ORD-',
-      include_year: false,
-      pad_width: 6,
-      start: 1,
-      scope_level: 'store',
-    }),
-  );
+  for (const def of [
+    { name: 'order', prefix: 'ORD-', include_year: false, pad_width: 6, start: 1, scope_level: 'store' },
+    { name: 'order_test', prefix: 'TEST-', include_year: false, pad_width: 6, start: 1, scope_level: 'store' },
+  ]) {
+    await numbers.transaction(scope, (tx) => numbers.define(tx, scope, def));
+  }
 
   const sku = `CHK-${randomBytes(3).toString('hex')}`;
   const created = await commerce.call('POST', '/plugins/catalog/products', {

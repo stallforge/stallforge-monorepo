@@ -29,7 +29,7 @@
   "policies": [
     {
       "resource": "orders",
-      "operations": ["read", "write"]
+      "operations": ["read", "write", "purge"]
     }
   ],
   "events": {
@@ -116,7 +116,7 @@
     {
       "name": "orders",
       "columns": [
-        { "name": "series", "type": "text" },
+        { "name": "series", "type": "text", "nullable": true },
         { "name": "number", "type": "text", "nullable": true },
         { "name": "currency", "type": "text" },
         { "name": "state", "type": "text" },
@@ -134,10 +134,11 @@
         { "name": "exchange_rate", "type": "text" },
         { "name": "snapshot_version", "type": "integer" },
         { "name": "attempt_id", "type": "text" },
-        { "name": "placed_at", "type": "timestamp_iso", "nullable": true }
+        { "name": "placed_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "is_test", "type": "boolean" }
       ],
       "unique": [["series", "number"], ["attempt_id"]],
-      "indexes": [{ "columns": ["state"] }, { "columns": ["attempt_id"] }]
+      "indexes": [{ "columns": ["state"] }, { "columns": ["attempt_id"] }, { "columns": ["is_test"] }]
     },
     {
       "name": "order_lines",
@@ -205,7 +206,8 @@
         { "name": "error_code", "type": "text", "nullable": true },
         { "name": "cart_id", "type": "text", "nullable": true },
         { "name": "payment_provider", "type": "text", "nullable": true },
-        { "name": "payment_session_id", "type": "text", "nullable": true }
+        { "name": "payment_session_id", "type": "text", "nullable": true },
+        { "name": "is_test", "type": "boolean", "nullable": true }
       ],
       "unique": [["attempt_id"]],
       "indexes": [{ "columns": ["state"] }]
@@ -245,6 +247,13 @@
       "path": "/orders/:id/refund",
       "handler": "refund",
       "policy": "orders:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/purge-test",
+      "handler": "purgeTest",
+      "policy": "orders:purge",
       "idempotency": "required"
     }
   ]

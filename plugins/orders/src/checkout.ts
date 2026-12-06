@@ -1,4 +1,5 @@
 import type { Plain, PluginContext } from '#sdk';
+import { allocateOrderNumber, pickMode, readMode, type StoreMode } from './numbering.ts';
 import {
   captureAfterPlacement,
   extendPendingHold,
@@ -11,7 +12,6 @@ import { ensureInitialChange, type OrdersSdk } from './transitions.ts';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
 
-const SERIES = 'live';
 const SNAPSHOT_VERSION = 1;
 
 const fail = (code: string, message: string, details?: Record<string, Plain>) =>
@@ -316,16 +316,13 @@ async function ensurePlaced(ctx: PluginContext, attempt: Row, attemptId: string,
     return next;
   }
 
-  const allocated = await ctx.sdk.numbers.allocate({
-    series: SERIES,
-    document_type: 'order',
-    document_id: attemptId,
-  });
+  const mode = await pickMode(sdk, { is_test: attempt.is_test });
+  const allocated = await allocateOrderNumber(sdk, { attemptId, mode });
   maybeKill('allocate');
 
   const placedAt = new Date().toISOString();
   const orderRow = {
-    series: SERIES,
+    series: allocated.series,
     number: allocated.number,
     currency: snap.currency,
     ...plan.states,
@@ -341,6 +338,7 @@ async function ensurePlaced(ctx: PluginContext, attempt: Row, attemptId: string,
     snapshot_version: SNAPSHOT_VERSION,
     attempt_id: attemptId,
     placed_at: placedAt,
+    is_test: allocated.is_test,
   };
 
   // Host assigns order id on insert; child rows need that id. Insert order, then the first change, then children.
@@ -393,6 +391,9 @@ export async function runCheckout(
   const provider = textOf(input.payment?.provider, 'payment.provider');
   const token = textOf(input.payment?.token, 'payment.token');
 
+  const sdk = ctx.sdk as unknown as OrdersSdk;
+  const storeMode: StoreMode = await readMode(sdk);
+
   const inserted = await ctx.sdk.data.insert_if_absent({
     table: 'checkout_attempts',
     key: ['attempt_id'],
@@ -406,10 +407,15 @@ export async function runCheckout(
       cart_id: cartId,
       payment_provider: provider,
       payment_session_id: null,
+      is_test: storeMode === 'test',
     },
   });
 
   let attempt = inserted.row as Row;
+  // A retry keeps the mode recorded on the attempt; fill it only when an older row lacks the flag.
+  if (typeof attempt.is_test !== 'boolean') {
+    attempt = await patchAttempt(ctx, attempt, { is_test: storeMode === 'test' });
+  }
   if (String(attempt.state) === 'failed') {
     throw fail(String(attempt.error_code ?? 'card_declined'), 'checkout previously failed');
   }
