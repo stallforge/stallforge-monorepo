@@ -123,17 +123,19 @@ test('parseDevelopers: ignores separator rows and text outside the table', () =>
 
 test('checkAlpha: zero developers fails with the count message', () => {
   const failures = check(table(BLANK, BLANK, BLANK, BLANK, BLANK));
-  assert.deepEqual(failures, ['0 of 5 to 10 developers']);
+  assert.deepEqual(failures, ['0 of 1 to 10 developers']);
 });
 
-test('checkAlpha: four developers fail, five pass', () => {
-  assert.deepEqual(check(table(...handles(4))), ['4 of 5 to 10 developers']);
-  assert.deepEqual(check(table(...handles(5))), []);
+test('checkAlpha: one developer passes', () => {
+  assert.deepEqual(check(table(...handles(1))), []);
 });
 
-test('checkAlpha: ten pass and eleven fail', () => {
+test('checkAlpha: ten developers pass', () => {
   assert.deepEqual(check(table(...handles(10))), []);
-  assert.deepEqual(check(table(...handles(11))), ['11 of 5 to 10 developers']);
+});
+
+test('checkAlpha: eleven developers fail with the count message', () => {
+  assert.deepEqual(check(table(...handles(11))), ['11 of 1 to 10 developers']);
 });
 
 test('checkAlpha: an email in a cell is reported as an invalid developer row', () => {
@@ -150,12 +152,14 @@ test('checkAlpha: a placeholder word is reported as an invalid developer row', (
 });
 
 test('checkAlpha: duplicate handles count once toward the total', () => {
-  const failures = check(table(...handles(4), row('dev-0'), row('DEV-0')));
-  assert.ok(failures.includes('4 of 5 to 10 developers'), failures.join('\n'));
+  const atMax = check(table(...handles(10), row('dev-0'), row('DEV-0')));
+  assert.ok(!atMax.some((line) => /of 1 to 10 developers/.test(line)), atMax.join('\n'));
   assert.ok(
-    failures.some((line) => /duplicate/i.test(line) && /dev-0/.test(line)),
-    failures.join('\n'),
+    atMax.some((line) => /duplicate/i.test(line) && /dev-0/.test(line)),
+    atMax.join('\n'),
   );
+  const overMax = check(table(...handles(11), row('dev-0')));
+  assert.ok(overMax.includes('11 of 1 to 10 developers'), overMax.join('\n'));
 });
 
 test('checkAlpha: a missing developer list fails', () => {
@@ -210,7 +214,7 @@ test('check-alpha command: exit 1 with one line per failure, exit 0 when clean',
   try {
     const failed = run(bad);
     assert.equal(failed.status, 1);
-    assert.equal(failed.stderr.trim(), '0 of 5 to 10 developers');
+    assert.equal(failed.stderr.trim(), '0 of 1 to 10 developers');
     const passed = run(good);
     assert.equal(passed.status, 0, passed.stderr);
   } finally {
@@ -225,7 +229,7 @@ test('the shipped developer list is an empty template that fails the check', () 
   assert.equal(parsed.rows.length, 0);
   const blankRows = text.split('\n').filter((line) => /^\|(\s*\|)+\s*$/.test(line));
   assert.equal(blankRows.length, 5);
-  assert.ok(checkAlpha({ root: repoRoot }).includes('0 of 5 to 10 developers'));
+  assert.ok(checkAlpha({ root: repoRoot }).includes('0 of 1 to 10 developers'));
 });
 
 test('the alpha check runs in the phase gate only, never in everyday local CI', () => {

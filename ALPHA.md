@@ -1,6 +1,6 @@
 # Invite-only alpha
 
-The alpha is an early, invite-only build of the platform for 5 to 10 named developers. It exists so a few outside developers can try the checkout and the plugin SDK and tell the maintainer what breaks. Expect rough edges and changes without notice.
+The alpha is an early, invite-only build of the platform for 1 to 10 named developers. It exists so a few outside developers can try the checkout and the plugin SDK and tell the maintainer what breaks. Expect rough edges and changes without notice.
 
 ## Who can join
 

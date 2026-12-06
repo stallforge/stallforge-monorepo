@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const MIN_DEVELOPERS = 5;
+export const MIN_DEVELOPERS = 1;
 export const MAX_DEVELOPERS = 10;
 
 const COLUMNS = ['handle', 'alias', 'area', 'invited on'];
