@@ -21,14 +21,42 @@ jobs:
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
-  publish:
+  dry-run:
     needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      # Switch PUBLISH_PROVENANCE to 'true' only when the repository is public.
+      NPM_CONFIG_PROVENANCE: ${{ vars.PUBLISH_PROVENANCE == 'true' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with:
+          node-version-file: .node-version
+      - run: npm ci --ignore-scripts
+      - run: node scripts/check-publish.mjs
+      - run: npx --no-install changeset status
+      - name: Dry-run npm publish for each public package
+        run: |
+          for dir in packages/contracts packages/plugin-sdk packages/cli; do
+            echo "=== dry-run: ${dir} ==="
+            (cd "${dir}" && npm publish --dry-run --ignore-scripts)
+          done
+  publish:
+    needs: dry-run
     if: vars.RELEASE_ENABLED == 'true'
+    environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
+    env:
+      # Switch PUBLISH_PROVENANCE to 'true' only when the repository is public.
+      NPM_CONFIG_PROVENANCE: ${{ vars.PUBLISH_PROVENANCE == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
         with: { persist-credentials: false }
