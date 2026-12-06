@@ -121,11 +121,24 @@ function toOption(row: Row): OptionRow {
 }
 
 /**
- * Cart money for free-over thresholds. Task wiring calls the cart subtotal service;
- * until then this returns none so thresholds are skipped.
+ * Cart money for free-over thresholds. Uses the contract order_id as the cart id.
+ * When the cart is missing, thresholds are skipped (SDK has no plugin logger yet).
  */
-export async function readCartMoney(_ctx: PluginContext, _orderId: string): Promise<CartMoney | null> {
-  return null;
+export async function readCartMoney(ctx: PluginContext, orderId: string): Promise<CartMoney | null> {
+  try {
+    const result = (await ctx.sdk.plugins.call({
+      plugin: 'cart',
+      service: 'subtotal',
+      input: { cart_id: orderId },
+    })) as { subtotal?: unknown; currency?: unknown };
+    if (typeof result.subtotal !== 'string' || typeof result.currency !== 'string') return null;
+    return { subtotal: result.subtotal, currency: result.currency };
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : '';
+    // not_found: unknown cart. unknown_plugin: cart not loaded (shipping-only tests).
+    if (code === 'not_found' || code === 'unknown_plugin') return null;
+    throw error;
+  }
 }
 
 async function loadShipment(ctx: PluginContext, shipmentId: unknown): Promise<Row> {

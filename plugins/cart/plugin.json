@@ -63,5 +63,5 @@
       "idempotency": "optional"
     }
   ],
-  "services": [{ "name": "snapshot", "handler": "snapshot" }]
+  "services": [{ "name": "snapshot", "handler": "snapshot" }, { "name": "subtotal", "handler": "subtotal" }]
 }

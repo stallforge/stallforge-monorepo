@@ -7,7 +7,8 @@
   "sdk": "^0.4.0",
   "entry": "src/index.ts",
   "required": true,
-  "capabilities": ["data:own"],
+  "capabilities": ["data:own", "plugins:call"],
+  "dependencies": [{ "plugin": "cart", "range": "^0.1.0" }],
   "policies": [{ "resource": "shipping", "operations": ["read", "write"] }],
   "slots": [
     {

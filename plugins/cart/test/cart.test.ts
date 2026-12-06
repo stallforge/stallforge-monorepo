@@ -72,6 +72,16 @@ async function seedVariant(
 }
 
 async function seedShipping(host: Host) {
+  const zone = await host.callRoute('shipping-manual', {
+    method: 'PUT',
+    path: '/zones',
+    params: {},
+    query: {},
+    headers: {},
+    body: { name: 'United States', countries: ['US'] },
+  });
+  assert.equal(zone.status, 201, JSON.stringify(zone.body));
+  const zoneId = (zone.body as { id: string }).id;
   const option = await host.callRoute('shipping-manual', {
     method: 'PUT',
     path: '/options',
@@ -79,11 +89,12 @@ async function seedShipping(host: Host) {
     query: {},
     headers: {},
     body: {
+      zone_id: zoneId,
+      type: 'flat',
       label: 'US Flat',
       amount: '500',
       currency: 'USD',
       estimated_days: 3,
-      countries: ['US'],
     },
   });
   assert.equal(option.status, 201, JSON.stringify(option.body));
@@ -529,5 +540,141 @@ test('a mixed inclusive and exclusive cart snapshot totals the parts', async () 
     assert.equal(snap.tax, '241');
     assert.equal(snap.total, '2650');
     assert.equal(BigInt(snap.subtotal) + BigInt(snap.shipping) + BigInt(snap.tax), BigInt(snap.total));
+  });
+});
+
+test('subtotal returns priced lines only; unknown cart is not_found', async () => {
+  await withCommerce(async (host) => {
+    const variantId = await seedVariant(host, 'SUB-A', '1000');
+    const made = await host.callRoute('cart', {
+      method: 'POST',
+      path: '/carts',
+      params: {},
+      query: {},
+      headers: {},
+      body: { currency: 'USD', country: 'US' },
+    });
+    const cartId = (made.body as { id: string }).id;
+    await host.callRoute('cart', {
+      method: 'POST',
+      path: `/carts/${cartId}/lines`,
+      params: { id: cartId },
+      query: {},
+      headers: {},
+      body: { variant_id: variantId, quantity: 3 },
+    });
+
+    const money = (await host.callHandler('cart', 'subtotal', { cart_id: cartId })) as {
+      subtotal: string;
+      currency: string;
+    };
+    assert.equal(money.currency, 'USD');
+    assert.equal(money.subtotal, '3000');
+
+    await assert.rejects(
+      () => host.callHandler('cart', 'subtotal', { cart_id: 'missing-cart' }),
+      (error: { code?: string }) => error.code === 'not_found',
+    );
+  });
+});
+
+test('selecting a shipping option outside the destination is bad_input; a stale option is not_found at snapshot', async () => {
+  await withCommerce(async (host) => {
+    const variantId = await seedVariant(host, 'STALE-A', '1000');
+    const usZone = await host.callRoute('shipping-manual', {
+      method: 'PUT',
+      path: '/zones',
+      params: {},
+      query: {},
+      headers: {},
+      body: { name: 'US', countries: ['US'] },
+    });
+    const deZone = await host.callRoute('shipping-manual', {
+      method: 'PUT',
+      path: '/zones',
+      params: {},
+      query: {},
+      headers: {},
+      body: { name: 'DE', countries: ['DE'] },
+    });
+    const usOption = await host.callRoute('shipping-manual', {
+      method: 'PUT',
+      path: '/options',
+      params: {},
+      query: {},
+      headers: {},
+      body: {
+        zone_id: (usZone.body as { id: string }).id,
+        type: 'flat',
+        label: 'US',
+        amount: '500',
+        currency: 'USD',
+      },
+    });
+    const deOption = await host.callRoute('shipping-manual', {
+      method: 'PUT',
+      path: '/options',
+      params: {},
+      query: {},
+      headers: {},
+      body: {
+        zone_id: (deZone.body as { id: string }).id,
+        type: 'flat',
+        label: 'DE',
+        amount: '700',
+        currency: 'EUR',
+      },
+    });
+    const usOptionId = (usOption.body as { id: string }).id;
+    const deOptionId = (deOption.body as { id: string }).id;
+
+    const made = await host.callRoute('cart', {
+      method: 'POST',
+      path: '/carts',
+      params: {},
+      query: {},
+      headers: {},
+      body: { currency: 'USD', country: 'US' },
+    });
+    const cartId = (made.body as { id: string }).id;
+    await host.callRoute('cart', {
+      method: 'POST',
+      path: `/carts/${cartId}/lines`,
+      params: { id: cartId },
+      query: {},
+      headers: {},
+      body: { variant_id: variantId, quantity: 1 },
+    });
+
+    const refused = await host.callRoute('cart', {
+      method: 'PUT',
+      path: `/carts/${cartId}/shipping`,
+      params: { id: cartId },
+      query: {},
+      headers: {},
+      body: { option_id: deOptionId },
+    });
+    assert.equal((refused.body as { error?: { code?: string } }).error?.code, 'bad_input');
+
+    await host.callRoute('cart', {
+      method: 'PUT',
+      path: `/carts/${cartId}/shipping`,
+      params: { id: cartId },
+      query: {},
+      headers: {},
+      body: { option_id: usOptionId },
+    });
+    await host.callRoute('shipping-manual', {
+      method: 'DELETE',
+      path: `/options/${usOptionId}`,
+      params: { id: usOptionId },
+      query: {},
+      headers: {},
+      body: null,
+    });
+    await assert.rejects(
+      () => host.callHandler('cart', 'snapshot', { cart_id: cartId }),
+      (error: { code?: string }) => error.code === 'not_found',
+    );
   });
 });

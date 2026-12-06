@@ -255,3 +255,115 @@ test('the fulfillment slot suite passes against this plugin', async () => {
   assert.equal(report.ok, true);
   assert.ok(report.results.length > 0);
 });
+
+const pluginsRoot = path.resolve(dir, '..');
+const commerceDeps = ['catalog', 'pricing', 'tax-manual', 'shipping-manual', 'cart'] as const;
+
+async function withCommerce(run: (host: Host) => Promise<void>) {
+  const host = await createTestkitAdapter().create();
+  try {
+    for (const name of commerceDeps) {
+      const loaded = await host.load(path.join(pluginsRoot, name));
+      assert.equal(loaded.state, 'active', `${name}: ${loaded.errors.join('; ')}`);
+    }
+    await run(host);
+  } finally {
+    await host.close();
+  }
+}
+
+test('free_over drops to zero when the cart subtotal crosses the threshold with no client input', async () => {
+  await withCommerce(async (host) => {
+    const product = await host.callRoute('catalog', {
+      method: 'POST',
+      path: '/products',
+      params: {},
+      query: {},
+      headers: {},
+      body: {
+        title: 'Threshold Widget',
+        handle: 'threshold-widget',
+        price_min_minor: '2000',
+        available: true,
+        variants: [{ sku: 'THR-1', weight_grams: 100, tax_class: 'standard' }],
+      },
+    });
+    assert.equal(product.status, 201, JSON.stringify(product.body));
+    const variantId = (product.body as { variants: Array<{ id: string }> }).variants[0].id;
+    await host.callRoute('pricing', {
+      method: 'PUT',
+      path: '/prices',
+      params: {},
+      query: {},
+      headers: {},
+      body: { variant_id: variantId, currency: 'USD', amount: '2000' },
+    });
+
+    const zone = await host.callRoute('shipping-manual', {
+      method: 'PUT',
+      path: '/zones',
+      params: {},
+      query: {},
+      headers: {},
+      body: { name: 'US', countries: ['US'] },
+    });
+    const zoneId = (zone.body as { id: string }).id;
+    const free = await host.callRoute('shipping-manual', {
+      method: 'PUT',
+      path: '/options',
+      params: {},
+      query: {},
+      headers: {},
+      body: {
+        zone_id: zoneId,
+        type: 'free_over',
+        label: 'Free over 5000',
+        amount: '599',
+        currency: 'USD',
+        threshold: '5000',
+      },
+    });
+    assert.equal(free.status, 201, JSON.stringify(free.body));
+
+    const cart = await host.callRoute('cart', {
+      method: 'POST',
+      path: '/carts',
+      params: {},
+      query: {},
+      headers: {},
+      body: { currency: 'USD', country: 'US' },
+    });
+    const cartId = (cart.body as { id: string }).id;
+    await host.callRoute('cart', {
+      method: 'POST',
+      path: `/carts/${cartId}/lines`,
+      params: { id: cartId },
+      query: {},
+      headers: {},
+      body: { variant_id: variantId, quantity: 2 },
+    });
+
+    const below = (await host.callHandler('shipping-manual', 'listRates', {
+      order_id: cartId,
+      destination: { country: 'US' },
+      parcels: [{ weight_grams: 500 }],
+    })) as { rates: Array<{ amount: string; label: string }> };
+    assert.equal(below.rates[0].amount, '599');
+
+    await host.callRoute('cart', {
+      method: 'POST',
+      path: `/carts/${cartId}/lines`,
+      params: { id: cartId },
+      query: {},
+      headers: {},
+      body: { variant_id: variantId, quantity: 1 },
+    });
+
+    const above = (await host.callHandler('shipping-manual', 'listRates', {
+      order_id: cartId,
+      destination: { country: 'US' },
+      parcels: [{ weight_grams: 500 }],
+    })) as { rates: Array<{ amount: string; label: string }> };
+    assert.equal(above.rates[0].amount, '0');
+  });
+});

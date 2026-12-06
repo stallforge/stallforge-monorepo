@@ -189,6 +189,113 @@ function minorProduct(unitPrice: string, quantity: number): string {
   return String(parseMinor(unitPrice, 'unit_price') * BigInt(quantity));
 }
 
+/** Priced line totals only — no tax, no shipping, so fulfillment can call this without a cycle. */
+async function pricedLines(
+  ctx: PluginContext,
+  cart: Row,
+): Promise<{
+  currency: string;
+  subtotal: string;
+  lines: Array<{
+    variant_id: string;
+    quantity: number;
+    unit_price: string;
+    includes_tax: boolean;
+    tax_class: string;
+    gross: string;
+  }>;
+  variants: Map<string, Record<string, Plain>>;
+}> {
+  const currency = String(cart.currency);
+  const rows = await linesFor(ctx, String(cart.id));
+  if (rows.length === 0) {
+    return { currency, subtotal: '0', lines: [], variants: new Map() };
+  }
+  const lineInputs = rows.map((line) => ({
+    variant_id: String(line.variant_id),
+    quantity: Number(line.quantity),
+  }));
+  const ids = lineInputs.map((line) => line.variant_id);
+  const variants = (await ctx.sdk.plugins.call({
+    plugin: 'catalog',
+    service: 'get_variants',
+    input: { ids },
+  })) as { items?: Array<Record<string, Plain>> };
+  const byId = new Map((variants.items ?? []).map((item) => [String(item.id), item]));
+  for (const line of lineInputs) {
+    if (!byId.has(line.variant_id)) {
+      throw fail('not_found', `variant ${line.variant_id} was not found`, { variant_id: line.variant_id });
+    }
+  }
+  const priced = (await ctx.sdk.plugins.call({
+    plugin: 'pricing',
+    service: 'price_lines',
+    input: { currency, lines: lineInputs },
+  })) as {
+    lines?: Array<{
+      variant_id: string;
+      quantity: number;
+      unit_price: string;
+      includes_tax?: boolean;
+    }>;
+  };
+  const priceByVariant = new Map((priced.lines ?? []).map((line) => [line.variant_id, line]));
+  const lines: Array<{
+    variant_id: string;
+    quantity: number;
+    unit_price: string;
+    includes_tax: boolean;
+    tax_class: string;
+    gross: string;
+  }> = [];
+  let subtotal = 0n;
+  for (const line of lineInputs) {
+    const price = priceByVariant.get(line.variant_id);
+    if (!price) {
+      throw fail('not_found', `no price for variant ${line.variant_id} in ${currency}`, {
+        variant_id: line.variant_id,
+      });
+    }
+    const variant = byId.get(line.variant_id);
+    if (!variant) {
+      throw fail('not_found', `variant ${line.variant_id} was not found`, { variant_id: line.variant_id });
+    }
+    const unitPrice = String(price.unit_price);
+    const gross = minorProduct(unitPrice, line.quantity);
+    subtotal += parseMinor(gross, 'gross');
+    lines.push({
+      variant_id: line.variant_id,
+      quantity: line.quantity,
+      unit_price: unitPrice,
+      includes_tax: price.includes_tax === true,
+      tax_class: String(variant.tax_class ?? 'standard'),
+      gross,
+    });
+  }
+  return { currency, subtotal: subtotal.toString(), lines, variants: byId };
+}
+
+async function listShippingRates(
+  ctx: PluginContext,
+  cart: Row,
+  provider: string,
+): Promise<Array<{ rate_id: string; amount: string; currency: string; label?: string }>> {
+  const country = String(cart.country);
+  const region = cart.region === null || cart.region === undefined || cart.region === '' ? null : String(cart.region);
+  const destination: Plain = region === null ? { country } : { country, region };
+  const rates = (await ctx.sdk.slots.call({
+    slot: 'fulfillment',
+    handler: 'listRates',
+    provider,
+    input: {
+      order_id: String(cart.id),
+      destination,
+      parcels: [{ weight_grams: 500 }],
+    },
+  })) as { rates?: Array<{ rate_id: string; amount: string; currency: string; label?: string }> };
+  return rates.rates ?? [];
+}
+
 // biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
 export default {
   async activate(_ctx: PluginContext) {},
@@ -286,16 +393,31 @@ export const handlers = {
     if (body === null) throw fail('bad_input', 'a JSON object body is required');
     onlyKeys(body, ['option_id'], 'body');
     const optionId = textOf(body.option_id, 'option_id');
+    const provider = 'shipping-manual';
+    const rates = await listShippingRates(ctx, cart, provider);
+    if (!rates.some((rate) => rate.rate_id === optionId)) {
+      throw fail('bad_input', `shipping option ${optionId} is not offered for this destination`, {
+        option_id: optionId,
+      });
+    }
     const updated = (await ctx.sdk.data.update({
       table: 'carts',
       id: cartId,
       patch: {
         shipping_option_id: optionId,
-        shipping_provider: 'shipping-manual',
+        shipping_provider: provider,
       },
       expected_version: cart.version,
     })) as Row;
     return { status: 200, body: updated };
+  },
+
+  async subtotal(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const body = asRecord(input) ?? {};
+    const cartId = textOf(body.cart_id, 'cart_id');
+    const cart = await loadCart(ctx, cartId);
+    const priced = await pricedLines(ctx, cart);
+    return { subtotal: priced.subtotal, currency: priced.currency };
   },
 
   async snapshot(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
@@ -305,40 +427,8 @@ export const handlers = {
     const currency = String(cart.currency);
     const country = String(cart.country);
     const region = cart.region === null || cart.region === undefined || cart.region === '' ? null : String(cart.region);
-    const lines = await linesFor(ctx, cartId);
-    if (lines.length === 0) throw fail('bad_input', 'a cart with no lines cannot be snapshotted');
-
-    const lineInputs = lines.map((line) => ({
-      variant_id: String(line.variant_id),
-      quantity: Number(line.quantity),
-    }));
-    const ids = lineInputs.map((line) => line.variant_id);
-
-    const variants = (await ctx.sdk.plugins.call({
-      plugin: 'catalog',
-      service: 'get_variants',
-      input: { ids },
-    })) as { items?: Array<Record<string, Plain>> };
-    const byId = new Map((variants.items ?? []).map((item) => [String(item.id), item]));
-    for (const line of lineInputs) {
-      if (!byId.has(line.variant_id)) {
-        throw fail('not_found', `variant ${line.variant_id} was not found`, { variant_id: line.variant_id });
-      }
-    }
-
-    const priced = (await ctx.sdk.plugins.call({
-      plugin: 'pricing',
-      service: 'price_lines',
-      input: { currency, lines: lineInputs },
-    })) as {
-      lines?: Array<{
-        variant_id: string;
-        quantity: number;
-        unit_price: string;
-        includes_tax?: boolean;
-      }>;
-    };
-    const priceByVariant = new Map((priced.lines ?? []).map((line) => [line.variant_id, line]));
+    const priced = await pricedLines(ctx, cart);
+    if (priced.lines.length === 0) throw fail('bad_input', 'a cart with no lines cannot be snapshotted');
 
     type DraftLine = {
       line_id: string;
@@ -354,20 +444,11 @@ export const handlers = {
     const draftLines: DraftLine[] = [];
     const taxInputLines: Plain[] = [];
     const pricedForTax: PricedLine[] = [];
-    for (const [index, line] of lineInputs.entries()) {
-      const price = priceByVariant.get(line.variant_id);
-      if (!price) {
-        throw fail('not_found', `no price for variant ${line.variant_id} in ${currency}`, {
-          variant_id: line.variant_id,
-        });
-      }
-      const variant = byId.get(line.variant_id);
+    for (const [index, line] of priced.lines.entries()) {
+      const variant = priced.variants.get(line.variant_id);
       if (!variant) {
         throw fail('not_found', `variant ${line.variant_id} was not found`, { variant_id: line.variant_id });
       }
-      const taxClass = String(variant.tax_class ?? 'standard');
-      const includesTax = price.includes_tax === true;
-      const gross = minorProduct(String(price.unit_price), line.quantity);
       const lineId = `l${index + 1}`;
       draftLines.push({
         line_id: lineId,
@@ -375,23 +456,23 @@ export const handlers = {
         title: String(variant.product_title ?? ''),
         sku: String(variant.sku ?? ''),
         quantity: line.quantity,
-        unit_price: String(price.unit_price),
-        includes_tax: includesTax,
-        tax_class: taxClass,
-        gross,
+        unit_price: line.unit_price,
+        includes_tax: line.includes_tax,
+        tax_class: line.tax_class,
+        gross: line.gross,
       });
       taxInputLines.push({
         line_id: lineId,
-        amount: gross,
-        tax_class: taxClass,
+        amount: line.gross,
+        tax_class: line.tax_class,
         quantity: line.quantity,
       });
       pricedForTax.push({
         line_id: lineId,
-        unit_price: String(price.unit_price),
+        unit_price: line.unit_price,
         quantity: line.quantity,
-        includes_tax: includesTax,
-        tax_class: taxClass,
+        includes_tax: line.includes_tax,
+        tax_class: line.tax_class,
       });
     }
 
@@ -406,17 +487,8 @@ export const handlers = {
 
     let shipping = '0';
     if (optionId !== null) {
-      const rates = (await ctx.sdk.slots.call({
-        slot: 'fulfillment',
-        handler: 'listRates',
-        provider,
-        input: {
-          order_id: cartId,
-          destination: { country },
-          parcels: [{ weight_grams: 500 }],
-        },
-      })) as { rates?: Array<{ rate_id: string; amount: string; currency: string }> };
-      const match = (rates.rates ?? []).find((rate) => rate.rate_id === optionId);
+      const rates = await listShippingRates(ctx, cart, provider);
+      const match = rates.find((rate) => rate.rate_id === optionId);
       if (!match) throw fail('not_found', `shipping option ${optionId} was not found`, { option_id: optionId });
       shipping = String(match.amount);
     }
