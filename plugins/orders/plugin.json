@@ -56,8 +56,15 @@
       "values": ["automatic", "on_fulfillment", "manual"],
       "default": "automatic",
       "label": "When to capture payment"
+    },
+    {
+      "key": "reconcile_after_seconds",
+      "type": "number",
+      "default": 120,
+      "label": "Seconds before an unfinished checkout is reconciled"
     }
   ],
+  "jobs": [{ "id": "reconcile-checkouts", "handler": "reconcileCheckoutsJob", "every_ms": 60000 }],
   "states": {
     "order": {
       "add": ["draft", "pending", "open", "completed", "canceled"],
@@ -236,7 +243,10 @@
       "indexes": [{ "columns": ["state"] }, { "columns": ["session_id"] }]
     }
   ],
-  "services": [{ "name": "payment_event", "handler": "paymentEvent" }],
+  "services": [
+    { "name": "payment_event", "handler": "paymentEvent" },
+    { "name": "reconcile_checkouts", "handler": "reconcileCheckouts" }
+  ],
   "routes": [
     {
       "method": "POST",

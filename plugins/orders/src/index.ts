@@ -16,6 +16,7 @@ import { lookupOrder } from './lookup.ts';
 import { purgeTestOrders } from './numbering.ts';
 import { captureOnFulfillment, captureOrder, paymentEvent, refundOrder } from './payments.ts';
 import { onProviderEvent } from './provider-events.ts';
+import { reconcileCheckouts } from './reconcile.ts';
 import { actorOf, listAll, type OrdersSdk, parseTransitionBody, STATE_COLUMN, transitionOrder } from './transitions.ts';
 import type { CheckoutSdk } from './types.ts';
 
@@ -47,6 +48,7 @@ export {
   refundOrder,
   sessionInput,
 } from './payments.ts';
+export { type ReconcilePorts, type ReconcileSummary, reconcileCheckouts, reconcilePorts } from './reconcile.ts';
 export { authorizeTenders, parseTenderRequests, splitTenders, tenderKey, voidTenders } from './tenders.ts';
 export {
   applyOrderChange,
@@ -194,6 +196,16 @@ export const handlers = {
   /** Host service only — no route. Resolves a pending authorization from the provider. */
   async paymentEvent(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     return (await paymentEvent(ctx.sdk as unknown as OrdersSdk, input)) as unknown as Plain;
+  },
+
+  /** Job `reconcile-checkouts`; the host passes no input and the wall clock is used. */
+  async reconcileCheckoutsJob(_input: Record<string, Plain> | null, ctx: PluginContext): Promise<Plain> {
+    return (await reconcileCheckouts(ctx.sdk as unknown as CheckoutSdk, null)) as unknown as Plain;
+  },
+
+  /** Service `reconcile_checkouts`: one pass on demand, with an optional ISO `now` so a caller can move time. */
+  async reconcileCheckouts(input: Record<string, Plain> | null, ctx: PluginContext): Promise<Plain> {
+    return (await reconcileCheckouts(ctx.sdk as unknown as CheckoutSdk, input ?? {})) as unknown as Plain;
   },
 
   /** Subscriber for `payment.status_changed`; no route. */

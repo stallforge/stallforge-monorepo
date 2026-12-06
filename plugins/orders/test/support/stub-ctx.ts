@@ -17,7 +17,7 @@ const SERIES = [
 type Input = Record<string, unknown>;
 type HoldState = 'held' | 'released' | 'committed';
 
-export function stubCtx(options: { settings?: Record<string, string>; total?: string } = {}) {
+export function stubCtx(options: { settings?: Record<string, string | number>; total?: string } = {}) {
   const total = options.total ?? '1000';
   const provider = {
     voidSupported: true,
