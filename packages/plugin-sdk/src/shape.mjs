@@ -35,3 +35,15 @@ export function findShapeProblem(value, path = '$') {
   }
   return null;
 }
+
+// A copy in which every field named exactly `amount` that holds a non-negative safe integer is its digit string. Used
+// only to check a JSON request body to the plugin's declared integer amount host; the body itself is sent unchanged.
+export function integerAmountsAsText(value) {
+  if (Array.isArray(value)) return value.map(integerAmountsAsText);
+  if (value === null || typeof value !== 'object') return value;
+  const out = {};
+  for (const [key, item] of Object.entries(value)) {
+    out[key] = key === 'amount' && Number.isSafeInteger(item) && item >= 0 ? String(item) : integerAmountsAsText(item);
+  }
+  return out;
+}

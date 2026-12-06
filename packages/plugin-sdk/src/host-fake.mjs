@@ -10,7 +10,7 @@ import { createGuard } from './guard.mjs';
 import { errorAnswer, matchRoute, normalizeRouteAnswer, normalizeRouteRequest } from './host-contract.mjs';
 import { HOST_LIMITS } from './limits.mjs';
 import { assertPlain } from './plain.mjs';
-import { findShapeProblem } from './shape.mjs';
+import { findShapeProblem, integerAmountsAsText } from './shape.mjs';
 
 export class HostError extends Error {
   constructor(code, message, details = null) {
@@ -287,7 +287,10 @@ export function createHost({
       } catch {
         sentJson = undefined;
       }
-      if (sentJson !== undefined) checkShape(sentJson);
+      if (sentJson !== undefined) {
+        const integerHost = entry(plugin).manifest.network?.integer_amount_host;
+        checkShape(integerHost === target.hostname ? integerAmountsAsText(sentJson) : sentJson);
+      }
     }
     const body = init.body === undefined ? undefined : substitute(plugin, init.body);
     let response;

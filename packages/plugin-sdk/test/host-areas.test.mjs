@@ -158,6 +158,49 @@ test('network.fetch: json mode, bad json, redirects, timeout bounds and the time
   );
 });
 
+test('network.fetch: integer amounts reach only the declared integer amount host, and nothing else is relaxed', async () => {
+  await withServer(
+    (_request, response) => response.end('{"amount":29900}'),
+    async (base, seen) => {
+      const network = { domains: ['127.0.0.1', 'localhost'], integer_amount_host: '127.0.0.1' };
+      const { sdk } = await open({ network }, { allowLoopback: true });
+      const sent = ['{"amount":29900,"currency":"INR"}', '{"amount":0}', '{"notes":{"amount":5}}'];
+      for (const body of sent)
+        assert.equal((await sdk.network.fetch(`${base}/v1/orders`, { method: 'POST', body })).status, 200);
+      assert.deepEqual(
+        seen.map((call) => call.body),
+        sent,
+      );
+      await assert.rejects(
+        () => sdk.network.fetch(`${base}/v1/orders`, { response: 'json' }),
+        code('bad_response_json'),
+      );
+      const other = base.replace('127.0.0.1', 'localhost');
+      const refused = [
+        [base, '{"amount":1.5}'],
+        [base, '{"amount":-1}'],
+        [base, '{"amount":9007199254740993}'],
+        [base, '{"price":5}'],
+        [base, '{"refund_amount":5}'],
+        [base, '{"total_minor":5}'],
+        [other, '{"amount":5}'],
+      ];
+      for (const [url, body] of refused)
+        await assert.rejects(
+          () => sdk.network.fetch(`${url}/`, { method: 'POST', body }),
+          code('bad_input'),
+          `${url} ${body}`,
+        );
+      const plain = await open({ network: { domains: ['127.0.0.1'] } }, { allowLoopback: true });
+      await assert.rejects(
+        () => plain.sdk.network.fetch(`${base}/`, { method: 'POST', body: '{"amount":5}' }),
+        code('bad_input'),
+      );
+      assert.equal(seen.length, 4);
+    },
+  );
+});
+
 test('network.fetch: undeclared domains, private addresses and non-https urls are refused', async () => {
   const strict = await open({ network: { domains: ['127.0.0.1', 'api.example.test'] } });
   await assert.rejects(() => strict.sdk.network.fetch('https://other.example.test/'), code('network_domain_denied'));
