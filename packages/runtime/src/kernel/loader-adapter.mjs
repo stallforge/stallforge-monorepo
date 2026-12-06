@@ -22,6 +22,7 @@ export function createKernelLoader(context, options = {}) {
     dormancy,
     allowRun,
     publicLimiter = null,
+    bindScope = null,
   } = context;
   const {
     network = {},
@@ -71,7 +72,7 @@ export function createKernelLoader(context, options = {}) {
   const parts = { limits, host, audit, log: logger, getLoader: () => api, config, store, stage };
   const ext = extension === null ? {} : extension(parts);
 
-  const publishableGate = createPublishableGate({ store, limiter: publicLimiter });
+  const publishableGate = createPublishableGate({ store, limiter: publicLimiter, bindScope });
   core = createLoader({
     store,
     audit,

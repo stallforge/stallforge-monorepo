@@ -279,6 +279,27 @@ test('preflight OPTIONS for an allowed origin returns CORS headers without crede
   );
 });
 
+test('wrap binds the admitted store through bindScope for the handler', async (t) => {
+  const { store, addKey } = await open(t);
+  const key = await addKey();
+  /** @type {{ tenant: string, store: string } | null} */
+  let bound = null;
+  const gate = createPublishableGate({
+    store,
+    bindScope: (scope, fn) => {
+      bound = scope;
+      return fn();
+    },
+  });
+  const wrapped = gate.wrap(async () => ({ status: 200, body: { ok: true } }), { routeKey: ROUTE });
+  await wrapped({
+    method: 'GET',
+    headers: headers({ origin: ORIGIN, 'x-publishable-key': key }),
+    ip: '127.0.0.1',
+  });
+  assert.deepEqual(bound, { tenant: 't1', store: 's1' });
+});
+
 test('wrap passes resolved tenant and store to the handler and withholds nothing about the client scope', async (t) => {
   const { gate, addKey } = await open(t);
   const key = await addKey({ routes: [ROUTE] });
@@ -354,6 +375,57 @@ test('buildRoutes wires the gate and field filter around a publishable plugin ro
   });
   assert.equal(denied.status, 403);
   assert.equal(denied.json.error.code, 'forbidden');
+});
+
+test('buildRoutes emits one OPTIONS route when two methods share a path', async (t) => {
+  const { gate, addKey } = await open(t);
+  const all = await addKey();
+  const putOnly = await addKey({ routes: ['shop:putLine'] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pub-shared-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'fields.json'), JSON.stringify({ allow: ['id'] }));
+  const routes = buildRoutes(
+    {
+      name: 'shop',
+      type: 'example',
+      routes: [
+        {
+          method: 'PUT',
+          path: '/carts/:id/lines/:variant_id',
+          handler: 'putLine',
+          policy: 'publishable',
+          public_fields: 'fields.json',
+        },
+        {
+          method: 'DELETE',
+          path: '/carts/:id/lines/:variant_id',
+          handler: 'deleteLine',
+          policy: 'publishable',
+          public_fields: 'fields.json',
+        },
+      ],
+    },
+    async () => ({ status: 200, body: { id: '1' } }),
+    ['system'],
+    { gate, pluginDir: dir },
+  );
+  assert.equal(routes.length, 3);
+  assert.equal(routes.filter((route) => route.method === 'OPTIONS').length, 1);
+  const { layer } = makeLayer(routes);
+
+  const both = await call(layer, 'OPTIONS', '/plugins/shop/carts/c1/lines/v1', {
+    headers: { origin: ORIGIN, 'x-publishable-key': all },
+  });
+  assert.equal(both.status, 204);
+  assert.match(both.headers.get('access-control-allow-methods') ?? '', /PUT/);
+  assert.match(both.headers.get('access-control-allow-methods') ?? '', /DELETE/);
+
+  const limited = await call(layer, 'OPTIONS', '/plugins/shop/carts/c1/lines/v1', {
+    headers: { origin: ORIGIN, 'x-publishable-key': putOnly },
+  });
+  assert.equal(limited.status, 204);
+  assert.match(limited.headers.get('access-control-allow-methods') ?? '', /PUT/);
+  assert.equal((limited.headers.get('access-control-allow-methods') ?? '').includes('DELETE'), false);
 });
 
 test('a publishable key does not open a staff permission route', async (t) => {

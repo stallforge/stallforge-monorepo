@@ -62,9 +62,19 @@ function preflightSuccess(origin, allowMethods) {
 }
 
 /**
- * @param {{ store: { get(sql: string, params: unknown[]): Promise<Record<string, any> | null> }, resolveStore?: typeof defaultResolveStore, limiter?: { check(input: object): { allowed: boolean, retryAfterSeconds: number } } | null }} [options]
+ * @param {{
+ *   store: { get(sql: string, params: unknown[]): Promise<Record<string, any> | null> },
+ *   resolveStore?: typeof defaultResolveStore,
+ *   limiter?: { check(input: object): { allowed: boolean, retryAfterSeconds: number } } | null,
+ *   bindScope?: ((scope: { tenant: string, store: string }, fn: () => any) => any) | null,
+ * }} [options]
  */
-export function createPublishableGate({ store, resolveStore = defaultResolveStore, limiter = null } = {}) {
+export function createPublishableGate({
+  store,
+  resolveStore = defaultResolveStore,
+  limiter = null,
+  bindScope = null,
+} = {}) {
   if (store === undefined || store === null) throw new TypeError('createPublishableGate needs a store');
 
   async function admit({ method, headers = {}, host = null, routeKey, embed = false } = {}) {
@@ -149,14 +159,20 @@ export function createPublishableGate({ store, resolveStore = defaultResolveStor
         store: admitted.store,
         publishable: Object.freeze({ keyId: admitted.keyId ?? null, via: admitted.via }),
       });
-      const result = await handler(next);
-      if (result === undefined || result === null) {
-        return Object.freeze({ status: 204, headers: { ...admitted.headers } });
-      }
-      return {
-        ...result,
-        headers: { ...(result.headers ?? {}), ...admitted.headers },
+      const finish = async () => {
+        const result = await handler(next);
+        if (result === undefined || result === null) {
+          return Object.freeze({ status: 204, headers: { ...admitted.headers } });
+        }
+        return {
+          ...result,
+          headers: { ...(result.headers ?? {}), ...admitted.headers },
+        };
       };
+      if (typeof bindScope === 'function') {
+        return bindScope({ tenant: admitted.tenant, store: admitted.store }, finish);
+      }
+      return finish();
     };
   }
 

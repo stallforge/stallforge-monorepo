@@ -400,6 +400,7 @@ export async function createKernel(options = {}) {
         hostOptions: services.hostOptions,
         scope: services.scopeSupplier,
         publicLimiter: services.publicLimiter,
+        bindScope: (scope, fn) => services.scopeResolver.run(scope, fn),
       }),
     );
     if (loader.host?.events) services.bindEvents(loader.host.events);

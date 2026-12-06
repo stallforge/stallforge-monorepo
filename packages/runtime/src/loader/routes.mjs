@@ -70,7 +70,12 @@ function fieldFilter(route, pluginDir) {
  * @param {{ gate?: { wrap: Function, preflight: Function } | null, pluginDir?: string | null }} [options]
  */
 export function buildRoutes(manifest, call, stages = routeStagesFor(manifest), { gate = null, pluginDir = null } = {}) {
-  return (manifest.routes ?? []).flatMap((route) => {
+  /** @type {ReturnType<typeof defineRoute>[]} */
+  const out = [];
+  /** @type {Map<string, { stages: string[], pairs: Array<{ method: string, routeKey: string }> }>} */
+  const preflights = new Map();
+
+  for (const route of manifest.routes ?? []) {
     const publishable = route.policy === 'publishable';
     const embed = publishable && route.embed === true;
     const routeKey = `${manifest.name}:${route.handler}`;
@@ -98,39 +103,76 @@ export function buildRoutes(manifest, call, stages = routeStagesFor(manifest), {
       }
     }
 
-    const built = defineRoute({
-      method: route.method,
-      path: httpPath,
-      stages,
-      policy: policyOf(route.policy),
-      bodyMode: 'json',
-      ...(route.idempotency !== undefined ? { idempotency: route.idempotency } : {}),
-      ...(publishable && route.rate_limit !== undefined ? { rateLimit: route.rate_limit } : {}),
-      ...(embed ? { embed: true } : {}),
-      ...(publishable && !embed ? { publicFields } : {}),
-      // Plugin handlers see every query string the caller sent; the closed default would refuse them all.
-      schema: { query: OPEN_QUERY },
-      handler,
-    });
+    out.push(
+      defineRoute({
+        method: route.method,
+        path: httpPath,
+        stages,
+        policy: policyOf(route.policy),
+        bodyMode: 'json',
+        ...(route.idempotency !== undefined ? { idempotency: route.idempotency } : {}),
+        ...(publishable && route.rate_limit !== undefined ? { rateLimit: route.rate_limit } : {}),
+        ...(embed ? { embed: true } : {}),
+        ...(publishable && !embed ? { publicFields } : {}),
+        // Plugin handlers see every query string the caller sent; the closed default would refuse them all.
+        schema: { query: OPEN_QUERY },
+        handler,
+      }),
+    );
 
-    if (!publishable || gate === null || embed) return [built];
+    if (!publishable || gate === null || embed) continue;
 
-    const preflight = defineRoute({
-      method: 'OPTIONS',
-      path: httpPath,
-      stages,
-      policy: { publishable: true },
-      publicFields: (value) => value,
-      idempotency: 'none',
-      bodyMode: 'json',
-      schema: { query: OPEN_QUERY },
-      handler: async (ctx) =>
-        gate.preflight({
-          headers: ctx.headers,
-          routeKey,
-          allowMethods: [route.method],
-        }),
-    });
-    return [built, preflight];
-  });
+    let entry = preflights.get(httpPath);
+    if (entry === undefined) {
+      entry = { stages, pairs: [] };
+      preflights.set(httpPath, entry);
+    }
+    entry.pairs.push({ method: route.method, routeKey });
+  }
+
+  for (const [httpPath, entry] of preflights) {
+    out.push(
+      defineRoute({
+        method: 'OPTIONS',
+        path: httpPath,
+        stages: entry.stages,
+        policy: { publishable: true },
+        publicFields: (value) => value,
+        idempotency: 'none',
+        bodyMode: 'json',
+        schema: { query: OPEN_QUERY },
+        handler: async (ctx) => {
+          // One OPTIONS per path: admit if any method's route key is allowed, and list only those methods.
+          const allowedMethods = [];
+          /** @type {{ status: number, headers: Record<string, string>, tenant: string, store: string } | null} */
+          let admitted = null;
+          for (const { method, routeKey } of entry.pairs) {
+            try {
+              const result = await gate.preflight({
+                headers: ctx.headers,
+                routeKey,
+                allowMethods: [method],
+              });
+              admitted = result;
+              if (!allowedMethods.includes(method)) allowedMethods.push(method);
+            } catch (error) {
+              if (!(error instanceof HttpError) || error.code !== 'forbidden') throw error;
+            }
+          }
+          if (admitted === null) throw new HttpError('forbidden', FORBIDDEN_MESSAGE);
+          return Object.freeze({
+            status: 204,
+            headers: Object.freeze({
+              ...admitted.headers,
+              'access-control-allow-methods': allowedMethods.join(', '),
+            }),
+            tenant: admitted.tenant,
+            store: admitted.store,
+          });
+        },
+      }),
+    );
+  }
+
+  return out;
 }
