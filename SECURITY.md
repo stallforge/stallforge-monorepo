@@ -2,11 +2,11 @@
 
 ## Supported versions
 
-Only the invite-only alpha is supported. It has no stable release yet. A fix lands on the alpha branch and is announced to the alpha developers. Older alpha builds get no separate patch.
+Stallforge is in an invite-only alpha and has no stable release yet. Only the latest commit on the `active-dev` branch is supported. A fix lands there and is announced to the alpha developers. Older alpha builds get no separate patch.
 
 ## Report a vulnerability privately
 
-Use GitHub private vulnerability reporting.
+This repository is public, and GitHub private vulnerability reporting is turned on. Only you and the maintainers can see a report.
 
 1. Open the Security tab of this repository.
 2. Select **Report a vulnerability**.
