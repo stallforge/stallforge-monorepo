@@ -40,7 +40,7 @@ Every order update goes through one function, `applyOrderChange`. The change led
 
 ## Payment Ledger and Capture Timing
 
-Payments are a ledger of rows with `kind` (`authorization`, `capture`, `refund`, `void`), `tender`, `provider`, `amount`, `status` and `provider_ref`. An order may hold rows from several providers, one tender each. Only rows with status `succeeded` count toward totals. For every tender, captured never exceeds authorized, refunded never exceeds captured, and a voided tender is never captured; an operation that would break this is `bad_input` before any provider is called.
+Payments are a ledger of rows with `kind` (`authorization`, `capture`, `refund`, `void`), `tender`, `provider`, `amount`, `status` and `provider_ref`. An order may hold rows from several providers, one tender each. Only rows with status `succeeded` count toward totals. For every tender, captured never exceeds authorized, refunded never exceeds captured, and a voided tender is never captured; an operation that would break this is `bad_input` before any provider is called. The [Payment ledger](../payment-ledger.md) guide explains tenders, the split rule and authorize-all-or-void-all.
 
 Store settings (changed through the host settings route):
 
@@ -94,6 +94,6 @@ With PostgreSQL 18 available and `PG_TEST_URL` plus `PG_PLUGIN_BUNDLE` set (the 
 npm run test:e2e -w @stallforge/runtime
 ```
 
-That suite includes `orders.e2e.test.mjs`, which proves checkout states and ledgers, pending payment with `payment_event`, the three capture modes, refunds, test-mode purge, and draft conversion on PostgreSQL.
+That suite includes `orders.e2e.test.mjs`, which proves checkout states and ledgers, pending payment with `payment_event`, the three capture modes, refunds, test-mode purge, and draft conversion on PostgreSQL. `payments.e2e.test.mjs` proves two providers on one order, the void when a later tender is declined, and a refund that spans both tenders.
 
 See also [Cart](cart.md) for the priced snapshot drafts and checkout use, and [Start here](../start-here.md) for running the local suite.
