@@ -134,3 +134,46 @@ test('publish refuses a source tag that is not a plain tag', async () => {
     box.dispose();
   }
 });
+
+test('publish copies public_fields allow-list files into the bundle', async () => {
+  const box = sandbox();
+  try {
+    const project = await scaffold(box, 'fields-demo');
+    fs.writeFileSync(
+      path.join(project, 'public-fields.json'),
+      `${JSON.stringify({ allow: ['id', 'title'] }, null, 2)}\n`,
+    );
+    edit(project, 'plugin.json', (text) => {
+      const manifest = JSON.parse(text);
+      manifest.routes = [
+        {
+          method: 'GET',
+          path: '/store/items',
+          handler: 'listItems',
+          policy: 'publishable',
+          public_fields: 'public-fields.json',
+        },
+      ];
+      manifest.policies = [{ resource: 'demo', operations: ['read'] }];
+      return `${JSON.stringify(manifest, null, 2)}\n`;
+    });
+    edit(
+      project,
+      'src/index.ts',
+      () => `export const handlers = {
+  async listItems() {
+    return { status: 200, body: { id: '1', title: 'Hat', secret: 'no' } };
+  },
+};
+export default { async activate() {}, async dispose() {} };
+`,
+    );
+    assert.equal(await box.cli(['publish', project]), 0, box.text());
+    const dist = path.join(project, 'dist', 'fields-demo-0.1.0');
+    assert.ok(fs.existsSync(path.join(dist, 'public-fields.json')));
+    assert.deepEqual(readJson(path.join(dist, 'public-fields.json')), { allow: ['id', 'title'] });
+    assert.equal(verifyBundle(dist).ok, true);
+  } finally {
+    box.dispose();
+  }
+});

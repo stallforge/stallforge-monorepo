@@ -36,9 +36,26 @@ export function registryEntry({ manifest, bundle, manifestBytes, sourceTag = nul
   };
 }
 
+/** Copies each publishable route's allow-list file from the plugin source into the bundle folder. */
+function copyPublicFieldFiles(manifest, sourceDir, dir) {
+  if (typeof sourceDir !== 'string' || sourceDir === '') return;
+  const base = fs.realpathSync(sourceDir);
+  for (const route of manifest.routes ?? []) {
+    if (route.policy !== 'publishable' || typeof route.public_fields !== 'string') continue;
+    const from = path.join(base, route.public_fields);
+    const real = fs.realpathSync(from);
+    if (real !== base && !real.startsWith(base + path.sep)) {
+      throw new Error(`public_fields ${route.public_fields} leaves the plugin folder`);
+    }
+    const to = path.join(dir, route.public_fields);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(real, to);
+  }
+}
+
 // Replaces only outRoot/NAME-VERSION. Nothing is sent anywhere.
-/** @param {{ outRoot: string, raw: any, manifest: any, bundle: Uint8Array, sourceTag?: string | null }} input */
-export function writeBundle({ outRoot, raw, manifest, bundle, sourceTag = null }) {
+/** @param {{ outRoot: string, raw: any, manifest: any, bundle: Uint8Array, sourceTag?: string | null, sourceDir?: string | null }} input */
+export function writeBundle({ outRoot, raw, manifest, bundle, sourceTag = null, sourceDir = null }) {
   const dir = path.join(outRoot, bundleDirName(manifest));
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
@@ -47,6 +64,7 @@ export function writeBundle({ outRoot, raw, manifest, bundle, sourceTag = null }
   fs.writeFileSync(path.join(dir, BUNDLE_FILES.bundle), bundle);
   fs.writeFileSync(path.join(dir, BUNDLE_FILES.manifest), manifestBytes);
   fs.writeFileSync(path.join(dir, BUNDLE_FILES.entry), `${JSON.stringify(entry, null, 2)}\n`);
+  copyPublicFieldFiles(manifest, sourceDir, dir);
   return { dir, entry };
 }
 
@@ -101,6 +119,13 @@ export function verifyBundle(dir) {
         );
       if (JSON.stringify(entry.capabilities) !== JSON.stringify([...manifest.capabilities].sort(byText)))
         problems.push(`${BUNDLE_FILES.entry}: capabilities differ from ${BUNDLE_FILES.manifest}`);
+      for (const route of manifest.routes ?? []) {
+        if (route.policy !== 'publishable' || typeof route.public_fields !== 'string') continue;
+        const fieldsPath = path.join(dir, route.public_fields);
+        if (!fs.existsSync(fieldsPath) || !fs.statSync(fieldsPath).isFile()) {
+          problems.push(`${route.public_fields}: allow-list file is missing from the bundle`);
+        }
+      }
     }
   }
   return { ok: problems.length === 0, problems: problems.map((problem) => `${label}: ${problem}`), entry };

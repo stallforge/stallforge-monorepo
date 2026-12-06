@@ -100,7 +100,13 @@ export async function main() {
   if (extra.length) throw new Error(`the bundle imports built-ins outside the driver profile: ${extra.join(', ')}`);
 
   const outRoot = path.join(root, 'dist');
-  const { dir, entry } = writeBundle({ outRoot, raw, manifest: checked.manifest, bundle: first.bytes });
+  const { dir, entry } = writeBundle({
+    outRoot,
+    raw,
+    manifest: checked.manifest,
+    bundle: first.bytes,
+    sourceDir: root,
+  });
   fs.writeFileSync(path.join(outRoot, 'builtins.json'), `${JSON.stringify(builtins, null, 2)}\n`);
   console.log(`built ${path.relative(root, dir)} (${entry.bundle.bytes} bytes, sha256 ${entry.bundle.sha256})`);
   console.log(`built-ins: ${builtins.join(', ')}`);

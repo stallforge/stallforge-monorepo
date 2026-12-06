@@ -29,6 +29,7 @@ export async function publish(argv, ctx) {
     manifest: result.manifest,
     bundle: result.bundle,
     sourceTag: values['source-tag'] ?? null,
+    sourceDir: dir,
   });
   const { entry } = written;
   ctx.out(`${result.name}: wrote ${written.dir}`);
