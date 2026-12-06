@@ -1,0 +1,117 @@
+{
+  "manifest_version": 0,
+  "name": "customers",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "customers",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": ["data:own", "crypto:use"],
+  "policies": [{ "resource": "customers", "operations": ["read", "write"] }],
+  "tables": [
+    {
+      "name": "customers",
+      "columns": [
+        { "name": "email", "type": "text" },
+        { "name": "first_name", "type": "text", "nullable": true },
+        { "name": "last_name", "type": "text", "nullable": true },
+        { "name": "phone", "type": "text", "nullable": true },
+        { "name": "status", "type": "text" }
+      ],
+      "unique": [["email"]],
+      "indexes": [{ "columns": ["status"] }]
+    },
+    {
+      "name": "addresses",
+      "columns": [
+        { "name": "customer_id", "type": "text" },
+        { "name": "first_name", "type": "text" },
+        { "name": "last_name", "type": "text" },
+        { "name": "company", "type": "text", "nullable": true },
+        { "name": "line1", "type": "text" },
+        { "name": "line2", "type": "text", "nullable": true },
+        { "name": "city", "type": "text" },
+        { "name": "region", "type": "text", "nullable": true },
+        { "name": "postal_code", "type": "text" },
+        { "name": "country", "type": "text" },
+        { "name": "phone", "type": "text", "nullable": true },
+        { "name": "formatted", "type": "text" }
+      ],
+      "indexes": [{ "columns": ["customer_id"] }]
+    }
+  ],
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/customers",
+      "handler": "createCustomer",
+      "policy": "customers:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/customers",
+      "handler": "listCustomers",
+      "policy": "customers:read"
+    },
+    {
+      "method": "GET",
+      "path": "/customers/:id",
+      "handler": "getCustomer",
+      "policy": "customers:read"
+    },
+    {
+      "method": "PUT",
+      "path": "/customers/:id",
+      "handler": "updateCustomer",
+      "policy": "customers:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "DELETE",
+      "path": "/customers/:id",
+      "handler": "deleteCustomer",
+      "policy": "customers:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "POST",
+      "path": "/customers/:id/addresses",
+      "handler": "createAddress",
+      "policy": "customers:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/customers/:id/addresses",
+      "handler": "listAddresses",
+      "policy": "customers:read"
+    },
+    {
+      "method": "PUT",
+      "path": "/customers/:id/addresses/:addressId",
+      "handler": "updateAddress",
+      "policy": "customers:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "DELETE",
+      "path": "/customers/:id/addresses/:addressId",
+      "handler": "deleteAddress",
+      "policy": "customers:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "POST",
+      "path": "/addresses/validate",
+      "handler": "validateAddressRoute",
+      "policy": "customers:write",
+      "idempotency": "optional"
+    }
+  ],
+  "services": [
+    { "name": "validate_address", "handler": "validateAddressService" },
+    { "name": "match_email", "handler": "matchEmail" }
+  ]
+}
