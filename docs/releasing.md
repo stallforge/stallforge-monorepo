@@ -6,7 +6,7 @@ order: 70
 
 # Releasing Packages
 
-The monorepo publishes `@stallforge/contracts`, `@stallforge/plugin-sdk`, and `@stallforge/cli` to npm. Private packages (`@stallforge/runtime`, `@stallforge/database-postgres`, `@stallforge/plugin-template`, `@stallforge/docs`, and workspace core plugins) set `private` to `true` and never publish to npm.
+The monorepo publishes `@stallforge/contracts`, `@stallforge/plugin-sdk`, and `@stallforge/cli` to npm. Private packages (`@stallforge/runtime`, `@stallforge/database-postgres`, `@stallforge/plugin-template`, `@stallforge/docs`, and workspace core plugins) set `private` to `true` and never publish to npm. The CLI carries its own copy of the plugin template in `packages/cli/template`, so an installed CLI needs no other package; after changing `templates/plugin-template`, run `npm run templates:write -w @stallforge/cli` (the CLI tests fail while the copy is out of date).
 
 Publishing runs only from `.github/workflows/release.yml` on GitHub-hosted runners using npm trusted publishing (OIDC), gated by a dry-run stage and a protected `release` environment requiring maintainer approval. No long-lived npm token or `NODE_AUTH_TOKEN` secret sits in the repository.
 

@@ -12,7 +12,7 @@ The bundler is configured in the command line tool, not in the template.
 
 Placeholders written as `__NAME__` in template files: `PLUGIN_NAME`, `LICENSE`, `SDK_PACKAGE`, `SDK_RANGE`, `CLI_PACKAGE`, `CLI_RANGE`, `CLI_NAME`.
 
-Scripts `templates:check` and `templates:write` keep the payment template equal to the SDK payment fixture.
+Scripts `templates:check` and `templates:write` keep the payment template equal to the SDK payment fixture. The CLI ships its own copy of `src/index.mjs` and `templates/` in `packages/cli/template`; after any change here run `npm run templates:write -w @stallforge/cli`, and the CLI tests fail until you do.
 
 ## Checks
 

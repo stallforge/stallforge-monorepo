@@ -1,6 +1,5 @@
-import { TEMPLATE_PACKAGE } from './names.mjs';
-
-// The template package is a dependency; its folder is found with import.meta.resolve, never by a relative path.
+// The templates ship inside this package (the template folder, kept equal to its source by tools/sync-template.mjs),
+// so an installed copy needs no other package to scaffold a plugin.
 export async function loadTemplates() {
-  return import(import.meta.resolve(TEMPLATE_PACKAGE));
+  return import(new URL('../../template/src/index.mjs', import.meta.url).href);
 }
