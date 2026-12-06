@@ -1,4 +1,5 @@
 import type { HostAdapter } from './host-contract.d.ts';
+import type { NetworkOption } from './slot-suites.d.ts';
 
 export declare const CONFORMANCE_GROUPS: readonly string[];
 export interface ConformanceResult {
@@ -26,6 +27,8 @@ export interface TestkitCreateOptions {
     start: number;
     scope_level: 'store' | 'tenant';
   }>;
+  // A fake provider for the plugins' outbound calls.
+  network?: NetworkOption;
 }
 export interface TestkitHost {
   load(dir: string): Promise<{ name: string | null; state: string; code: string | null; errors: string[] }>;
@@ -42,6 +45,7 @@ export interface TestkitHost {
     request: { headers?: Record<string, string>; body?: string },
   ): Promise<{ status: number; body_text: string }>;
   setSetting(plugin: string, key: string, value: string | number | boolean): void;
+  setSecret(plugin: string, key: string, value: string): void;
   emitted(): Array<{ source: string; name: string; payload: unknown }>;
 }
 export interface TestkitAdapter {

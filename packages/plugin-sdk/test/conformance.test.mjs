@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CONFORMANCE_GROUPS, createTestkitAdapter, runHostConformance } from '../src/conformance/index.mjs';
+import { baseManifest, makePluginDir } from '../src/testkit.mjs';
 
 const failures = (report) =>
   report.results.filter((item) => item.status === 'fail').map((item) => `${item.group}/${item.id}: ${item.message}`);
@@ -75,4 +76,50 @@ test('an adapter or an instance that lacks methods is refused before any case ru
   const report = await runHostConformance({ name: 'x', create: () => ({ load() {} }) }, { only: ['slots'] });
   assert.equal(report.ok, false);
   assert.match(report.results[0].message, /lacks: unload/);
+});
+
+test('the testkit adapter hands the network option to its host: the fetchImpl gets the call with secrets filled in', async () => {
+  const dir = makePluginDir({
+    manifest: baseManifest({
+      name: 'fetch-probe',
+      entry: 'index.mjs',
+      capabilities: ['network:fetch'],
+      network: { domains: ['provider.invalid'] },
+      settings: [{ key: 'api_key', type: 'secret', label: 'Key', required: true }],
+    }),
+    files: {
+      'index.mjs': `export default { async activate() {}, async dispose() {} };
+export const handlers = {
+  async probe(_input, ctx) {
+    const answer = await ctx.sdk.network.fetch('https://provider.invalid/x', {
+      headers: { Authorization: 'Bearer {{secret.api_key}}' },
+      response: 'text',
+    });
+    return { status: answer.status, body: answer.body_text };
+  },
+};
+`,
+    },
+  });
+  const seen = [];
+  const host = await createTestkitAdapter().create({
+    network: {
+      fetchImpl: async (url, init) => {
+        seen.push({ url: String(url), authorization: init.headers.Authorization });
+        return new Response(`echo ${init.headers.Authorization}`, { status: 201 });
+      },
+    },
+  });
+  try {
+    assert.equal((await host.load(dir)).state, 'active');
+    host.setSecret('fetch-probe', 'api_key', 'fake-secret-value');
+    assert.deepEqual(await host.callHandler('fetch-probe', 'probe', {}), {
+      status: 201,
+      body: 'echo Bearer [redacted]',
+    });
+    assert.deepEqual(seen, [{ url: 'https://provider.invalid/x', authorization: 'Bearer fake-secret-value' }]);
+  } finally {
+    await host.close();
+  }
+  await assert.rejects(() => createTestkitAdapter().create({ network: { proxy: true } }), TypeError);
 });

@@ -8,6 +8,7 @@ import slots from '#contracts/slots.json' with { type: 'json' };
 import { subsetProblems, substitute } from '#contracts/src/slot-shapes/cases.mjs';
 import { compileShape, getShape } from '#contracts/src/slot-shapes/index.mjs';
 import { loadPlugin, unloadPlugin } from './loader.mjs';
+import { checkNetworkOption } from './network-option.mjs';
 import { baseManifest, createFixture, makePluginDir } from './testkit.mjs';
 
 const statusEvent = events.events.find((item) => item.name === 'payment.status_changed');
@@ -139,8 +140,8 @@ export async function runHostCases(suite) {
 }
 
 // Loads the plugin folder into a fresh host, runs body, and always unloads. Throws when the plugin does not load.
-async function withPlugin(dir, { afterLoad, scanProfile, allowRelative }, body) {
-  const fixture = createFixture();
+async function withPlugin(dir, { afterLoad, scanProfile, allowRelative, network }, body) {
+  const fixture = createFixture(network ?? {});
   const loaded = await loadPlugin({ dir, ...fixture, scanProfile, allowRelative });
   if (loaded.state !== 'active') throw new Error(`the plugin did not load: ${loaded.errors.join('; ')}`);
   try {
@@ -216,9 +217,14 @@ function checkInputDefaults(inputDefaults) {
 }
 
 // The handler shape and the cases, against a plugin folder. Every case starts from a fresh load.
-export async function runPluginCases(suite, dir, { afterLoad, inputDefaults, scanProfile, allowRelative } = {}) {
+export async function runPluginCases(
+  suite,
+  dir,
+  { afterLoad, inputDefaults, scanProfile, allowRelative, network } = {},
+) {
   checkInputDefaults(inputDefaults);
-  const load = { afterLoad, scanProfile, allowRelative };
+  checkNetworkOption(network);
+  const load = { afterLoad, scanProfile, allowRelative, network };
   if (suite.handlers === null || !suite.shape) {
     return [
       {

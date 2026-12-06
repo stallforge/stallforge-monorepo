@@ -287,3 +287,69 @@ test('runSlotSuite hands inputDefaults to the plugin cases', async () => {
     [],
   );
 });
+
+// A database plugin whose ping reports the number its one declared provider host answers.
+const FETCH_PROBE = `export default { async activate() {}, async dispose() {} };
+export const handlers = {
+  async ping(_input, ctx) {
+    const answer = await ctx.sdk.network.fetch('https://provider.invalid/ping', { response: 'text' });
+    return { ok: answer.status === 200, latency_ms: Number(answer.body_text) };
+  },
+};
+`;
+
+async function probeNetwork(network) {
+  const dir = makePluginDir({
+    manifest: baseManifest({
+      name: 'fetch-probe',
+      type: 'database',
+      entry: 'index.mjs',
+      capabilities: ['network:fetch'],
+      network: { domains: ['provider.invalid'] },
+      slots: [{ slot: 'database', mode: 'exclusive' }],
+    }),
+    files: { 'index.mjs': FETCH_PROBE },
+  });
+  const suite = pingSuite({});
+  suite.shape.handlers[0] = { ...suite.shape.handlers[0], output: { ok: 'bool', latency_ms: 'int:0' } };
+  const seen = [];
+  const results = await runPluginCases(suite, dir, {
+    network,
+    afterLoad: async (_loaded, fixture) => {
+      const original = fixture.host.callHandler.bind(fixture.host);
+      fixture.host.callHandler = async (...args) => {
+        const out = await original(...args);
+        seen.push(out.latency_ms);
+        return out;
+      };
+    },
+  });
+  return { results, seen };
+}
+
+test('the network option routes the plugin fetches of every case to the given fetchImpl', async () => {
+  const urls = [];
+  const { results, seen } = await probeNetwork({
+    fetchImpl: async (url) => {
+      urls.push(String(url));
+      return new Response('7', { status: 200 });
+    },
+  });
+  assert.deepEqual(
+    results.filter((item) => item.status !== 'pass'),
+    [],
+  );
+  assert.deepEqual(seen, [7]);
+  assert.deepEqual(urls, ['https://provider.invalid/ping']);
+});
+
+test('a network option that is not a plain object of fetchImpl and allowLoopback throws a TypeError', async () => {
+  for (const bad of [null, 'fetch', 5, ['x'], { fetchImpl: 'no' }, { allowLoopback: 'yes' }, { proxy: true }]) {
+    await assert.rejects(() => probeNetwork(bad), TypeError, JSON.stringify(bad));
+    await assert.rejects(
+      () => runSlotSuite('database', referenceDir(root, 'database'), { network: bad }),
+      TypeError,
+      JSON.stringify(bad),
+    );
+  }
+});
