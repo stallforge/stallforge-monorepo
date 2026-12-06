@@ -223,6 +223,15 @@
       "idempotency": "required"
     },
     {
+      "method": "POST",
+      "path": "/store/checkout",
+      "handler": "storeCheckout",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "idempotency": "required",
+      "rate_limit": 1
+    },
+    {
       "method": "GET",
       "path": "/orders/:id",
       "handler": "getOrder",

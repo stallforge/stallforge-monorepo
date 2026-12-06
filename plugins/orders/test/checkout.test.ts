@@ -462,3 +462,37 @@ test('checkout refuses client totals and failed authorization leaves no order', 
     assert.equal(emitted.length, 0);
   });
 });
+
+test('store checkout returns only the public order fields', async () => {
+  await withHost(async (host) => {
+    const { cartId } = await seedCart(host, 'STORE-CHK', '1299', 1);
+    const answer = await host.callRoute('orders', {
+      method: 'POST',
+      path: '/store/checkout',
+      params: {},
+      query: {},
+      headers: { 'idempotency-key': 'store-checkout-1' },
+      body: { cart_id: cartId, payment: { provider: 'payment-manual', token: 'tok_ok' } },
+    });
+    assert.equal(answer.status, 201, JSON.stringify(answer.body));
+    const order = answer.body as Record<string, unknown>;
+    assert.deepEqual(Object.keys(order).sort(), [
+      'currency',
+      'id',
+      'number',
+      'payment_state',
+      'shipping_total',
+      'state',
+      'subtotal',
+      'tax_total',
+      'total',
+    ]);
+    assert.equal(order.lines, undefined);
+    assert.equal(order.email, undefined);
+    assert.equal(order.ship_to, undefined);
+    assert.equal(order.attempt_id, undefined);
+    assert.equal(typeof order.id, 'string');
+    assert.equal(typeof order.number, 'string');
+    assert.equal(order.state, 'open');
+  });
+});

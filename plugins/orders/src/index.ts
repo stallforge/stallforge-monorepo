@@ -1,11 +1,11 @@
 import type { Plain, PluginContext, PluginModule } from '#sdk';
-import { asRecord, fail, headersOf, onlyKeys, runCheckout, textOf } from './checkout.ts';
+import { asRecord, fail, handleCheckout, headersOf, onlyKeys, publicCheckoutBody, textOf } from './checkout.ts';
 import { convertDraft, createDraft, defaultConvertSteps, deleteDraft } from './draft.ts';
 import { purgeTestOrders } from './numbering.ts';
 import { captureOnFulfillment, captureOrder, paymentEvent, refundOrder } from './payments.ts';
 import { actorOf, type OrdersSdk, parseTransitionBody, STATE_COLUMN, transitionOrder } from './transitions.ts';
 
-export { runCheckout, setKillAfter } from './checkout.ts';
+export { handleCheckout, publicCheckoutBody, runCheckout, setKillAfter } from './checkout.ts';
 export { convertDraft, createDraft, defaultConvertSteps, deleteDraft } from './draft.ts';
 export {
   allocateOrderNumber,
@@ -40,25 +40,11 @@ export default {
 
 export const handlers = {
   async checkout(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
-    const body = asRecord(request?.body);
-    if (body === null) throw fail('bad_input', 'a JSON object body is required');
-    onlyKeys(body, ['cart_id', 'payment'], 'body');
-    const cartId = textOf(body.cart_id, 'cart_id');
-    const payment = asRecord(body.payment);
-    if (payment === null) throw fail('bad_input', 'payment must be an object');
-    onlyKeys(payment, ['provider', 'token'], 'payment');
-    const provider = textOf(payment.provider, 'payment.provider');
-    const token = textOf(payment.token, 'payment.token');
+    return handleCheckout(request, ctx);
+  },
 
-    const headers = headersOf(request);
-    const attemptId = headers['idempotency-key'];
-    if (!attemptId) throw fail('idempotency_key_missing', 'This route needs an Idempotency-Key header.');
-
-    return runCheckout(ctx, {
-      attempt_id: attemptId,
-      cart_id: cartId,
-      payment: { provider, token },
-    });
+  async storeCheckout(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return publicCheckoutBody(await handleCheckout(request, ctx));
   },
 
   async getOrder(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {

@@ -480,3 +480,46 @@ function headersOf(request: Record<string, Plain>): Record<string, string> {
   }
   return out;
 }
+
+/** Shared body and header parse for staff and store checkout routes. */
+export async function handleCheckout(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+  const body = asRecord(request?.body);
+  if (body === null) throw fail('bad_input', 'a JSON object body is required');
+  onlyKeys(body, ['cart_id', 'payment'], 'body');
+  const cartId = textOf(body.cart_id, 'cart_id');
+  const payment = asRecord(body.payment);
+  if (payment === null) throw fail('bad_input', 'payment must be an object');
+  onlyKeys(payment, ['provider', 'token'], 'payment');
+  const provider = textOf(payment.provider, 'payment.provider');
+  const token = textOf(payment.token, 'payment.token');
+
+  const headers = headersOf(request);
+  const attemptId = headers['idempotency-key'];
+  if (!attemptId) throw fail('idempotency_key_missing', 'This route needs an Idempotency-Key header.');
+
+  return runCheckout(ctx, {
+    attempt_id: attemptId,
+    cart_id: cartId,
+    payment: { provider, token },
+  });
+}
+
+/** Storefront checkout answer: id, number, state, payment state and totals only. */
+export function publicCheckoutBody(answer: Plain): Plain {
+  const record = asRecord(answer) ?? {};
+  const body = asRecord(record.body) ?? {};
+  return {
+    status: record.status ?? 201,
+    body: {
+      id: body.id ?? null,
+      number: body.number ?? null,
+      state: body.state ?? null,
+      payment_state: body.payment_state ?? null,
+      currency: body.currency ?? null,
+      subtotal: body.subtotal ?? null,
+      shipping_total: body.shipping_total ?? null,
+      tax_total: body.tax_total ?? null,
+      total: body.total ?? null,
+    },
+  };
+}
