@@ -28,6 +28,9 @@ function tree(pages) {
 const page = (title, section, order, body) =>
   `---\ntitle: ${title}\nsection: ${section}\norder: ${order}\n---\n\n${body}\n`;
 
+/** @param {string} root */
+const run = (root) => checkDocs(loadDocsTree(root), { docsRoot: root });
+
 test('clean tree with linked pages passes', () => {
   const root = tree({
     'index.md': '---\nlayout: home\ntitle: Home\n---\n\n[Start](./start.md)\n',
@@ -35,7 +38,7 @@ test('clean tree with linked pages passes', () => {
     'guide.md': page('Guide', 'Guides', 1, '# Guide\n'),
   });
   try {
-    assert.deepEqual(checkDocs(loadDocsTree(root)), []);
+    assert.deepEqual(run(root), []);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -47,7 +50,7 @@ test('missing front matter key fails', () => {
     'a.md': '---\ntitle: A\nsection: Start\n---\n\n# A\n',
   });
   try {
-    const failures = checkDocs(loadDocsTree(root));
+    const failures = run(root);
     assert.ok(failures.some((line) => line.includes('a.md') && /order|front matter/i.test(line)));
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -56,13 +59,11 @@ test('missing front matter key fails', () => {
 
 test('dead file link fails', () => {
   const root = tree({
-    'index.md': '---\ntitle: Home\n---\n\n[Missing](./missing.md)\n',
+    'index.md': '---\ntitle: Home\n---\n\n[Start](./start.md)\n[Missing](./missing.md)\n',
     'start.md': page('Start', 'Start', 1, '# Start\n'),
   });
   try {
-    // Link start from index so start is not the only failure mode of interest for orphans
-    writeFileSync(join(root, 'index.md'), '---\ntitle: Home\n---\n\n[Start](./start.md)\n[Missing](./missing.md)\n');
-    const failures = checkDocs(loadDocsTree(root));
+    const failures = run(root);
     assert.ok(failures.some((line) => /missing\.md/.test(line) && /link/i.test(line)));
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -75,7 +76,7 @@ test('link that leaves the docs folder fails', () => {
     'start.md': page('Start', 'Start', 1, '# Start\n\n[Out](../secret.md)\n'),
   });
   try {
-    const failures = checkDocs(loadDocsTree(root));
+    const failures = run(root);
     assert.ok(failures.some((line) => /start\.md/.test(line) && /leaves|outside|folder/i.test(line)));
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -89,7 +90,7 @@ test('dead anchor fails', () => {
     'guide.md': page('Guide', 'Guides', 1, '# Guide\n\n## Real heading\n'),
   });
   try {
-    const failures = checkDocs(loadDocsTree(root));
+    const failures = run(root);
     assert.ok(failures.some((line) => /no-such-heading/.test(line) && /anchor/i.test(line)));
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -103,7 +104,7 @@ test('orphan page fails', () => {
     'orphan.md': page('Orphan', 'Guides', 1, '# Orphan\n'),
   });
   try {
-    const failures = checkDocs(loadDocsTree(root));
+    const failures = run(root);
     assert.ok(failures.some((line) => /orphan\.md/.test(line) && /orphan/i.test(line)));
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -117,7 +118,7 @@ test('self-link only does not count as inbound', () => {
     'loop.md': page('Loop', 'Guides', 1, '# Loop\n\n[Self](./loop.md)\n'),
   });
   try {
-    const failures = checkDocs(loadDocsTree(root));
+    const failures = run(root);
     assert.ok(failures.some((line) => /loop\.md/.test(line) && /orphan/i.test(line)));
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -130,7 +131,7 @@ test('page containing a requirement-style id fails', () => {
     'start.md': page('Start', 'Start', 1, '# Start\n\nSee COR-01 for context.\n'),
   });
   try {
-    const failures = checkDocs(loadDocsTree(root));
+    const failures = run(root);
     assert.ok(failures.some((line) => /start\.md/.test(line) && /COR-01/.test(line)));
   } finally {
     rmSync(root, { recursive: true, force: true });

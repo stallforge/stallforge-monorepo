@@ -34,7 +34,9 @@
     "ts6:install": "npm --prefix tools/ts6 install --ignore-scripts",
     "prepare": "husky",
     "docs:dev": "npm run dev -w @stallforge/docs",
-    "docs:build": "npm run build -w @stallforge/docs"
+    "docs:build": "npm run build -w @stallforge/docs",
+    "docs:check": "node scripts/docs-check.mjs",
+    "docs:report": "node scripts/docs-check.mjs --report"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
