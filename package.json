@@ -35,6 +35,7 @@
     "plan-ids:check": "node scripts/no-plan-ids.mjs --root .",
     "slot-coverage:check": "node scripts/check-slot-coverage.mjs",
     "alpha:check": "node scripts/check-alpha.mjs",
+    "publish:check": "node scripts/check-publish.mjs",
     "ts6:install": "npm --prefix tools/ts6 install --ignore-scripts",
     "prepare": "husky",
     "docs:dev": "npm run dev -w @stallforge/docs",
