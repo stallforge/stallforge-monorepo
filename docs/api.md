@@ -6,6 +6,15 @@ order: 10
 
 # Public API
 
+## Store Resolution
+
+A browser request to a publishable route resolves the store in this order:
+
+1. `X-Publishable-Key` (preferred) — the key names the tenant and store, plus the allowed origins and routes.
+2. Request host — when no key is present, an exact host mapping selects the store (used for embed file serving).
+
+Alpha scope is one tenant and one store in normal operation. Catalog and customer rows stay scoped per store by the data layer. Per-store domain, settings and key resolution are built and proven with two stores. A tenant-shared catalog with per-store selection is not built. Customer sign-in routes do not exist yet; only the customer actor type, opaque token model and cookie helper are present. See [Orders](plugins/orders.md) for guest checkout and lookup, and [Start here](start-here.md) for a local run.
+
 ## Publishable Routes
 
 A browser storefront reaches selected plugin routes through the `publishable` route policy. Those routes are authorized by a publishable key and an exact Origin match, not by a staff session.
@@ -18,9 +27,9 @@ In the plugin manifest, set `policy` to `publishable` and name a response allow-
 {
   "method": "GET",
   "path": "/store/products",
-  "handler": "listProducts",
+  "handler": "listStoreProducts",
   "policy": "publishable",
-  "public_fields": "public-fields/products.json",
+  "public_fields": "public-fields.json",
   "rate_limit": 60
 }
 ```
@@ -50,6 +59,30 @@ The file is a JSON object with an `allow` list of dotted paths. An empty list is
 
 Manifest validation stays pure: it checks the shape only. The loader and the plugin validate command call `checkPublicFieldFiles` to confirm each allow-list path is a regular file inside the plugin folder.
 
+### Public routes and fields
+
+HTTP paths are `/plugins/<plugin><path>` from the manifest.
+
+| Method | Path | Plugin | Allow-list fields (summary) |
+| --- | --- | --- | --- |
+| GET | `/plugins/catalog/store/products` | catalog | Product list: `items[]` with id, title, handle, description, images, tags, options, variants (id, sku, options, requires_shipping), plus `next_cursor` |
+| GET | `/plugins/catalog/store/products/:id` | catalog | Same product fields as a single object |
+| POST | `/plugins/cart/store/carts` | cart | Cart view: id, email, currency, addresses, shipping_option_id, lines, subtotal, shipping, tax, total. Create also returns `X-Cart-Token` once when the cart id entropy is below 80 random bits |
+| GET | `/plugins/cart/store/carts/:id` | cart | Same cart view; requires `X-Cart-Token` when a token was issued |
+| PUT | `/plugins/cart/store/carts/:id/lines/:variant_id` | cart | Same cart view |
+| DELETE | `/plugins/cart/store/carts/:id/lines/:variant_id` | cart | Same cart view |
+| PUT | `/plugins/cart/store/carts/:id/addresses` | cart | Same cart view |
+| PUT | `/plugins/cart/store/carts/:id/shipping` | cart | Same cart view |
+| GET | `/plugins/cart/store/carts/:id/shipping-options` | cart | `{ options: [{ rate_id, amount, currency, label }] }` |
+| POST | `/plugins/orders/store/checkout` | orders | Order: id, number, state, payment_state, currency, subtotal, shipping_total, tax_total, total. Idempotency required; rate limit 1/s |
+| POST | `/plugins/orders/store/lookup` | orders | Same order fields. Body `{ number, email }`. Rate limit 1/s |
+
+Staff routes under the same plugins are unchanged and never admit a publishable key.
+
+### Guest order lookup
+
+`POST /plugins/orders/store/lookup` takes `{ number, email }`. The handler finds the order by the indexed number, compares the email through the customers `match_email` service (constant-time), and returns the public order view. An unknown number and a wrong email return the same 404 body. The handler always runs one email comparison (against a fixed dummy when no order exists) and pads the response to a 250 ms floor so timing does not separate the cases. The response never includes email, addresses or the payment ledger. See [Orders](plugins/orders.md).
+
 ## Origins and Keys
 
 A non-embed publishable route admits a browser request only when all of these hold:
@@ -74,8 +107,6 @@ An `embed` publishable GET route is the exception for file serving: the store is
 | Secret | Server-to-server | `<id>.<secret>` bearer | One store; acts as an `api-key` actor with RBAC roles |
 
 Staff manage both kinds through `/api/keys/publishable` and `/api/keys/secret` with the `keys:read` and `keys:write` permissions. Create and rotate return the full value once; list and update never return a stored secret. Rotating a key revokes the previous value at once. An allowed origin that is not an exact origin (scheme plus host, optional port) is refused as `bad_input`.
-
-The alpha ships with one tenant and one store in normal operation. Catalog and customer rows stay scoped per store by the data layer. Per-store domain, settings and key resolution are built and proven with two stores. A tenant-shared catalog with per-store selection is not built. Customer sign-in routes are not part of this surface; only the customer actor type, opaque token model and cookie helper are.
 
 ### Rate limits
 
