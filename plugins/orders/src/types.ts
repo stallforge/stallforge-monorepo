@@ -39,3 +39,24 @@ export function record(value: unknown, label: string): Record<string, Plain> {
 export function str(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
+
+/**
+ * Test-only kill switch on globalThis so it reaches the loaded plugin module instance. It stays armed until it is
+ * cleared, so when a provider event finishes part of the attempt first, the caller under test still stops at the
+ * same step; each step checks it whether or not this caller did the step's work.
+ */
+const KILL_KEY = '__orders_kill_after__';
+
+export function setKillAfter(step: string | null): void {
+  (globalThis as Record<string, unknown>)[KILL_KEY] = step;
+}
+
+export function maybeKill(step: string): void {
+  if ((globalThis as Record<string, unknown>)[KILL_KEY] === step) {
+    throw Object.assign(new Error(`killed after ${step}`), { code: 'unavailable' });
+  }
+}
+
+export function isKill(error: unknown): boolean {
+  return codeOf(error) === 'unavailable' && String((error as Error).message).startsWith('killed after');
+}

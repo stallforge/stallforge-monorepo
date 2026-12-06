@@ -1,5 +1,15 @@
 import type { Plain, PluginContext, PluginModule } from '#sdk';
-import { asRecord, fail, handleCheckout, headersOf, onlyKeys, publicCheckoutBody, textOf } from './checkout.ts';
+import {
+  asRecord,
+  fail,
+  handleCheckout,
+  handleComplete,
+  handleStart,
+  headersOf,
+  onlyKeys,
+  publicCheckoutBody,
+  textOf,
+} from './checkout.ts';
 import { convertDraft, createDraft, defaultConvertSteps, deleteDraft } from './draft.ts';
 import { summarize, tenderOf } from './ledger.ts';
 import { lookupOrder } from './lookup.ts';
@@ -7,7 +17,15 @@ import { purgeTestOrders } from './numbering.ts';
 import { captureOnFulfillment, captureOrder, paymentEvent, refundOrder } from './payments.ts';
 import { actorOf, listAll, type OrdersSdk, parseTransitionBody, STATE_COLUMN, transitionOrder } from './transitions.ts';
 
-export { handleCheckout, publicCheckoutBody, runCheckout, setKillAfter } from './checkout.ts';
+export { completeAttempt, holdOf, loadAttempt, markFailed, releaseHold, startAttempt } from './attempt.ts';
+export {
+  handleCheckout,
+  handleComplete,
+  handleStart,
+  publicCheckoutBody,
+  runCheckout,
+  setKillAfter,
+} from './checkout.ts';
 export { convertDraft, createDraft, defaultConvertSteps, deleteDraft } from './draft.ts';
 export { checkOperation, holdsInvariant, planCapture, planRefund, summarize, totalsOf } from './ledger.ts';
 export {
@@ -49,6 +67,14 @@ export const handlers = {
 
   async storeCheckout(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     return publicCheckoutBody(await handleCheckout(request, ctx));
+  },
+
+  async checkoutStart(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return handleStart(request, ctx);
+  },
+
+  async checkoutComplete(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return handleComplete(request, ctx);
   },
 
   async storeLookup(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {

@@ -219,10 +219,18 @@
         { "name": "cart_id", "type": "text", "nullable": true },
         { "name": "payment_provider", "type": "text", "nullable": true },
         { "name": "tenders", "type": "json", "nullable": true },
-        { "name": "is_test", "type": "boolean", "nullable": true }
+        { "name": "is_test", "type": "boolean", "nullable": true },
+        { "name": "amount", "type": "money", "nullable": true },
+        { "name": "currency", "type": "text", "nullable": true },
+        { "name": "session_id", "type": "text", "nullable": true },
+        { "name": "provider_ref", "type": "text", "nullable": true },
+        { "name": "payment_status", "type": "text", "nullable": true },
+        { "name": "client", "type": "json", "nullable": true },
+        { "name": "hold_id", "type": "text", "nullable": true },
+        { "name": "undo_reason", "type": "text", "nullable": true }
       ],
       "unique": [["attempt_id"]],
-      "indexes": [{ "columns": ["state"] }]
+      "indexes": [{ "columns": ["state"] }, { "columns": ["session_id"] }]
     }
   ],
   "services": [{ "name": "payment_event", "handler": "paymentEvent" }],
@@ -240,6 +248,24 @@
       "handler": "storeCheckout",
       "policy": "publishable",
       "public_fields": "public-fields.json",
+      "idempotency": "required",
+      "rate_limit": 1
+    },
+    {
+      "method": "POST",
+      "path": "/store/checkout/start",
+      "handler": "checkoutStart",
+      "policy": "publishable",
+      "public_fields": "checkout-attempt-fields.json",
+      "idempotency": "required",
+      "rate_limit": 1
+    },
+    {
+      "method": "POST",
+      "path": "/store/checkout/complete",
+      "handler": "checkoutComplete",
+      "policy": "publishable",
+      "public_fields": "checkout-attempt-fields.json",
       "idempotency": "required",
       "rate_limit": 1
     },

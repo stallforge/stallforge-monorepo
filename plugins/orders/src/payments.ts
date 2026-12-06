@@ -291,6 +291,13 @@ export async function extendPendingHold(sdk: Pick<OrdersSdk, 'plugins'>, attempt
   });
 }
 
+/** The inventory key holding an order's stock: the attempt id, unless checkout took the hold again under a new key. */
+async function holdIdFor(sdk: OrdersSdk, attemptId: string): Promise<string> {
+  const page = await sdk.data.list({ table: 'checkout_attempts', where: { attempt_id: attemptId }, limit: 1 });
+  const holdId = page.items[0]?.hold_id;
+  return typeof holdId === 'string' && holdId !== '' ? holdId : attemptId;
+}
+
 const EVENT_STATUSES = new Set(['authorized', 'captured', 'failed']);
 
 export type PaymentEventResult = { applied: boolean; reason?: string; order_id: string };
@@ -332,7 +339,7 @@ export async function paymentEvent(sdk: OrdersSdk, input: Record<string, unknown
       await sdk.plugins.call({
         plugin: 'inventory',
         service: 'release',
-        input: { attempt_id: base.attemptId },
+        input: { attempt_id: await holdIdFor(sdk, base.attemptId) },
       });
       await applyOrderChange(sdk, {
         order,
@@ -407,7 +414,7 @@ export async function paymentEvent(sdk: OrdersSdk, input: Record<string, unknown
       await sdk.plugins.call({
         plugin: 'inventory',
         service: 'commit',
-        input: { attempt_id: outcome.attemptId },
+        input: { attempt_id: await holdIdFor(sdk, outcome.attemptId) },
       });
     } catch (error) {
       if (outcome.applied) throw error;

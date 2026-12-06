@@ -6,6 +6,7 @@ import type { Plain } from '#sdk';
 import { parseMinor } from '#sdk/money';
 import { type CaptureMode, sessionInput, tenderKey } from './payments.ts';
 import { fail, type OrdersSdk } from './transitions.ts';
+import { isKill } from './types.ts';
 
 export const MAX_TENDERS = 3;
 
@@ -68,7 +69,7 @@ export function parseTenderRequests(body: Record<string, unknown>): TenderReques
 }
 
 /** Give every tender an amount; the amounts must add up exactly to the server total. */
-export function splitTenders(requests: TenderRequest[], total: string): TenderPlan[] {
+export function splitTenders(requests: Array<Pick<TenderRequest, 'provider' | 'amount'>>, total: string): TenderPlan[] {
   const want = parseMinor(total, 'total');
   let remaining = want;
   for (const [index, request] of requests.entries()) {
@@ -132,16 +133,12 @@ export function isPlaceable(status: string | null, tenderCount: number): boolean
   return (tenderCount > 1 ? PLACEABLE_MANY : PLACEABLE_ONE).has(String(status));
 }
 
-function isKill(error: unknown): boolean {
-  return (
-    (error as { code?: string })?.code === 'unavailable' && String((error as Error).message).startsWith('killed after')
-  );
-}
-
 export type AuthorizeInput = {
   attemptId: string;
   tenders: TenderState[];
   tokens: string[];
+  /** Passed to `authorize` unchanged; never stored. */
+  payload?: Record<string, string>;
   currency: string;
   mode: string;
   captureMode: CaptureMode;
@@ -150,9 +147,34 @@ export type AuthorizeInput = {
 };
 
 /**
+ * A declined answer ends the attempt only when it is a card decline (code `card_declined` or no code). Any other
+ * code, such as a signature the provider plugin could not verify, may come from a forged or stale callback.
+ */
+function endsAttempt(answer: { status: string; code?: string | null }): boolean {
+  return (
+    answer.status !== 'declined' || answer.code === undefined || answer.code === null || answer.code === 'card_declined'
+  );
+}
+
+/** True for the error authorizeTenders throws when a decline leaves the attempt open. */
+export function isOpenDecline(error: unknown): boolean {
+  return (error as { details?: { open?: unknown } | null } | null)?.details?.open === true;
+}
+
+function authorizeCall(input: AuthorizeInput, sessionId: string, tender: number): Record<string, Plain> {
+  const call: Record<string, Plain> = { session_id: sessionId };
+  const token = input.tokens[tender];
+  if (token !== undefined && token !== '') call.token = token;
+  if (input.payload !== undefined) call.provider_payload = input.payload;
+  if (call.token === undefined && call.provider_payload === undefined) call.token = '';
+  return call;
+}
+
+/**
  * Authorize every tender in order. Each tender gets its own provider key and is never retried
  * automatically. On the first failure every tender already authorized is voided and the failure
- * is thrown with `details.tender`; the caller releases the hold and fails the attempt.
+ * is thrown with `details.tender`; the caller releases the hold and fails the attempt. A decline
+ * that is not a card decline voids nothing and is thrown with `details.open`.
  */
 export async function authorizeTenders(sdk: OrdersSdk, input: AuthorizeInput): Promise<TenderState[]> {
   const tenders = input.tenders.map((item) => ({ ...item }));
@@ -162,6 +184,7 @@ export async function authorizeTenders(sdk: OrdersSdk, input: AuthorizeInput): P
   for (const current of tenders) {
     if (isPlaceable(current.status, tenders.length)) continue;
     let failure: Error | null = null;
+    let open: Error | null = null;
     try {
       if (current.session_id === null) {
         const session = (await sdk.slots.call({
@@ -194,23 +217,28 @@ export async function authorizeTenders(sdk: OrdersSdk, input: AuthorizeInput): P
           slot: 'payment',
           handler: 'authorize',
           provider: current.provider,
-          input: { session_id: current.session_id, token: input.tokens[current.tender] ?? '' },
+          input: authorizeCall(input, current.session_id, current.tender),
         })) as { status: string; code?: string | null };
         // Crash window: provider holds funds but the attempt row is not updated yet.
         input.step?.('provider');
       }
-      current.status = String(answer.status);
-      if (!isPlaceable(current.status, tenders.length)) {
-        failure = fail('card_declined', 'payment authorization failed', {
-          tender: current.tender,
-          status: current.status,
-          code: answer.code ?? null,
+      const details = { tender: current.tender, status: String(answer.status), code: answer.code ?? null };
+      if (!isPlaceable(details.status, tenders.length) && !endsAttempt(answer)) {
+        open = fail('card_declined', 'the provider did not accept this payment; the attempt stays open', {
+          ...details,
+          open: true,
         });
+      } else {
+        current.status = details.status;
+        if (!isPlaceable(current.status, tenders.length)) {
+          failure = fail('card_declined', 'payment authorization failed', details);
+        }
       }
     } catch (error) {
       if (isKill(error)) throw error;
       failure = error as Error;
     }
+    if (open !== null) throw open;
     if (failure !== null) {
       await voidTenders(sdk, { attemptId: input.attemptId, tenders });
       await input.save(tenders);
