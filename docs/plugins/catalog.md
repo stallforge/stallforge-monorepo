@@ -52,4 +52,4 @@ The catalog subscribes to:
 | `price.changed` | `onPriceChanged` | Payload `{ variant_id, currency }`. Asks the pricing service for that product's variants and upserts `product_prices`. |
 | `stock.changed` | `onStockChanged` | Payload `{ variant_id, available }`. Updates `products.available`.                                                     |
 
-Both handlers are idempotent. The pricing plugin emits `price.changed` on every price write and delete; see [Pricing plugin](./pricing.md). Until inventory emits `stock.changed`, tests may call that handler directly through the host.
+Both handlers are idempotent. The pricing plugin emits `price.changed` on every price write and delete; see [Pricing plugin](./pricing.md). The inventory plugin emits `stock.changed` after every successful stock change; see [Inventory plugin](./inventory.md).

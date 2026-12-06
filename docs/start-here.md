@@ -47,6 +47,8 @@ Product fields, the four defined entities, list filters and sorts, and the `pric
 
 The price table, resolution order, quantity rules and `price.changed` event are documented in [Pricing plugin](plugins/pricing.md).
 
+Locations, the movement ledger, holds, expiry and `stock.changed` are documented in [Inventory plugin](plugins/inventory.md).
+
 ## Tax
 
 The built-in rate table, tax classes, includes-tax prices and shipping tax class setting are documented in [Manual tax plugin](plugins/tax-manual.md).
