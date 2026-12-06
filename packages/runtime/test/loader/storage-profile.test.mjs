@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { SCAN_PROFILES, STORAGE_NODE_BUILTINS, scan } from '@stallforge/plugin-sdk/scan';
+import { SCAN_PROFILES, STORAGE_NODE_BUILTINS, scan } from '#sdk/scan';
 
 test('the storage profile is registered beside database-driver', () => {
   assert.ok(Object.hasOwn(SCAN_PROFILES, 'storage'));
