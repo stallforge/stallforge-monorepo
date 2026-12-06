@@ -1,7 +1,7 @@
 // A route is plain data: its own access policy, input schemas and stages. This module imports nothing, so the route
 const ROUTE = Symbol.for('runtime.route');
 export const STAGES = Object.freeze(['setup', 'system', 'commerce']);
-const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 const SEGMENT = /^(?:[A-Za-z0-9._~-]{1,64}|:[a-z][A-Za-z0-9_]{0,31})$/;
 const PERMISSION = /^[a-z][a-z0-9_-]{0,63}:[a-z][a-z0-9_-]{0,63}$/;
 const PUBLIC_REASON = /^(?:setup|sign-in|health|webhook): .{8,200}$/;
@@ -78,8 +78,11 @@ export function defineRoute(definition) {
     throw bad(`stages must be a non-empty list of ${STAGES.join(', ')}`);
   }
   if (typeof handler !== 'function') throw bad('handler must be a function');
-  const mode = idempotency ?? (method === 'GET' ? 'none' : 'optional');
-  if (!['required', 'optional', 'none'].includes(mode) || (mode !== 'none' && method === 'GET')) {
+  const mode = idempotency ?? (method === 'GET' || method === 'OPTIONS' ? 'none' : 'optional');
+  if (
+    !['required', 'optional', 'none'].includes(mode) ||
+    (mode !== 'none' && (method === 'GET' || method === 'OPTIONS'))
+  ) {
     throw bad('idempotency must be required, optional or none, and only mutating methods accept the header');
   }
   const params = schema.params ?? {

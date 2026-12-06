@@ -98,16 +98,30 @@ test('a publishable rateLimit must be an integer from 1 to 10000', () => {
   }
 });
 
-test('a publishable route fails closed without the gate', async () => {
-  const route = defineRoute({
-    ...base,
-    path: '/store/things',
-    policy: { publishable: true },
-    publicFields: keep,
-  });
+test('a publishable plugin route fails closed when buildRoutes has no gate', async () => {
+  const { buildRoutes } = await import('../../src/loader/routes.mjs');
+  const [route] = buildRoutes(
+    {
+      name: 'shop',
+      type: 'example',
+      routes: [
+        {
+          method: 'GET',
+          path: '/things',
+          handler: 'listThings',
+          policy: 'publishable',
+          public_fields: 'fields.json',
+        },
+      ],
+    },
+    async () => ({ status: 200, body: { ok: true } }),
+    ['system'],
+    { gate: null },
+  );
   const { layer } = makeLayer([route]);
-  const response = await call(layer, 'GET', '/store/things');
-  assert.equal(response.status, 401);
+  const response = await call(layer, 'GET', '/plugins/shop/things');
+  assert.equal(response.status, 403);
+  assert.equal(response.json?.error?.code, 'forbidden');
 });
 
 test('malformed declarations throw TypeError', () => {

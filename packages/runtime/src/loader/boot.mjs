@@ -16,7 +16,7 @@ import { readPluginList } from './list.mjs';
 import { topoSort } from './order.mjs';
 import { capabilitiesHash, createPluginRegistry } from './registry.mjs';
 import { BootAbortError, LoadRefusal, park } from './result.mjs';
-import { buildRoutes } from './routes.mjs';
+import { buildRoutes, routeStagesFor } from './routes.mjs';
 import { checkSettings } from './settings-check.mjs';
 import { applyTables } from './tables.mjs';
 
@@ -38,6 +38,7 @@ export function createPluginBoot(options) {
     imageDir = null,
     imagePins = null,
     sdkVersion = SDK_VERSION,
+    publishableGate = null,
     log = silentLogger,
     clock = () => new Date(),
   } = options;
@@ -166,7 +167,13 @@ export function createPluginBoot(options) {
     for (const warning of scanned.warnings) log.warn('plugin_scan_warning', { plugin: entry.name, warning });
     const own = new Set(policyList(manifest));
     for (const route of manifest.routes ?? []) {
-      if (!own.has(route.policy) && !CORE_POLICIES.includes(route.policy)) {
+      // public and publishable are route-only kinds; they are not declared in the plugin policy list.
+      if (
+        route.policy !== 'public' &&
+        route.policy !== 'publishable' &&
+        !own.has(route.policy) &&
+        !CORE_POLICIES.includes(route.policy)
+      ) {
         throw new LoadRefusal(
           entry.name,
           'manifest_invalid',
@@ -436,7 +443,12 @@ export function createPluginBoot(options) {
   const routes = () =>
     [...known.values()]
       .filter((record) => record.state === 'active')
-      .flatMap((record) => buildRoutes(record.manifest, call));
+      .flatMap((record) =>
+        buildRoutes(record.manifest, call, routeStagesFor(record.manifest), {
+          gate: publishableGate,
+          pluginDir: record.entry.dir,
+        }),
+      );
   const dependentsOf = (name) =>
     [...known.values()]
       .filter(

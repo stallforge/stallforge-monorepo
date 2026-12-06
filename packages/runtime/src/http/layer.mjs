@@ -143,6 +143,7 @@ export function createRouteLayer(options = {}) {
       path: r.path,
       stages: [...r.stages],
       policy: r.policy,
+      ...(r.policy?.publishable === true ? { embed: r.embed === true } : {}),
     }));
 
   async function deny(route, actor, requestId, reason, code, message) {
@@ -246,7 +247,8 @@ export function createRouteLayer(options = {}) {
       const query = check(entry.query, readQuery(request.url), 'query');
       if (entry.body !== null) body = check(entry.body, body, 'body');
 
-      if (route.policy !== null && route.policy.public !== true) {
+      // Publishable routes are authorized by the publishable gate on the handler, not by a staff session.
+      if (route.policy !== null && route.policy.public !== true && route.policy.publishable !== true) {
         actor = (await resolveActor()) ?? null;
         state.actorId = actor?.id ?? null;
         if (actor === null)

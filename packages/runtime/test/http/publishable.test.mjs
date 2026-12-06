@@ -5,8 +5,14 @@ import path from 'node:path';
 import test from 'node:test';
 import { HttpError } from '../../src/http/errors.mjs';
 import { createPublishableGate, normalizeOrigin } from '../../src/http/publishable.mjs';
+import { defineRoute, STAGES } from '../../src/http/route.mjs';
+import { buildRoutes } from '../../src/loader/routes.mjs';
 import { prepareSystemStore } from '../../src/store/index.mjs';
 import { newKey } from '../../src/tenancy/store-resolve.mjs';
+import { checkRoutes } from '../../tools/check-routes.mjs';
+import { call, makeLayer } from './helpers.mjs';
+
+const routeModule = new URL('../../src/http/route.mjs', import.meta.url).href;
 
 const FORBIDDEN = 'You may not do this.';
 const ORIGIN = 'https://shop.example';
@@ -298,4 +304,154 @@ test('wrap passes resolved tenant and store to the handler and withholds nothing
   assert.deepEqual(seen.store, 's1');
   assert.equal(result.headers['access-control-allow-origin'], ORIGIN);
   assert.equal(result.body.ok, true);
+});
+
+test('buildRoutes wires the gate and field filter around a publishable plugin route', async (t) => {
+  const { gate, addKey } = await open(t);
+  const key = await addKey({ routes: ['shop:listThings'] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pub-fields-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'fields.json'), JSON.stringify({ allow: ['id', 'title'] }));
+  let seen = null;
+  const routes = buildRoutes(
+    {
+      name: 'shop',
+      type: 'example',
+      routes: [
+        {
+          method: 'GET',
+          path: '/things',
+          handler: 'listThings',
+          policy: 'publishable',
+          public_fields: 'fields.json',
+        },
+      ],
+    },
+    async (_plugin, _handler, request) => {
+      seen = request;
+      return { status: 200, body: { id: '1', title: 'Hat', secret: 'no' } };
+    },
+    ['system'],
+    { gate, pluginDir: dir },
+  );
+  assert.equal(routes.length, 2);
+  assert.equal(routes[0].policy.publishable, true);
+  assert.equal(routes[1].method, 'OPTIONS');
+  const { layer } = makeLayer(routes);
+  const ok = await call(layer, 'GET', '/plugins/shop/things', {
+    headers: { origin: ORIGIN, 'x-publishable-key': key },
+  });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.json, { id: '1', title: 'Hat' });
+  assert.equal(ok.headers.get('access-control-allow-origin'), ORIGIN);
+  assert.deepEqual([seen.tenant, seen.store], ['t1', 's1']);
+  assert.equal(seen.headers.authorization, undefined);
+  assert.equal(seen.headers.cookie, undefined);
+
+  const denied = await call(layer, 'GET', '/plugins/shop/things', {
+    headers: { origin: 'https://evil.example', 'x-publishable-key': key },
+  });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.json.error.code, 'forbidden');
+});
+
+test('a publishable key does not open a staff permission route', async (t) => {
+  const { addKey } = await open(t);
+  const key = await addKey();
+  const route = defineRoute({
+    method: 'GET',
+    path: '/staff/orders',
+    stages: STAGES,
+    policy: { permission: 'orders:read' },
+    handler: async () => ({ body: { ok: true } }),
+  });
+  const { layer } = makeLayer([route]);
+  const response = await call(layer, 'GET', '/staff/orders', {
+    headers: { origin: ORIGIN, 'x-publishable-key': key },
+  });
+  assert.equal(response.status, 401);
+});
+
+test('check-routes lists publishable routes and fails without an allow-list file', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'route-check-pub-'));
+  const write = (rel, text) => {
+    const full = path.join(root, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, text);
+  };
+  write(
+    'src/core.routes.mjs',
+    `import { defineRoute } from '${routeModule}';\nexport const routes = [defineRoute({ method: 'GET', path: '/x/ok', stages: ['system'], policy: { authenticated: true }, handler: async () => undefined })];\n`,
+  );
+  write(
+    'plugins/storefront/plugin.json',
+    JSON.stringify({
+      manifest_version: 0,
+      name: 'storefront',
+      version: '0.1.0',
+      license: 'Apache-2.0',
+      type: 'example',
+      sdk: '^0.4.0',
+      entry: 'src/index.ts',
+      routes: [
+        {
+          method: 'GET',
+          path: '/products',
+          handler: 'listProducts',
+          policy: 'publishable',
+          public_fields: 'missing-fields.json',
+        },
+        { method: 'GET', path: '/health', handler: 'health', policy: 'catalog:read' },
+      ],
+      policies: [{ resource: 'catalog', operations: ['read'] }],
+    }),
+  );
+  write(
+    'plugins/bare/plugin.json',
+    JSON.stringify({
+      manifest_version: 0,
+      name: 'bare',
+      version: '0.1.0',
+      license: 'Apache-2.0',
+      type: 'example',
+      sdk: '^0.4.0',
+      entry: 'src/index.ts',
+      routes: [{ method: 'GET', path: '/x', handler: 'x' }],
+      policies: [],
+    }),
+  );
+
+  const result = await checkRoutes(root);
+  assert.ok(
+    result.publishableRoutes.some((line) => line.includes('storefront') && line.includes('missing-fields.json')),
+  );
+  assert.ok(result.violations.some((line) => /missing-fields\.json/.test(line)));
+  assert.ok(
+    result.violations.some(
+      (line) => /bare.*declares no access policy/i.test(line) || /bare.*no access policy/.test(line),
+    ),
+  );
+
+  write('plugins/storefront/missing-fields.json', JSON.stringify({ allow: ['id'] }));
+  write(
+    'plugins/bare/plugin.json',
+    JSON.stringify({
+      manifest_version: 0,
+      name: 'bare',
+      version: '0.1.0',
+      license: 'Apache-2.0',
+      type: 'example',
+      sdk: '^0.4.0',
+      entry: 'src/index.ts',
+      routes: [{ method: 'GET', path: '/x', handler: 'x', policy: 'catalog:read' }],
+      policies: [{ resource: 'catalog', operations: ['read'] }],
+    }),
+  );
+  const fixed = await checkRoutes(root);
+  assert.deepEqual(
+    fixed.violations.filter((line) => line.includes('missing-fields') || line.includes('bare')),
+    [],
+  );
+  assert.ok(fixed.publishableRoutes.some((line) => /storefront GET \/products/.test(line)));
+  fs.rmSync(root, { recursive: true, force: true });
 });
