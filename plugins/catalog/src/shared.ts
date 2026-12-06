@@ -93,6 +93,15 @@ export function optionsOf(value: unknown, label: string): Record<string, string>
   return out;
 }
 
+/** Announce a successful catalog write so storefront caches can drop. */
+export async function announceChanged(
+  ctx: { sdk: { events: { emit: (name: string, payload?: Plain) => Promise<unknown> } } },
+  kind: string,
+  id: string,
+) {
+  await ctx.sdk.events.emit('catalog.changed', { kind, id });
+}
+
 export function mapDataError(error: unknown): never {
   const code = (error as { code?: string })?.code;
   if (code === 'conflict') throw fail('conflict', (error as Error).message ?? 'conflict');

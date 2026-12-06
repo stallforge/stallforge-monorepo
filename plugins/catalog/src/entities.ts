@@ -1,5 +1,11 @@
 import type { Plain, PluginContext } from '#sdk';
-import { asRecord, fail, handleOf, mapDataError, type Row, textOf } from './shared.ts';
+import { announceChanged, asRecord, fail, handleOf, mapDataError, type Row, textOf } from './shared.ts';
+
+const KIND_EVENT: Record<string, string> = {
+  categories: 'category',
+  collections: 'collection',
+  tags: 'tag',
+};
 
 type LinkKind = 'category' | 'collection' | 'tag';
 
@@ -71,6 +77,8 @@ export async function createEntity(kind: string, request: Record<string, Plain>,
   }
   try {
     const created = (await ctx.sdk.data.insert({ table: meta.table, row })) as Row;
+    const eventKind = KIND_EVENT[kind];
+    if (eventKind !== undefined) await announceChanged(ctx, eventKind, String(created.id));
     return { status: 201, body: created };
   } catch (error) {
     mapDataError(error);
@@ -127,6 +135,8 @@ export async function deleteEntity(kind: string, request: Record<string, Plain>,
   } catch (error) {
     mapDataError(error);
   }
+  const eventKind = KIND_EVENT[kind];
+  if (eventKind !== undefined) await announceChanged(ctx, eventKind, id);
   return { status: 200, body: { deleted: true } };
 }
 
@@ -186,6 +196,7 @@ export async function setProductLinks(request: Record<string, Plain>, ctx: Plugi
       mapDataError(error);
     }
   }
+  await announceChanged(ctx, 'product_link', productId);
 
   return {
     status: 200,

@@ -96,3 +96,23 @@ export async function getStoreProduct(request: Record<string, Plain>, ctx: Plugi
     mapDataError(error);
   }
 }
+
+function entityView(row: Row, withParent: boolean): Plain {
+  const out: Plain = {
+    id: String(row.id),
+    name: String(row.name ?? ''),
+    handle: String(row.handle ?? ''),
+  };
+  if (withParent) out.parent_id = row.parent_id === undefined || row.parent_id === null ? null : String(row.parent_id);
+  return out;
+}
+
+export async function listStoreCategories(_request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+  const items = (await listAll(ctx, 'categories', {})).map((row) => entityView(row, true));
+  return { status: 200, body: { items } };
+}
+
+export async function listStoreCollections(_request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+  const items = (await listAll(ctx, 'collections', {})).map((row) => entityView(row, false));
+  return { status: 200, body: { items } };
+}

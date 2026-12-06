@@ -104,3 +104,94 @@ test('variant tax_class defaults to standard when omitted', async () => {
     await host.close();
   }
 });
+
+test('successful catalog writes emit one catalog.changed; a failed write emits nothing', async () => {
+  const host = await createTestkitAdapter().create();
+  try {
+    const loaded = await host.load(dir);
+    assert.equal(loaded.state, 'active', loaded.errors.join('; '));
+
+    const beforeFail = (await host.emitted()).filter((event) => event.name === 'catalog.changed');
+    const failed = await host.callRoute('catalog', {
+      method: 'POST',
+      path: '/products',
+      params: {},
+      query: {},
+      headers: {},
+      body: { title: 'No Variants', handle: 'no-variants' },
+    });
+    assert.equal(failed.status, 400);
+    assert.equal((failed.body as { error: { code: string } }).error.code, 'bad_input');
+    const afterFail = (await host.emitted()).filter((event) => event.name === 'catalog.changed');
+    assert.equal(afterFail.length, beforeFail.length);
+
+    const created = await host.callRoute('catalog', {
+      method: 'POST',
+      path: '/products',
+      params: {},
+      query: {},
+      headers: {},
+      body: {
+        title: 'Cached Mug',
+        handle: 'cached-mug',
+        status: 'published',
+        variants: [{ sku: 'CM-1', requires_shipping: true, weight_grams: 300 }],
+      },
+    });
+    assert.equal(created.status, 201);
+    const productId = (created.body as { id: string }).id;
+    const afterCreate = (await host.emitted()).filter((event) => event.name === 'catalog.changed');
+    assert.equal(afterCreate.length, beforeFail.length + 1);
+    assert.deepEqual(afterCreate.at(-1)?.payload, { kind: 'product', id: productId });
+
+    const category = await host.callRoute('catalog', {
+      method: 'POST',
+      path: '/categories',
+      params: {},
+      query: {},
+      headers: {},
+      body: { name: 'Drinkware', handle: 'drinkware', secret_field: 'planted' },
+    });
+    assert.equal(category.status, 201);
+    const categoryId = (category.body as { id: string }).id;
+    const afterCategory = (await host.emitted()).filter((event) => event.name === 'catalog.changed');
+    assert.equal(afterCategory.length, beforeFail.length + 2);
+    assert.deepEqual(afterCategory.at(-1)?.payload, { kind: 'category', id: categoryId });
+
+    const storeCategories = await host.callRoute('catalog', {
+      method: 'GET',
+      path: '/store/categories',
+      params: {},
+      query: {},
+      headers: {},
+      body: null,
+    });
+    assert.equal(storeCategories.status, 200);
+    const items = (storeCategories.body as { items: Array<Record<string, unknown>> }).items;
+    assert.equal(items.length, 1);
+    assert.deepEqual(Object.keys(items[0]).sort(), ['handle', 'id', 'name', 'parent_id']);
+    assert.equal(items[0].secret_field, undefined);
+
+    const collection = await host.callRoute('catalog', {
+      method: 'POST',
+      path: '/collections',
+      params: {},
+      query: {},
+      headers: {},
+      body: { name: 'Mugs', handle: 'mugs' },
+    });
+    assert.equal(collection.status, 201);
+    const storeCollections = await host.callRoute('catalog', {
+      method: 'GET',
+      path: '/store/collections',
+      params: {},
+      query: {},
+      headers: {},
+      body: null,
+    });
+    assert.equal(storeCollections.status, 200);
+    assert.equal((storeCollections.body as { items: unknown[] }).items.length, 1);
+  } finally {
+    await host.close();
+  }
+});

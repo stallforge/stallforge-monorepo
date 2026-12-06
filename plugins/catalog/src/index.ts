@@ -10,6 +10,7 @@ import {
 } from './entities.ts';
 import { listProducts, onPriceChanged, onStockChanged } from './listing.ts';
 import {
+  announceChanged,
   asRecord,
   boolOf,
   descriptionOf,
@@ -25,7 +26,7 @@ import {
   strictInt,
   textOf,
 } from './shared.ts';
-import { getStoreProduct, listStoreProducts } from './store.ts';
+import { getStoreProduct, listStoreCategories, listStoreCollections, listStoreProducts } from './store.ts';
 
 type VariantInput = {
   sku: string;
@@ -150,6 +151,7 @@ export const handlers = {
           },
         })),
       });
+      await announceChanged(ctx, 'product', String(product.id));
       return {
         status: 201,
         body: { ...product, variants: written.results as Plain[], category_ids: [], collection_ids: [], tag_ids: [] },
@@ -202,6 +204,7 @@ export const handlers = {
         patch,
         expected_version: current.version,
       })) as Row;
+      await announceChanged(ctx, 'product', id);
       const full = await productWithVariants(ctx, updated);
       return { status: 200, body: { ...full, variants: full.variants as Plain[] } };
     } catch (error) {
@@ -212,6 +215,8 @@ export const handlers = {
   listProducts,
   listStoreProducts,
   getStoreProduct,
+  listStoreCategories,
+  listStoreCollections,
 
   async getProduct(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     const params = asRecord(request?.params) ?? {};

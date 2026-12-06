@@ -7,7 +7,7 @@
   "sdk": "^0.4.0",
   "entry": "src/index.ts",
   "required": true,
-  "capabilities": ["data:own", "settings:read", "events:subscribe", "plugins:call"],
+  "capabilities": ["data:own", "settings:read", "events:subscribe", "events:emit", "plugins:call"],
   "dependencies": [{ "plugin": "pricing", "range": "^0.1.0" }],
   "settings": [
     {
@@ -19,7 +19,8 @@
   ],
   "policies": [{ "resource": "catalog", "operations": ["read", "write"] }],
   "events": {
-    "subscribes": ["price.changed", "stock.changed"]
+    "subscribes": ["price.changed", "stock.changed"],
+    "emits": ["catalog.changed"]
   },
   "tables": [
     {
@@ -150,14 +151,44 @@
       "path": "/store/products",
       "handler": "listStoreProducts",
       "policy": "publishable",
-      "public_fields": "public-fields.json"
+      "public_fields": "public-fields.json",
+      "cache": {
+        "ttl_seconds": 60,
+        "invalidated_by": ["catalog.changed", "price.changed", "stock.changed"]
+      }
     },
     {
       "method": "GET",
       "path": "/store/products/:id",
       "handler": "getStoreProduct",
       "policy": "publishable",
-      "public_fields": "public-fields.json"
+      "public_fields": "public-fields.json",
+      "cache": {
+        "ttl_seconds": 60,
+        "invalidated_by": ["catalog.changed", "price.changed", "stock.changed"]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/store/categories",
+      "handler": "listStoreCategories",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "cache": {
+        "ttl_seconds": 300,
+        "invalidated_by": ["catalog.changed"]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/store/collections",
+      "handler": "listStoreCollections",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "cache": {
+        "ttl_seconds": 300,
+        "invalidated_by": ["catalog.changed"]
+      }
     },
     {
       "method": "PUT",

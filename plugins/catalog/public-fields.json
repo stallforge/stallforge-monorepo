@@ -22,6 +22,8 @@
     "items[].variants[].sku",
     "items[].variants[].options",
     "items[].variants[].requires_shipping",
+    "items[].name",
+    "items[].parent_id",
     "next_cursor"
   ]
 }
