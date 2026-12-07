@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { defineRoute, STAGES } from '../../src/http/route.mjs';
 import { call, makeLayer } from '../http/helpers.mjs';
-import { addSuperuser, makeParts, makeRbac, SYSTEM, seedRows } from './helpers.mjs';
+import { makeParts, makeRbac, SYSTEM, seedRows } from './helpers.mjs';
 
 test('narrowing allows matching regions and denies missing or foreign values', async () => {
   const t = await makeParts();
@@ -110,7 +110,7 @@ test('assignment validation refuses empty lists, bad names and superuser narrowi
       (error) => error.code === 'rbac_invalid',
     );
 
-    const root = await addSuperuser(t, 'Boss');
+    const root = await t.tx((tx) => t.actors.create(tx, { type: 'staff', displayName: 'Boss', actor: SYSTEM }));
     await assert.rejects(
       t.tx((tx) =>
         t.actors.assign(tx, {

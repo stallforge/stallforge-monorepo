@@ -2,7 +2,7 @@
 // roles, role policies or assignments moves in the same transaction, so a changed grant is never served from an old entry.
 const STATE = 'rbac';
 const EMPTY = Object.freeze({ superuser: false, entries: Object.freeze([]) });
-const GRANTS = `SELECT rp.policy AS policy, asg.tenant_id AS tenant_id, asg.store_id AS store_id
+const GRANTS = `SELECT rp.policy AS policy, asg.tenant_id AS tenant_id, asg.store_id AS store_id, asg.narrowing_json AS narrowing_json
   FROM actors a
   JOIN assignments asg ON asg.actor_id = a.id
   JOIN role_policies rp ON rp.role_id = asg.role_id
@@ -43,13 +43,18 @@ export function createResolver({ store, cache, ttlSeconds = 300 }) {
     const seen = new Set();
     const entries = [];
     for (const row of await store.all(GRANTS, [actor.id, actor.type])) {
-      const id = `${row.policy}|${row.tenant_id}|${row.store_id}`;
+      const id = `${row.policy}|${row.tenant_id}|${row.store_id}|${row.narrowing_json ?? ''}`;
       if (seen.has(id)) continue;
       seen.add(id);
-      entries.push({ p: row.policy, t: row.tenant_id, s: row.store_id });
+      entries.push({
+        p: row.policy,
+        t: row.tenant_id,
+        s: row.store_id,
+        n: row.narrowing_json === null ? null : JSON.parse(row.narrowing_json),
+      });
     }
     const value = {
-      superuser: entries.some((entry) => entry.p === '*:*' && entry.t === null && entry.s === null),
+      superuser: entries.some((entry) => entry.p === '*:*' && entry.t === null && entry.s === null && entry.n === null),
       entries,
     };
     try {

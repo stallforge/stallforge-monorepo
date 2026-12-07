@@ -167,6 +167,10 @@ admin series define order_test --prefix TST- --pad 6 --start 1 --token-file ./to
 
 `admin` is a thin client of these routes. Pass `--token-file` holding one API-key token; `--token` is refused. Optional `--url` overrides the configured public URL (or `http://<host>:<port>`). Mutating calls send a fresh `Idempotency-Key`. Secrets use `--from-file` or `--stdin` and never appear in argv or command output.
 
+### Narrow a Role Assignment to a Region or Sales Channel
+
+A role assignment may carry a narrowing: a JSON object of dimension names to allowed value lists, for example `{ "region": ["eu-west"], "sales_channel": ["web"] }`. Narrowing sits on top of tenant and store scope. The authorizer allows a request only when every narrowed dimension names a value that is in the allowed list. A request that names no value for a narrowed dimension is denied. An empty list is refused at assignment time. Dimension values are plain strings that the route chooses; core routes declare them through the `scope` hook. Plugin manifest routes cannot declare narrowing yet. The superuser role cannot be narrowed. Until the admin roles screen lands, set narrowing through `rbac.actors.assign` (revoke and assign again to change it).
+
 ## Run Batches Through One Request
 
 `POST /api/batch/:plugin/:resource` runs up to 50 create, update or delete operations for one plugin resource in one request. The caller must be authenticated and must send an `Idempotency-Key` header of at most 200 characters.

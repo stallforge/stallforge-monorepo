@@ -8,6 +8,16 @@ function covers(entry, tenant, store) {
   return tenant === entry.t;
 }
 
+function narrowOk(narrowing, requested) {
+  if (narrowing === null || narrowing === undefined) return true;
+  for (const [dimension, allowed] of Object.entries(narrowing)) {
+    const wanted = [requested?.[dimension]].flat().filter((value) => value !== undefined && value !== null);
+    if (wanted.length === 0) return false;
+    if (!wanted.every((value) => typeof value === 'string' && allowed.includes(value))) return false;
+  }
+  return true;
+}
+
 export function createAuthorizer({ resolver }) {
   // Matches the layer's hook: authorize(actor, permission, { route, scope, requestId }); only `true` allows.
   async function authorize(actor, permission, { scope } = {}) {
@@ -18,7 +28,9 @@ export function createAuthorizer({ resolver }) {
     if (limit?.store_id && limit.store_id !== store) return false;
     if (limit?.tenant_id && limit.tenant_id !== tenant) return false;
     const resolved = await resolver.resolve(actor);
-    return resolved.entries.some((entry) => covers(entry, tenant, store) && policyMatches(entry.p, permission));
+    return resolved.entries.some(
+      (entry) => covers(entry, tenant, store) && narrowOk(entry.n, scope?.narrow) && policyMatches(entry.p, permission),
+    );
   }
 
   // The actor an authenticator returns gains `superuser`, which the layer reads for routes that declare no policy.

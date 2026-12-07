@@ -5,8 +5,35 @@ import { SUPERUSER_ROLE, scopeKeyOf } from './policy.mjs';
 
 const TYPES = ['staff', 'team', 'api-key', 'partner'];
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const DIMENSION = /^[a-z][a-z0-9_]{0,31}$/;
+const VALUE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 const invalid = (message) => new RbacError('rbac_invalid', message);
 const who = (actor) => (actor ? { type: actor.type, id: actor.id } : { type: 'system' });
+
+/** Normalize narrowing to a sorted object of dimension to unique sorted values, or null. */
+export function cleanNarrowing(input) {
+  if (input === undefined || input === null) return null;
+  if (typeof input !== 'object' || Array.isArray(input))
+    throw invalid('narrowing is an object of dimension to value list');
+  const names = Object.keys(input).sort();
+  if (names.length === 0) return null;
+  if (names.length > 4) throw invalid('narrowing accepts at most 4 dimensions');
+  const out = {};
+  for (const name of names) {
+    const list = input[name];
+    if (!DIMENSION.test(name)) throw invalid(`"${name.slice(0, 40)}" is not a dimension name`);
+    if (
+      !Array.isArray(list) ||
+      list.length < 1 ||
+      list.length > 100 ||
+      !list.every((v) => typeof v === 'string' && VALUE.test(v))
+    ) {
+      throw invalid(`narrowing.${name} needs 1 to 100 values of letters, digits, dots, colons, hyphens or underscores`);
+    }
+    out[name] = [...new Set(list)].sort();
+  }
+  return out;
+}
 const view = (row) =>
   row === null
     ? null
@@ -34,7 +61,7 @@ export function createActors({ audit, bump, clock = () => new Date() }) {
     const rows = await tx.all(
       `SELECT asg.id AS assignment_id, asg.actor_id AS actor_id FROM assignments asg
        JOIN roles r ON r.id = asg.role_id JOIN actors a ON a.id = asg.actor_id
-       WHERE r.name = ? AND r.is_system = 1 AND asg.scope_key = ? AND a.status = 'active'`,
+       WHERE r.name = ? AND r.is_system = 1 AND asg.scope_key = ? AND asg.narrowing_json IS NULL AND a.status = 'active'`,
       [SUPERUSER_ROLE, 'platform'],
     );
     const hit = (row) => (actorId === undefined ? row.assignment_id === assignmentId : row.actor_id === actorId);
@@ -97,7 +124,8 @@ export function createActors({ audit, bump, clock = () => new Date() }) {
     });
   }
 
-  async function assign(tx, { actorId, roleId, tenantId = null, storeId = null, actor, requestId }) {
+  // One assignment per actor, role and scope. Changing a narrowing means revoke and assign again.
+  async function assign(tx, { actorId, roleId, tenantId = null, storeId = null, narrowing, actor, requestId }) {
     const target = await get(tx, actorId);
     if (target === null) throw new RbacError('rbac_not_found', 'No such actor.');
     const role = await tx.get('SELECT id, is_system FROM roles WHERE id = ?', [roleId]);
@@ -105,11 +133,13 @@ export function createActors({ audit, bump, clock = () => new Date() }) {
     for (const part of [tenantId, storeId])
       if (part !== null && (typeof part !== 'string' || !ID.test(part)))
         throw invalid('scope ids are 1 to 64 letters, digits, hyphens or underscores');
+    const narrow = cleanNarrowing(narrowing);
     if (role.is_system === 1) {
       if (actor?.superuser !== true && actor?.type !== 'system')
         throw new RbacError('rbac_forbidden', 'Only a superuser can give the superuser role.');
       if (target.type !== 'staff' || tenantId !== null || storeId !== null)
         throw invalid('The superuser role can only be given to a staff actor at platform scope.');
+      if (narrow !== null) throw invalid('The superuser role cannot be narrowed.');
     }
     const scopeKey = scopeKeyOf(tenantId, storeId);
     if (
@@ -123,18 +153,28 @@ export function createActors({ audit, bump, clock = () => new Date() }) {
     }
     const id = newId();
     await tx.run(
-      'INSERT INTO assignments (id, actor_id, role_id, scope_key, tenant_id, store_id, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [id, actorId, roleId, scopeKey, tenantId, storeId, stamp(), actor?.id ?? null],
+      'INSERT INTO assignments (id, actor_id, role_id, scope_key, tenant_id, store_id, narrowing_json, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        id,
+        actorId,
+        roleId,
+        scopeKey,
+        tenantId,
+        storeId,
+        narrow === null ? null : JSON.stringify(narrow),
+        stamp(),
+        actor?.id ?? null,
+      ],
     );
     await bump(tx);
     await audit.record(tx, {
       actor: who(actor),
       action: 'assignment.create',
       target: `assignment:${id}`,
-      details: { actor_id: actorId, role_id: roleId, scope: scopeKey },
+      details: { actor_id: actorId, role_id: roleId, scope: scopeKey, narrowing: narrow },
       requestId,
     });
-    return { id, actorId, roleId, scopeKey, tenantId, storeId };
+    return { id, actorId, roleId, scopeKey, tenantId, storeId, narrowing: narrow };
   }
 
   async function revokeAssignment(tx, { id, actor, requestId }) {
@@ -155,7 +195,7 @@ export function createActors({ audit, bump, clock = () => new Date() }) {
   const listAssignments = async (reader, { actorId }) =>
     (
       await reader.all(
-        'SELECT id, actor_id, role_id, scope_key, tenant_id, store_id FROM assignments WHERE actor_id = ? ORDER BY created_at, id',
+        'SELECT id, actor_id, role_id, scope_key, tenant_id, store_id, narrowing_json FROM assignments WHERE actor_id = ? ORDER BY created_at, id',
         [actorId],
       )
     ).map((row) => ({
@@ -165,6 +205,7 @@ export function createActors({ audit, bump, clock = () => new Date() }) {
       scopeKey: row.scope_key,
       tenantId: row.tenant_id,
       storeId: row.store_id,
+      narrowing: row.narrowing_json === null ? null : JSON.parse(row.narrowing_json),
     }));
 
   return { create, get, list, setStatus, remove, assign, revokeAssignment, listAssignments, assertNotLastSuperuser };
