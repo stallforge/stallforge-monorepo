@@ -1,7 +1,7 @@
 {
   "manifest_version": 0,
   "name": "catalog",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "license": "Apache-2.0",
   "type": "catalog",
   "sdk": "^0.4.0",
@@ -124,6 +124,16 @@
       ],
       "unique": [["product_id", "currency"]],
       "indexes": [{ "columns": ["product_id"] }, { "columns": ["currency"] }, { "columns": ["min_minor"] }]
+    },
+    {
+      "name": "handle_redirects",
+      "columns": [
+        { "name": "kind", "type": "text" },
+        { "name": "old_handle", "type": "text" },
+        { "name": "entity_id", "type": "text" }
+      ],
+      "unique": [["kind", "old_handle"]],
+      "indexes": [{ "columns": ["entity_id"] }]
     }
   ],
   "routes": [
@@ -167,6 +177,25 @@
         "ttl_seconds": 60,
         "invalidated_by": ["catalog.changed", "price.changed", "stock.changed"]
       }
+    },
+    {
+      "method": "GET",
+      "path": "/store/products/by-handle/:handle",
+      "handler": "getStoreProductByHandle",
+      "policy": "publishable",
+      "public_fields": "public-fields.json"
+    },
+    {
+      "method": "GET",
+      "path": "/handle-redirects",
+      "handler": "listHandleRedirects",
+      "policy": "catalog:read"
+    },
+    {
+      "method": "DELETE",
+      "path": "/handle-redirects/:id",
+      "handler": "deleteHandleRedirect",
+      "policy": "catalog:write"
     },
     {
       "method": "GET",

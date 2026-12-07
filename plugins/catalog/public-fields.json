@@ -24,6 +24,7 @@
     "items[].variants[].requires_shipping",
     "items[].name",
     "items[].parent_id",
-    "next_cursor"
+    "next_cursor",
+    "redirect"
   ]
 }

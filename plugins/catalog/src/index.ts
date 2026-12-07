@@ -8,6 +8,7 @@ import {
   replaceOptionValues,
   setProductLinks,
 } from './entities.ts';
+import { deleteHandleRedirect, getStoreProductByHandle, listHandleRedirects, renameOperations } from './handles.ts';
 import { listProducts, onPriceChanged, onStockChanged } from './listing.ts';
 import { matchProducts } from './membership.ts';
 import {
@@ -198,13 +199,25 @@ export const handlers = {
     if (body.available !== undefined) patch.available = requiredBool(body.available, 'available', true);
     if (body.price_min_minor !== undefined) patch.price_min_minor = moneyOf(body.price_min_minor, 'price_min_minor');
 
+    const renamed = patch.handle !== undefined && patch.handle !== current.handle;
     try {
-      const updated = (await ctx.sdk.data.update({
-        table: 'products',
-        id,
-        patch,
-        expected_version: current.version,
-      })) as Row;
+      let updated: Row;
+      if (renamed) {
+        const written = await ctx.sdk.data.batch({
+          operations: [
+            { op: 'update', table: 'products', id, patch, expected_version: current.version },
+            ...(await renameOperations(ctx, 'product', id, String(current.handle), String(patch.handle))),
+          ],
+        });
+        updated = written.results[0] as Row;
+      } else {
+        updated = (await ctx.sdk.data.update({
+          table: 'products',
+          id,
+          patch,
+          expected_version: current.version,
+        })) as Row;
+      }
       await announceChanged(ctx, 'product', id);
       const full = await productWithVariants(ctx, updated);
       return { status: 200, body: { ...full, variants: full.variants as Plain[] } };
@@ -216,6 +229,9 @@ export const handlers = {
   listProducts,
   listStoreProducts,
   getStoreProduct,
+  getStoreProductByHandle,
+  listHandleRedirects,
+  deleteHandleRedirect,
   listStoreCategories,
   listStoreCollections,
 
