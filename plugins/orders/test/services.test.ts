@@ -5,9 +5,15 @@ import { describe, it } from 'node:test';
 import {
   cancelOrder,
   claimGuestOrders,
+  getOrderDocumentView,
   getOrderForCustomer,
+  getOrderForStaff,
+  getOrderNotificationView,
   listByCustomer,
+  listOrderChanges,
   refundOrderService,
+  setFulfillmentState,
+  setReturnState,
   updateOrderContact,
 } from '../src/services.ts';
 import { memorySdk } from './support/memory-sdk.ts';
@@ -355,6 +361,13 @@ describe('update_order_contact', () => {
       actor: 'customer:c1',
       email: '  New.Person@Example.TEST ',
       ship_to: { first_name: 'Ada', last_name: 'Lovelace', line1: '221B Baker St', city: 'London', country: 'GB' },
+      billing_address: {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+        line1: '10 Downing St',
+        city: 'London',
+        country: 'GB',
+      },
     });
     assert.deepEqual(out, { updated: true });
 
@@ -363,6 +376,7 @@ describe('update_order_contact', () => {
     assert.equal(fresh.email_normalized, 'new.person@example.test');
     assert.equal(fresh.email_hash, createHash('sha256').update('new.person@example.test').digest('hex'));
     assert.equal((fresh.ship_to as Record<string, unknown>).line1, '221B Baker St');
+    assert.equal((fresh.billing_address as Record<string, unknown>).line1, '10 Downing St');
 
     const changes = (await h.sdk.data.list({ table: 'order_changes', where: { order_id: order.id } })).items;
     assert.equal(changes.length, 1);
@@ -370,7 +384,12 @@ describe('update_order_contact', () => {
     const summaryText = JSON.stringify(changes[0].summary);
     assert.ok(!summaryText.includes('new.person@example.test'));
     assert.ok(!summaryText.includes('221B Baker St'));
-    assert.deepEqual((changes[0].summary as { fields: string[] }).fields.sort(), ['email', 'ship_to']);
+    assert.ok(!summaryText.includes('10 Downing St'));
+    assert.deepEqual((changes[0].summary as { fields: string[] }).fields.sort(), [
+      'billing_address',
+      'email',
+      'ship_to',
+    ]);
 
     const unchanged = await updateOrderContact(h.sdk, {
       order_id: order.id,
@@ -728,5 +747,372 @@ describe('cancel_order', () => {
     assert.equal(endOrder.state, 'canceled');
     assert.equal(endOrder.payment_state, 'voided');
     assert.equal(slot.calls.filter((c) => c.handler === 'voidPayment').length, 1);
+  });
+});
+
+describe('staff, notification, and document order views', () => {
+  it('get_order_for_staff returns allow-listed staff fields for guest and draft orders without ownership check', async () => {
+    const h = harness();
+    const guest = await seedOrder(h, { customer_id: null, state: 'open' }, [
+      { variant_id: 'v1', sku: 'S1', quantity: 3 },
+    ]);
+    const draft = await seedOrder(h, { customer_id: 'c1', state: 'draft', number: null, placed_at: null });
+
+    const out = (await getOrderForStaff(h.sdk, { order_id: guest.id })) as { order: Record<string, unknown> };
+    assert.deepEqual(Object.keys(out.order).sort(), [
+      'currency',
+      'customer_id',
+      'fulfillment_state',
+      'id',
+      'lines',
+      'number',
+      'payment_state',
+      'state',
+    ]);
+    assert.equal(out.order.customer_id, null);
+    const lines = out.order.lines as Array<Record<string, unknown>>;
+    assert.equal(lines.length, 1);
+    assert.deepEqual(Object.keys(lines[0]).sort(), ['id', 'quantity', 'sku', 'title', 'variant_id']);
+    assert.equal('provider_ref' in out.order, false);
+    assert.equal('attempt_id' in out.order, false);
+    assert.equal('exchange_rate' in out.order, false);
+    assert.equal('snapshot_version' in out.order, false);
+
+    const draftOut = (await getOrderForStaff(h.sdk, { order_id: draft.id })) as { order: Record<string, unknown> };
+    assert.equal(draftOut.order.state, 'draft');
+
+    await assert.rejects(getOrderForStaff(h.sdk, { order_id: 'missing' }), { code: 'not_found' });
+  });
+
+  it('list_order_changes orders oldest first, skips contact_index rows, and paginates', async () => {
+    const h = harness();
+    const order = await seedOrder(h, {});
+    await h.seed('order_changes', {
+      order_id: order.id,
+      seq: 1,
+      kind: 'placed',
+      summary: {},
+      actor: 'system',
+      at: '2030-01-01T00:00:00.000Z',
+    });
+    await h.seed('order_changes', {
+      order_id: order.id,
+      seq: 2,
+      kind: 'contact_index',
+      summary: { fields: ['email_normalized', 'email_hash'] },
+      actor: 'system',
+      at: '2030-01-01T00:01:00.000Z',
+    });
+    await h.seed('order_changes', {
+      order_id: order.id,
+      seq: 3,
+      kind: 'transition',
+      summary: { dimension: 'fulfillment', from: 'unfulfilled', to: 'fulfilled' },
+      actor: 'staff:1',
+      at: '2030-01-01T00:02:00.000Z',
+    });
+
+    const page1 = (await listOrderChanges(h.sdk, { order_id: order.id, limit: 2 })) as {
+      items: Array<Record<string, unknown>>;
+      next_cursor: string | null;
+    };
+    assert.deepEqual(
+      page1.items.map((item) => item.seq),
+      [1],
+    );
+    assert.deepEqual(Object.keys(page1.items[0]).sort(), ['actor', 'at', 'created_at', 'id', 'kind', 'seq', 'summary']);
+    assert.ok(page1.next_cursor);
+
+    const page2 = (await listOrderChanges(h.sdk, {
+      order_id: order.id,
+      limit: 2,
+      cursor: page1.next_cursor,
+    })) as { items: Array<Record<string, unknown>>; next_cursor: string | null };
+    assert.deepEqual(
+      page2.items.map((item) => item.seq),
+      [3],
+    );
+    assert.equal(page2.next_cursor, null);
+
+    await assert.rejects(listOrderChanges(h.sdk, { order_id: 'missing' }), { code: 'not_found' });
+  });
+
+  it('get_order_notification_view returns exact template keys without billing or internal fields', async () => {
+    const h = harness();
+    const order = await seedOrder(
+      h,
+      {
+        email: null,
+        customer_id: null,
+        ship_to: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          line1: '10 Downing St',
+          line2: 'Suite 2',
+          city: 'London',
+          region: 'LDN',
+          postal_code: 'SW1A 2AA',
+          country: 'GB',
+          phone: '+441234',
+          formatted: '10 Downing St',
+        },
+        billing_address: { line1: 'Secret Billing St', country: 'GB' },
+      },
+      [{ title: 'Mug', sku: 'MUG-1', quantity: 2, unit_price: '500', line_total: '1000' }],
+    );
+
+    const out = (await getOrderNotificationView(h.sdk, { order_id: order.id })) as { order: Record<string, unknown> };
+    assert.deepEqual(Object.keys(out.order).sort(), [
+      'currency',
+      'customer_id',
+      'email',
+      'id',
+      'lines',
+      'number',
+      'placed_at',
+      'ship_to',
+      'shipping_total',
+      'subtotal',
+      'tax_total',
+      'total',
+    ]);
+    assert.deepEqual(Object.keys(out.order.ship_to as Record<string, unknown>).sort(), [
+      'city',
+      'country',
+      'first_name',
+      'last_name',
+      'line1',
+      'line2',
+      'postal_code',
+      'region',
+    ]);
+    assert.equal('billing_address' in out.order, false);
+    assert.equal('provider_ref' in out.order, false);
+    assert.equal('attempt_id' in out.order, false);
+    assert.deepEqual(out.order.lines, [
+      { title: 'Mug', sku: 'MUG-1', quantity: 2, unit_price: '500', line_total: '1000' },
+    ]);
+    await assert.rejects(getOrderNotificationView(h.sdk, { order_id: 'missing' }), { code: 'not_found' });
+  });
+
+  it('get_order_document_view returns exact invoicing/returns view with legacy discount null as 0', async () => {
+    const h = harness();
+    const order = await seedOrder(
+      h,
+      {
+        series: 'order_test',
+        number: 'TEST-000900',
+        is_test: true,
+        discount_total: null,
+        discount_code: null,
+        ship_to: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          company: 'Analytical',
+          line1: '10 Downing St',
+          city: 'London',
+          country: 'GB',
+          formatted: 'drop me',
+        },
+        billing_address: null,
+      },
+      [
+        {
+          variant_id: 'v1',
+          title: 'Mug',
+          sku: 'MUG-1',
+          quantity: 1,
+          unit_price: '1000',
+          line_total: '1000',
+          currency: 'USD',
+          tax_lines: [{ name: 'VAT', jurisdiction: 'GB', rate_bps: 2000, tax: '200', rounding: 'half_up', extra: 1 }],
+        },
+      ],
+    );
+
+    const out = (await getOrderDocumentView(h.sdk, { order_id: order.id })) as { order: Record<string, unknown> };
+    assert.deepEqual(Object.keys(out.order).sort(), [
+      'billing_address',
+      'currency',
+      'customer_id',
+      'discount_code',
+      'discount_total',
+      'email',
+      'fulfillment_state',
+      'id',
+      'is_test',
+      'lines',
+      'number',
+      'payment_state',
+      'placed_at',
+      'series',
+      'ship_to',
+      'shipping_total',
+      'state',
+      'subtotal',
+      'tax_total',
+      'total',
+    ]);
+    assert.equal(out.order.discount_total, '0');
+    assert.equal(out.order.discount_code, null);
+    assert.equal(out.order.billing_address, null);
+    assert.equal('formatted' in (out.order.ship_to as Record<string, unknown>), false);
+    const lines = out.order.lines as Array<Record<string, unknown>>;
+    assert.equal(lines.length, 1);
+    assert.deepEqual(Object.keys(lines[0]).sort(), [
+      'currency',
+      'id',
+      'line_total',
+      'quantity',
+      'sku',
+      'tax_lines',
+      'title',
+      'unit_price',
+      'variant_id',
+    ]);
+    assert.deepEqual(lines[0].tax_lines, [
+      { name: 'VAT', jurisdiction: 'GB', rate_bps: 2000, tax: '200', rounding: 'half_up' },
+    ]);
+    await assert.rejects(getOrderDocumentView(h.sdk, { order_id: 'missing' }), { code: 'not_found' });
+  });
+});
+
+describe('fulfillment and return state services', () => {
+  it('set_fulfillment_state transitions, replays idempotently, and triggers on_fulfillment capture safely', async () => {
+    const h = harness({
+      settings: { capture_mode: 'on_fulfillment' },
+      slots: {
+        prov: {
+          capture() {
+            throw Object.assign(new Error('gateway down'), { code: 'unavailable' });
+          },
+        },
+      },
+    });
+    const order = await seedOrder(h, { state: 'open', payment_state: 'authorized', fulfillment_state: 'unfulfilled' });
+    await h.seed('payments', {
+      order_id: order.id,
+      tender: 0,
+      provider: 'prov',
+      kind: 'authorization',
+      amount: '1000',
+      status: 'succeeded',
+      provider_ref: 'ps_1',
+      op_key: 'auth:1',
+    });
+
+    h.orderWrites.length = 0;
+    const fulfilled = (await setFulfillmentState(h.sdk, {
+      order_id: order.id,
+      to: 'fulfilled',
+      actor: 'fulfillment:1',
+    })) as { order: Record<string, unknown>; previous: string; replayed: boolean; capture: { captured: boolean } };
+    assert.equal(fulfilled.previous, 'unfulfilled');
+    assert.equal(fulfilled.replayed, false);
+    assert.equal(fulfilled.order.fulfillment_state, 'fulfilled');
+    assert.deepEqual(fulfilled.capture, { captured: false });
+
+    const writes = h.orderWrites.filter(
+      (w) => w.op === 'insert' || w.op === 'update' || w.op === 'delete' || w.op === 'batch',
+    );
+    assert.ok(writes.length > 0 && writes.every((w) => w.via === 'applyOrderChange'));
+
+    const replay = (await setFulfillmentState(h.sdk, {
+      order_id: order.id,
+      to: 'fulfilled',
+      actor: 'fulfillment:1',
+    })) as { replayed: boolean; capture: unknown };
+    assert.equal(replay.replayed, true);
+    assert.equal(replay.capture, null);
+    assert.equal(h.count('order_changes'), 1);
+
+    await setFulfillmentState(h.sdk, { order_id: order.id, to: 'shipped', actor: 'fulfillment:1' });
+    await setFulfillmentState(h.sdk, { order_id: order.id, to: 'delivered', actor: 'fulfillment:1' });
+
+    await assert.rejects(
+      setFulfillmentState(h.sdk, { order_id: order.id, to: 'unfulfilled', actor: 'fulfillment:1' }),
+      (err: { code?: string; details?: { from?: string; to?: string; allowed?: unknown[] } }) =>
+        err.code === 'conflict' && err.details?.from === 'delivered' && err.details?.to === 'unfulfilled',
+    );
+    await assert.rejects(setFulfillmentState(h.sdk, { order_id: order.id, to: 'Bad State!', actor: 'a' }), {
+      code: 'bad_input',
+    });
+
+    const canceled = await seedOrder(h, { state: 'canceled', fulfillment_state: 'canceled' });
+    await assert.rejects(
+      setFulfillmentState(h.sdk, { order_id: canceled.id, to: 'fulfilled', actor: 'a' }),
+      (err: { code?: string; details?: { reason?: string } }) =>
+        err.code === 'conflict' && err.details?.reason === 'order_not_open',
+    );
+  });
+
+  it('set_return_state uses union of active return states, records return_id, and rejects illegal moves', async () => {
+    const baseOnly = harness();
+    const orderBase = await seedOrder(baseOnly, { state: 'completed' });
+    await assert.rejects(
+      setReturnState(baseOnly.sdk, { order_id: orderBase.id, to: 'requested', actor: 'returns:1', return_id: 'ret_1' }),
+      (err: { code?: string; details?: { from?: string; to?: string; allowed?: unknown[] } }) =>
+        err.code === 'conflict' &&
+        err.details?.from === 'none' &&
+        err.details?.to === 'requested' &&
+        Array.isArray(err.details?.allowed) &&
+        err.details.allowed.length === 0,
+    );
+
+    const returnsManifest = {
+      name: 'returns',
+      states: {
+        return: {
+          add: ['requested', 'approved'],
+          transitions: [
+            { from: 'none', to: 'requested' },
+            { from: 'requested', to: 'approved' },
+          ],
+        },
+      },
+    };
+    const h = memorySdk({ plugin: 'orders', manifests: [manifest, returnsManifest] });
+    const order = await seedOrder(h, { state: 'completed', return_state: 'none' });
+
+    const r1 = (await setReturnState(h.sdk, {
+      order_id: order.id,
+      to: 'requested',
+      actor: 'returns:1',
+      return_id: 'ret_1',
+    })) as { order: { id: string; return_state: string }; previous: string; replayed: boolean };
+    assert.deepEqual(r1, { order: { id: order.id, return_state: 'requested' }, previous: 'none', replayed: false });
+
+    const replay = await setReturnState(h.sdk, {
+      order_id: order.id,
+      to: 'requested',
+      actor: 'returns:1',
+      return_id: 'ret_1',
+    });
+    assert.deepEqual(replay, {
+      order: { id: order.id, return_state: 'requested' },
+      previous: 'requested',
+      replayed: true,
+    });
+    assert.equal(h.count('order_changes'), 1);
+
+    await setReturnState(h.sdk, { order_id: order.id, to: 'approved', actor: 'returns:1', return_id: 'ret_1' });
+    const changes = (await h.sdk.data.list({ table: 'order_changes', where: { order_id: order.id } })).items;
+    assert.equal((changes[0].summary as { return_id?: string }).return_id, 'ret_1');
+
+    await assert.rejects(
+      setReturnState(h.sdk, { order_id: order.id, to: 'none', actor: 'returns:1', return_id: 'ret_1' }),
+      { code: 'conflict' },
+    );
+    await assert.rejects(
+      setReturnState(h.sdk, { order_id: order.id, to: 'BAD STATE', actor: 'returns:1', return_id: 'ret_1' }),
+      { code: 'bad_input' },
+    );
+  });
+
+  it('manifest declares distinct handler names for routes and services', () => {
+    const routeHandlers = new Set(manifest.routes.map((route: { handler: string }) => route.handler));
+    for (const service of manifest.services as Array<{ handler: string }>) {
+      assert.equal(routeHandlers.has(service.handler), false, `${service.handler} shared by route and service`);
+    }
   });
 });

@@ -10,7 +10,7 @@ import { makeParts } from './helpers.mjs';
 const monorepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const fixturesDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures/plugin-upgrade');
 
-const UPGRADE_PLUGINS = [{ name: 'customers' }];
+const UPGRADE_PLUGINS = [{ name: 'customers' }, { name: 'orders' }];
 
 function sampleValue(type) {
   switch (type) {

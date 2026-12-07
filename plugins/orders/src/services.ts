@@ -1,7 +1,7 @@
 import type { Plain } from '#sdk';
 import { emailHashOf, normalizeEmail } from './email.ts';
 import { type LedgerRow, tenderOf, totalsOf } from './ledger.ts';
-import { holdIdFor, refundOrder, tenderFor } from './payments.ts';
+import { type CaptureResult, captureOnFulfillment, holdIdFor, refundOrder, tenderFor } from './payments.ts';
 import {
   applyOrderChange,
   type Dimension,
@@ -9,9 +9,36 @@ import {
   listAll,
   type OrdersSdk,
   type Row,
+  STATE_COLUMN,
+  transitionOrder,
   withFreshOrder,
 } from './transitions.ts';
 import { codeOf, text } from './types.ts';
+
+const STATE_NAME_RE = /^[a-z][a-z0-9_]{0,40}$/;
+
+const NOTIFY_ADDRESS_KEYS = [
+  'first_name',
+  'last_name',
+  'line1',
+  'line2',
+  'city',
+  'region',
+  'postal_code',
+  'country',
+] as const;
+
+const DOCUMENT_ADDRESS_KEYS = [
+  'first_name',
+  'last_name',
+  'company',
+  'line1',
+  'line2',
+  'city',
+  'region',
+  'postal_code',
+  'country',
+] as const;
 
 function bodyOf(input: unknown, allowed: string[]): Record<string, Plain> {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
@@ -50,6 +77,14 @@ function optionalReason(body: Record<string, Plain>, key = 'reason'): string | n
   return value;
 }
 
+function validStateName(body: Record<string, Plain>, key = 'to'): string {
+  const value = requiredText(body, key);
+  if (!STATE_NAME_RE.test(value)) {
+    throw fail('bad_input', `${key} is not a state name`);
+  }
+  return value;
+}
+
 const EMAIL_RE = /^[^@]+@[^@]+$/;
 
 function validEmail(value: unknown, key = 'email'): string {
@@ -62,11 +97,27 @@ function validEmail(value: unknown, key = 'email'): string {
 
 const money = (value: unknown): string => String(value ?? 0);
 
+function pickObjectKeys(value: unknown, keys: readonly string[]): Record<string, Plain> | null {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+  const source = value as Record<string, Plain>;
+  const out: Record<string, Plain> = {};
+  for (const key of keys) {
+    if (key in source) out[key] = source[key];
+  }
+  return out;
+}
+
 async function loadOrder(sdk: OrdersSdk, orderId: string): Promise<Row | null> {
   return sdk.data.get({ table: 'orders', id: orderId }).catch((error: unknown) => {
     if (codeOf(error) === 'not_found') return null;
     throw error;
   });
+}
+
+async function requireOrder(sdk: OrdersSdk, orderId: string): Promise<Row> {
+  const order = await loadOrder(sdk, orderId);
+  if (order === null) throw fail('not_found', 'order not found');
+  return order;
 }
 
 function summaryOf(row: Row): Record<string, Plain> {
@@ -146,6 +197,252 @@ export async function getOrderForCustomer(sdk: OrdersSdk, input: Record<string, 
   };
 }
 
+export async function getOrderForStaff(sdk: OrdersSdk, input: Record<string, Plain>): Promise<Plain> {
+  const orderId = requiredText(bodyOf(input, ['order_id']), 'order_id');
+  const order = await requireOrder(sdk, orderId);
+  const lines = await listAll(sdk, { table: 'order_lines', where: { order_id: order.id } });
+  return {
+    order: {
+      id: order.id,
+      number: typeof order.number === 'string' ? order.number : null,
+      state: text(order, 'state'),
+      payment_state: text(order, 'payment_state'),
+      fulfillment_state: text(order, 'fulfillment_state'),
+      currency: text(order, 'currency'),
+      customer_id: typeof order.customer_id === 'string' ? order.customer_id : null,
+      lines: lines.map((line) => ({
+        id: line.id,
+        variant_id: text(line, 'variant_id'),
+        sku: text(line, 'sku'),
+        title: text(line, 'title'),
+        quantity: Number(line.quantity),
+      })),
+    },
+  };
+}
+
+export async function listOrderChanges(sdk: OrdersSdk, input: Record<string, Plain>): Promise<Plain> {
+  const body = bodyOf(input, ['order_id', 'limit', 'cursor']);
+  const orderId = requiredText(body, 'order_id');
+  let limit = 50;
+  if (body.limit !== undefined) {
+    if (typeof body.limit !== 'number' || !Number.isInteger(body.limit) || body.limit < 1 || body.limit > 200) {
+      throw fail('bad_input', 'limit must be 1 to 200');
+    }
+    limit = body.limit;
+  }
+  let cursor: string | null = null;
+  if (body.cursor !== undefined && body.cursor !== null) {
+    if (typeof body.cursor !== 'string' || body.cursor === '') {
+      throw fail('bad_input', 'cursor must be a non-empty string');
+    }
+    cursor = body.cursor;
+  }
+  await requireOrder(sdk, orderId);
+  const page = await sdk.data.list({
+    table: 'order_changes',
+    where: { order_id: orderId },
+    order_by: { column: 'seq', direction: 'asc' },
+    limit,
+    cursor,
+  });
+  return {
+    items: page.items
+      .filter((row) => row.kind !== 'contact_index')
+      .map((row) => ({
+        id: row.id,
+        seq: Number(row.seq),
+        kind: text(row, 'kind'),
+        summary: (row.summary ?? {}) as Plain,
+        actor: text(row, 'actor'),
+        at: text(row, 'at'),
+        created_at: typeof row.created_at === 'string' ? row.created_at : null,
+      })),
+    next_cursor: page.next_cursor,
+  };
+}
+
+export async function getOrderNotificationView(sdk: OrdersSdk, input: Record<string, Plain>): Promise<Plain> {
+  const orderId = requiredText(bodyOf(input, ['order_id']), 'order_id');
+  const order = await requireOrder(sdk, orderId);
+  const lines = await listAll(sdk, { table: 'order_lines', where: { order_id: order.id } });
+  return {
+    order: {
+      id: order.id,
+      number: typeof order.number === 'string' ? order.number : null,
+      email: typeof order.email === 'string' ? order.email : null,
+      customer_id: typeof order.customer_id === 'string' ? order.customer_id : null,
+      currency: text(order, 'currency'),
+      subtotal: money(order.subtotal),
+      shipping_total: money(order.shipping_total),
+      tax_total: money(order.tax_total),
+      total: money(order.total),
+      placed_at: typeof order.placed_at === 'string' ? order.placed_at : null,
+      ship_to: pickObjectKeys(order.ship_to, NOTIFY_ADDRESS_KEYS),
+      lines: lines.map((line) => ({
+        title: text(line, 'title'),
+        sku: text(line, 'sku'),
+        quantity: Number(line.quantity),
+        unit_price: money(line.unit_price),
+        line_total: money(line.line_total),
+      })),
+    },
+  };
+}
+
+export async function getOrderDocumentView(sdk: OrdersSdk, input: Record<string, Plain>): Promise<Plain> {
+  const orderId = requiredText(bodyOf(input, ['order_id']), 'order_id');
+  const order = await requireOrder(sdk, orderId);
+  const lines = await listAll(sdk, { table: 'order_lines', where: { order_id: order.id } });
+  return {
+    order: {
+      id: order.id,
+      number: typeof order.number === 'string' ? order.number : null,
+      series: typeof order.series === 'string' ? order.series : null,
+      state: text(order, 'state'),
+      payment_state: text(order, 'payment_state'),
+      fulfillment_state: text(order, 'fulfillment_state'),
+      is_test: order.is_test === true,
+      currency: text(order, 'currency'),
+      customer_id: typeof order.customer_id === 'string' ? order.customer_id : null,
+      email: typeof order.email === 'string' ? order.email : null,
+      placed_at: typeof order.placed_at === 'string' ? order.placed_at : null,
+      subtotal: money(order.subtotal),
+      shipping_total: money(order.shipping_total),
+      tax_total: money(order.tax_total),
+      // Legacy rows predating discount columns store null, which reads as 0.
+      discount_total: money(order.discount_total),
+      discount_code: typeof order.discount_code === 'string' ? order.discount_code : null,
+      total: money(order.total),
+      ship_to: pickObjectKeys(order.ship_to, DOCUMENT_ADDRESS_KEYS),
+      billing_address: pickObjectKeys(order.billing_address, DOCUMENT_ADDRESS_KEYS),
+      lines: lines.map((line) => ({
+        id: line.id,
+        variant_id: text(line, 'variant_id'),
+        title: text(line, 'title'),
+        sku: text(line, 'sku'),
+        quantity: Number(line.quantity),
+        unit_price: money(line.unit_price),
+        line_total: money(line.line_total),
+        currency: text(line, 'currency'),
+        tax_lines: (Array.isArray(line.tax_lines) ? line.tax_lines : []).map((entry) => {
+          const tax =
+            entry !== null && typeof entry === 'object' && !Array.isArray(entry)
+              ? (entry as Record<string, Plain>)
+              : {};
+          return {
+            name: tax.name ?? null,
+            jurisdiction: tax.jurisdiction ?? null,
+            rate_bps: tax.rate_bps ?? null,
+            tax: tax.tax ?? null,
+            rounding: tax.rounding ?? null,
+          };
+        }),
+      })),
+    },
+  };
+}
+
+export async function applyDimensionTransition(
+  sdk: OrdersSdk,
+  input: { orderId: string; dimension: Dimension; to: string; reason: string | null; actor: string },
+): Promise<{ order: Row; from: string; capture: CaptureResult | null }> {
+  const before = await sdk.data.get({ table: 'orders', id: input.orderId });
+  const from = String(before[STATE_COLUMN[input.dimension]]);
+  const updated = await transitionOrder(sdk, {
+    orderId: input.orderId,
+    dimension: input.dimension,
+    to: input.to,
+    reason: input.reason,
+    actor: input.actor,
+  });
+  // Capture-on-fulfillment runs after the transition commits; a capture error must not roll it back.
+  let capture: CaptureResult | null = null;
+  try {
+    capture = await captureOnFulfillment(sdk, {
+      orderId: input.orderId,
+      dimension: input.dimension,
+      from,
+      to: input.to,
+    });
+  } catch {
+    // Transition already committed.
+    capture = { captured: false };
+  }
+  const fresh = await sdk.data.get({ table: 'orders', id: input.orderId });
+  return { order: fresh ?? updated, from, capture };
+}
+
+export async function setFulfillmentState(sdk: OrdersSdk, input: Record<string, Plain>): Promise<Plain> {
+  const body = bodyOf(input, ['order_id', 'to', 'actor']);
+  const orderId = requiredText(body, 'order_id');
+  const to = validStateName(body, 'to');
+  const actor = requiredText(body, 'actor');
+  const order = await requireOrder(sdk, orderId);
+  if (text(order, 'state') !== 'open') {
+    throw fail('conflict', 'order must be open to update fulfillment state', { reason: 'order_not_open' });
+  }
+  const previous = text(order, 'fulfillment_state');
+  if (previous === to) {
+    return {
+      order: {
+        id: order.id,
+        state: text(order, 'state'),
+        payment_state: text(order, 'payment_state'),
+        fulfillment_state: previous,
+      },
+      previous,
+      replayed: true,
+      capture: null,
+    };
+  }
+  const result = await applyDimensionTransition(sdk, {
+    orderId,
+    dimension: 'fulfillment',
+    to,
+    reason: null,
+    actor,
+  });
+  return {
+    order: {
+      id: result.order.id,
+      state: text(result.order, 'state'),
+      payment_state: text(result.order, 'payment_state'),
+      fulfillment_state: text(result.order, 'fulfillment_state'),
+    },
+    previous: result.from,
+    replayed: false,
+    capture: result.capture,
+  };
+}
+
+export async function setReturnState(sdk: OrdersSdk, input: Record<string, Plain>): Promise<Plain> {
+  const body = bodyOf(input, ['order_id', 'to', 'actor', 'return_id']);
+  const orderId = requiredText(body, 'order_id');
+  const to = validStateName(body, 'to');
+  const actor = requiredText(body, 'actor');
+  const returnId = requiredText(body, 'return_id');
+  const initial = await requireOrder(sdk, orderId);
+  const previous = text(initial, 'return_state');
+  if (previous === to) {
+    return { order: { id: initial.id, return_state: to }, previous, replayed: true };
+  }
+  const replayed = await withFreshOrder(sdk, orderId, async (fresh) => {
+    const current = text(fresh, 'return_state');
+    if (current === to) return true;
+    await applyOrderChange(sdk, {
+      order: fresh,
+      transitions: [{ dimension: 'return', to }],
+      kind: 'transition',
+      summary: { dimension: 'return', from: current, to, return_id: returnId },
+      actor,
+      reason: null,
+    });
+    return false;
+  });
+  return { order: { id: orderId, return_state: to }, previous, replayed };
+}
+
 export async function claimGuestOrders(sdk: OrdersSdk, input: Record<string, Plain>): Promise<Plain> {
   const body = bodyOf(input, ['customer_id', 'email']);
   const customerId = requiredText(body, 'customer_id');
@@ -160,17 +457,13 @@ export async function claimGuestOrders(sdk: OrdersSdk, input: Record<string, Pla
   if (customer?.status !== 'active' || !customer.email_verified_at) {
     throw fail('forbidden', 'verified active customer required', { reason: 'email_not_verified' });
   }
-  if (normalizeEmail(String(customer.email ?? '')) !== normalized) {
+  const customerEmail = normalizeEmail(String(customer.email ?? ''));
+  if (customerEmail !== normalized) {
     throw fail('forbidden', 'customer email does not match', { reason: 'email_mismatch' });
   }
 
-  const emailHash = await emailHashOf(sdk, normalized);
-  const candidates = await listAll(sdk, { table: 'orders', where: { email_hash: emailHash } });
-  const matching = candidates.filter((row) => {
-    if (row.customer_id !== null || text(row, 'state') === 'draft') return false;
-    if (row.email_normalized === normalized) return true;
-    return typeof row.email === 'string' && normalizeEmail(row.email) === normalized;
-  });
+  const candidates = await listAll(sdk, { table: 'orders', where: { email_normalized: customerEmail } });
+  const matching = candidates.filter((row) => row.customer_id === null && text(row, 'state') !== 'draft');
 
   const orderIds: string[] = [];
   for (const row of matching) {
@@ -180,7 +473,7 @@ export async function claimGuestOrders(sdk: OrdersSdk, input: Record<string, Pla
         order: fresh,
         patch: { customer_id: customerId },
         kind: 'claimed',
-        summary: {},
+        summary: { fields: ['customer_id'] },
         actor: `customer:${customerId}`,
       });
       return true;
@@ -190,8 +483,26 @@ export async function claimGuestOrders(sdk: OrdersSdk, input: Record<string, Pla
   return { claimed_count: orderIds.length, order_ids: orderIds };
 }
 
+async function validateAddressInput(sdk: OrdersSdk, value: unknown, key: string): Promise<Record<string, Plain>> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw fail('bad_input', `${key} must be an object`);
+  }
+  const checked = (await sdk.plugins.call({
+    plugin: 'customers',
+    service: 'validate_address',
+    input: { address: value as Plain },
+  })) as { address?: unknown; formatted?: unknown };
+  if (!checked || checked.address === null || typeof checked.address !== 'object' || Array.isArray(checked.address)) {
+    throw fail('bad_input', `${key} could not be validated`);
+  }
+  return {
+    ...(checked.address as Record<string, Plain>),
+    ...(typeof checked.formatted === 'string' ? { formatted: checked.formatted } : {}),
+  };
+}
+
 export async function updateOrderContact(sdk: OrdersSdk, input: Record<string, Plain>): Promise<Plain> {
-  const body = bodyOf(input, ['order_id', 'customer_id', 'actor', 'email', 'ship_to']);
+  const body = bodyOf(input, ['order_id', 'customer_id', 'actor', 'email', 'ship_to', 'billing_address']);
   const orderId = requiredText(body, 'order_id');
   const customerId = optionalId(body, 'customer_id');
   const actor = requiredText(body, 'actor');
@@ -203,21 +514,11 @@ export async function updateOrderContact(sdk: OrdersSdk, input: Record<string, P
     nextEmailHash = await emailHashOf(sdk, nextEmail);
   }
 
-  let nextShipTo: Plain | undefined;
-  if (body.ship_to !== undefined) {
-    if (body.ship_to === null || typeof body.ship_to !== 'object' || Array.isArray(body.ship_to)) {
-      throw fail('bad_input', 'ship_to must be an object');
-    }
-    const validated = (await sdk.plugins.call({
-      plugin: 'customers',
-      service: 'validate_address',
-      input: { address: body.ship_to },
-    })) as { address?: Plain };
-    if (!validated || typeof validated.address !== 'object' || validated.address === null) {
-      throw fail('bad_input', 'ship_to could not be validated');
-    }
-    nextShipTo = validated.address;
-  }
+  const nextShipTo = body.ship_to === undefined ? undefined : await validateAddressInput(sdk, body.ship_to, 'ship_to');
+  const nextBillingAddress =
+    body.billing_address === undefined
+      ? undefined
+      : await validateAddressInput(sdk, body.billing_address, 'billing_address');
 
   const updated = await withFreshOrder(sdk, orderId, async (order) => {
     if (customerId !== null && (text(order, 'state') === 'draft' || order.customer_id !== customerId)) {
@@ -246,17 +547,27 @@ export async function updateOrderContact(sdk: OrdersSdk, input: Record<string, P
     if (nextShipTo !== undefined) {
       const currentShip =
         order.ship_to !== null && typeof order.ship_to === 'object' ? (order.ship_to as Record<string, unknown>) : null;
-      const incomingShip = nextShipTo as Record<string, unknown>;
       const prevCountry = typeof currentShip?.country === 'string' ? currentShip.country.toUpperCase() : null;
-      const nextCountry = typeof incomingShip.country === 'string' ? incomingShip.country.toUpperCase() : null;
+      const nextCountry = typeof nextShipTo.country === 'string' ? nextShipTo.country.toUpperCase() : null;
       if (prevCountry !== null && nextCountry !== prevCountry) {
         throw fail('conflict', 'shipping country cannot be changed after checkout', {
           reason: 'country_change_not_supported',
         });
       }
-      if (JSON.stringify(currentShip) !== JSON.stringify(incomingShip)) {
+      if (JSON.stringify(currentShip) !== JSON.stringify(nextShipTo)) {
         patch.ship_to = nextShipTo;
         fields.push('ship_to');
+      }
+    }
+
+    if (nextBillingAddress !== undefined) {
+      const currentBilling =
+        order.billing_address !== null && typeof order.billing_address === 'object'
+          ? (order.billing_address as Record<string, unknown>)
+          : null;
+      if (JSON.stringify(currentBilling) !== JSON.stringify(nextBillingAddress)) {
+        patch.billing_address = nextBillingAddress;
+        fields.push('billing_address');
       }
     }
 
@@ -387,11 +698,16 @@ type HoldLine = { variant_id?: unknown; location_id?: unknown; quantity?: unknow
 async function returnStock(sdk: OrdersSdk, order: Row) {
   const attemptId = text(order, 'attempt_id');
   const holdId = await holdIdFor(sdk, attemptId);
-  const release = (await sdk.plugins.call({
-    plugin: 'inventory',
-    service: 'release',
-    input: { attempt_id: holdId },
-  })) as { state?: unknown; lines?: unknown };
+  let release: { state?: unknown; lines?: unknown } | null = null;
+  try {
+    release = (await sdk.plugins.call({
+      plugin: 'inventory',
+      service: 'release',
+      input: { attempt_id: holdId },
+    })) as { state?: unknown; lines?: unknown };
+  } catch (error) {
+    if (codeOf(error) !== 'not_found') throw error;
+  }
   const holdLines = Array.isArray(release?.lines) ? (release.lines as HoldLine[]) : [];
   const restocked: Array<{ variant_id: string; location_id: string; quantity: number; ref: string }> = [];
 

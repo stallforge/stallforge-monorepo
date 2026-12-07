@@ -110,14 +110,18 @@ export function memorySdk(options: {
     },
     states: {
       check: async ({ dimension, from, to }: { dimension: string; from: string; to: string }) => {
+        const stateRe = /^[a-z][a-z0-9_]{0,40}$/;
+        if (typeof from !== 'string' || !stateRe.test(from) || typeof to !== 'string' || !stateRe.test(to)) {
+          throw coded('bad_input', 'from and to must be valid state names', { reason: 'bad_state' });
+        }
         const machines = options.manifests.map((m) => m.states?.[dimension]).filter((m) => m !== undefined);
         const known = new Set(machines.flatMap((m) => m?.add ?? []));
         const pairs = machines.flatMap((m) => m?.transitions ?? []);
         if (known.has(from) && known.has(to) && pairs.some((p) => p.from === from && p.to === to)) {
           return { allowed: true as const };
         }
-        const next = pairs.filter((p) => p.from === from).map((p) => p.to);
-        throw coded('conflict', `${dimension} cannot move from ${from} to ${to}`, { allowed: next.sort() });
+        const next = [...new Set(pairs.filter((p) => p.from === from).map((p) => p.to))].sort();
+        throw coded('conflict', `${dimension} cannot move from ${from} to ${to}`, { from, to, allowed: next });
       },
     },
     slots: {

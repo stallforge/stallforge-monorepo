@@ -40,8 +40,14 @@
     }
   ],
   "events": {
-    "subscribes": ["payment.status_changed"],
-    "emits": ["order.placed", "payment.capture_failed", "payment.void_failed", "payment.undo_failed"]
+    "subscribes": ["payment.status_changed", "privacy.erasure_requested"],
+    "emits": [
+      "order.placed",
+      "payment.capture_failed",
+      "payment.void_failed",
+      "payment.undo_failed",
+      "privacy.erasure_completed"
+    ]
   },
   "settings": [
     {
@@ -65,7 +71,10 @@
       "label": "Seconds before an unfinished checkout is reconciled"
     }
   ],
-  "jobs": [{ "id": "reconcile-checkouts", "handler": "reconcileCheckoutsJob", "every_ms": 60000 }],
+  "jobs": [
+    { "id": "reconcile-checkouts", "handler": "reconcileCheckoutsJob", "every_ms": 60000 },
+    { "id": "backfill-email-normalized", "handler": "backfillEmailNormalizedJob", "every_ms": 60000 }
+  ],
   "states": {
     "order": {
       "add": ["draft", "pending", "open", "completed", "canceled"],
@@ -259,7 +268,13 @@
     { "name": "claim_guest_orders", "handler": "claimGuestOrdersService" },
     { "name": "update_order_contact", "handler": "updateOrderContactService" },
     { "name": "refund_order", "handler": "refundOrderService" },
-    { "name": "cancel_order", "handler": "cancelOrderService" }
+    { "name": "cancel_order", "handler": "cancelOrderService" },
+    { "name": "get_order_for_staff", "handler": "getOrderForStaffService" },
+    { "name": "list_order_changes", "handler": "listOrderChangesService" },
+    { "name": "get_order_notification_view", "handler": "getOrderNotificationViewService" },
+    { "name": "set_fulfillment_state", "handler": "setFulfillmentStateService" },
+    { "name": "get_order_document_view", "handler": "getOrderDocumentViewService" },
+    { "name": "set_return_state", "handler": "setReturnStateService" }
   ],
   "routes": [
     {

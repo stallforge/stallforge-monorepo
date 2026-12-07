@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -243,5 +244,59 @@ test('claims guest order after customer email verification and restocks once whe
     });
     assert.deepEqual(canceledAgain, { canceled: true, replayed: true, inventory: null });
     assert.equal(await stockOf(host, variantId), 5);
+  });
+});
+
+test('erasure event anonymizes customer orders and matching guest orders via host event bus', async () => {
+  await withHost(async (host) => {
+    const email = 'Grace.Hopper@Example.test';
+    const hash = createHash('sha256').update('grace.hopper@example.test').digest('hex');
+    const { cartId } = await seedGuestCart(host, 'CROSS-ERA', email, 5, 1);
+    const placed = await host.callRoute('orders', {
+      method: 'POST',
+      path: '/checkout',
+      params: {},
+      query: {},
+      headers: { 'idempotency-key': 'cross-era-1' },
+      body: { cart_id: cartId, payment: { provider: 'payment-manual', token: 'tok_ok' } },
+    });
+    assert.equal(placed.status, 201);
+    const guestOrder = placed.body as { id: string };
+
+    const created = (await host.callHandler('customers', 'createCustomerService', {
+      email: 'grace.hopper@example.test',
+      first_name: 'Grace',
+      last_name: 'Hopper',
+    })) as { customer: { id: string } };
+    const customerId = created.customer.id;
+
+    const emitExternal = Reflect.get(host, 'emitExternal') as (
+      name: string,
+      payload: unknown,
+    ) => Promise<{ delivered: number }>;
+    await emitExternal.call(host, 'privacy.erasure_requested', {
+      request_id: 'req-era-1',
+      customer_id: customerId,
+      email_hash: hash,
+    });
+
+    const completions = host
+      .emitted()
+      .filter((event) => event.name === 'privacy.erasure_completed')
+      .map((event) => event.payload);
+    assert.ok(
+      completions.some(
+        (payload) =>
+          (payload as { request_id?: string; plugin?: string }).request_id === 'req-era-1' &&
+          (payload as { plugin?: string }).plugin === 'orders',
+      ),
+    );
+
+    const view = (await host.callHandler('orders', 'getOrderDocumentViewService', {
+      order_id: guestOrder.id,
+    })) as { order: { email: string | null; billing_address: unknown; ship_to: Record<string, unknown> } };
+    assert.equal(view.order.email, null);
+    assert.equal(view.order.billing_address, null);
+    assert.deepEqual(view.order.ship_to, { country: 'US' });
   });
 });

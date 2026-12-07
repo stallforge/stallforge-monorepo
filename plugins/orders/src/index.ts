@@ -14,18 +14,26 @@ import { convertDraft, createDraft, defaultConvertSteps, deleteDraft } from './d
 import { summarize } from './ledger.ts';
 import { lookupOrder } from './lookup.ts';
 import { purgeTestOrders } from './numbering.ts';
-import { captureOnFulfillment, captureOrder, paymentEvent, refundOrder, tenderFor } from './payments.ts';
+import { captureOrder, paymentEvent, refundOrder, tenderFor } from './payments.ts';
+import { backfillEmailNormalized, onErasureRequested } from './privacy.ts';
 import { onProviderEvent } from './provider-events.ts';
 import { reconcileCheckouts } from './reconcile.ts';
 import {
+  applyDimensionTransition,
   cancelOrder,
   claimGuestOrders,
+  getOrderDocumentView,
   getOrderForCustomer,
+  getOrderForStaff,
+  getOrderNotificationView,
   listByCustomer,
+  listOrderChanges,
   refundOrderService,
+  setFulfillmentState,
+  setReturnState,
   updateOrderContact,
 } from './services.ts';
-import { actorOf, listAll, type OrdersSdk, parseTransitionBody, STATE_COLUMN, transitionOrder } from './transitions.ts';
+import { actorOf, listAll, type OrdersSdk, parseTransitionBody } from './transitions.ts';
 import type { CheckoutSdk } from './types.ts';
 
 export { completeAttempt, holdOf, loadAttempt, markFailed, releaseHold, startAttempt } from './attempt.ts';
@@ -70,6 +78,7 @@ export {
 export default {
   async activate(ctx: PluginContext) {
     await ctx.sdk.events.on('payment.status_changed', 'onPaymentStatusChanged');
+    await ctx.sdk.events.on('privacy.erasure_requested', 'onErasureRequested');
   },
   async dispose() {},
 } satisfies PluginModule;
@@ -115,28 +124,14 @@ export const handlers = {
     const parsed = parseTransitionBody(request?.body);
     const actor = actorOf(request as Record<string, unknown>);
     const sdk = ctx.sdk as unknown as OrdersSdk;
-    const before = await sdk.data.get({ table: 'orders', id: orderId });
-    const from = String(before[STATE_COLUMN[parsed.dimension]]);
-    const order = await transitionOrder(sdk, {
+    const { order } = await applyDimensionTransition(sdk, {
       orderId,
       dimension: parsed.dimension,
       to: parsed.to,
       reason: parsed.reason,
       actor,
     });
-    // Capture-on-fulfillment runs after the transition commits; a capture error must not roll it back.
-    try {
-      await captureOnFulfillment(sdk, {
-        orderId,
-        dimension: parsed.dimension,
-        from,
-        to: parsed.to,
-      });
-    } catch {
-      // Transition already committed.
-    }
-    const fresh = await sdk.data.get({ table: 'orders', id: orderId });
-    return { status: 200, body: { order: (fresh ?? order) as unknown as Plain } };
+    return { status: 200, body: { order: order as unknown as Plain } };
   },
 
   async capture(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
@@ -299,5 +294,37 @@ export const handlers = {
 
   async cancelOrderService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     return cancelOrder(ctx.sdk as unknown as OrdersSdk, input);
+  },
+
+  async getOrderForStaffService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return getOrderForStaff(ctx.sdk as unknown as OrdersSdk, input);
+  },
+
+  async listOrderChangesService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return listOrderChanges(ctx.sdk as unknown as OrdersSdk, input);
+  },
+
+  async getOrderNotificationViewService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return getOrderNotificationView(ctx.sdk as unknown as OrdersSdk, input);
+  },
+
+  async setFulfillmentStateService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return setFulfillmentState(ctx.sdk as unknown as OrdersSdk, input);
+  },
+
+  async getOrderDocumentViewService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return getOrderDocumentView(ctx.sdk as unknown as OrdersSdk, input);
+  },
+
+  async setReturnStateService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return setReturnState(ctx.sdk as unknown as OrdersSdk, input);
+  },
+
+  async onErasureRequested(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return onErasureRequested(ctx.sdk as unknown as OrdersSdk, input ?? {});
+  },
+
+  async backfillEmailNormalizedJob(_input: Record<string, Plain> | null, ctx: PluginContext): Promise<Plain> {
+    return backfillEmailNormalized(ctx.sdk as unknown as OrdersSdk);
   },
 };
