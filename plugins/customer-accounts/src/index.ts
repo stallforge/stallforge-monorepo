@@ -1,6 +1,18 @@
 import type { PluginContext, PluginModule } from '#sdk';
 import { register, signIn } from './auth.ts';
 import {
+  claimGuestOrders,
+  createAddress,
+  deleteAddress,
+  getMe,
+  getMyOrder,
+  getMyOrders,
+  listAddresses,
+  signOut,
+  updateAddress,
+  updateMe,
+} from './profile.ts';
+import {
   pruneTokensJob,
   pruneTokensService,
   requestEmailVerification,
@@ -18,10 +30,20 @@ export default {
 export const handlers = {
   register,
   signIn,
+  signOut,
   requestPasswordReset,
   resetPassword,
   verifyEmail,
   requestEmailVerification,
+  getMe,
+  updateMe,
+  listAddresses,
+  createAddress,
+  updateAddress,
+  deleteAddress,
+  getMyOrders,
+  getMyOrder,
+  claimGuestOrders,
   pruneTokensJob,
   pruneTokensService,
 };

@@ -1,4 +1,4 @@
-import type { PluginContext } from '#sdk';
+import type { Plain, PluginContext } from '#sdk';
 import {
   type AccountsSdk,
   base64url,
@@ -200,5 +200,42 @@ export async function signIn(request: RouteRequest, ctx: PluginContext) {
   }
 
   const session = await sdk.sessions.issue_customer({ customer_id: customer.id });
-  return reply(200, { customer: safeCustomer(customer) }, { 'set-cookie': session.set_cookie });
+  const responseBody: {
+    customer: Plain;
+    cart_merge: string;
+    cart?: { id: string; merged_count: number };
+  } = { customer: safeCustomer(customer), cart_merge: 'none' };
+
+  if (typeof body.guest_cart_id === 'string' && body.guest_cart_id !== '') {
+    const guestCartToken = String(request.headers?.['x-cart-token'] ?? '');
+    const customerCartId =
+      typeof body.customer_cart_id === 'string' && body.customer_cart_id !== '' ? body.customer_cart_id : undefined;
+    try {
+      const merged = (await sdk.plugins.call({
+        plugin: 'cart',
+        service: 'merge_cart',
+        input: {
+          guest_cart_id: body.guest_cart_id,
+          guest_cart_token: guestCartToken,
+          customer_id: customer.id,
+          ...(customerCartId ? { customer_cart_id: customerCartId } : {}),
+        },
+      })) as { cart_id: string; merged_count: number };
+      responseBody.cart = { id: merged.cart_id, merged_count: merged.merged_count };
+      responseBody.cart_merge = 'merged';
+    } catch (error) {
+      const code =
+        typeof (error as { code?: string } | null)?.code === 'string'
+          ? (error as { code: string }).code
+          : 'internal_error';
+      await sdk.audit.record({
+        action: 'customer.cart_merge_failed',
+        target: customer.id,
+        details: { code },
+      });
+      responseBody.cart_merge = 'failed';
+    }
+  }
+
+  return reply(200, responseBody, { 'set-cookie': session.set_cookie });
 }

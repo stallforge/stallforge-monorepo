@@ -151,6 +151,81 @@
       "handler": "requestEmailVerification",
       "policy": "customer",
       "public_fields": "public-fields.json"
+    },
+    {
+      "method": "POST",
+      "path": "/customers/sign-out",
+      "handler": "signOut",
+      "policy": "customer",
+      "public_fields": "public-fields.json"
+    },
+    {
+      "method": "GET",
+      "path": "/customers/me",
+      "handler": "getMe",
+      "policy": "customer",
+      "public_fields": "public-fields.json"
+    },
+    {
+      "method": "PATCH",
+      "path": "/customers/me",
+      "handler": "updateMe",
+      "policy": "customer",
+      "public_fields": "public-fields.json",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/customers/me/addresses",
+      "handler": "listAddresses",
+      "policy": "customer",
+      "public_fields": "public-fields.json"
+    },
+    {
+      "method": "POST",
+      "path": "/customers/me/addresses",
+      "handler": "createAddress",
+      "policy": "customer",
+      "public_fields": "public-fields.json",
+      "idempotency": "optional"
+    },
+    {
+      "method": "PATCH",
+      "path": "/customers/me/addresses/:id",
+      "handler": "updateAddress",
+      "policy": "customer",
+      "public_fields": "public-fields.json",
+      "idempotency": "optional"
+    },
+    {
+      "method": "DELETE",
+      "path": "/customers/me/addresses/:id",
+      "handler": "deleteAddress",
+      "policy": "customer",
+      "public_fields": "public-fields.json",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/customers/me/orders",
+      "handler": "getMyOrders",
+      "policy": "customer",
+      "public_fields": "public-fields.json"
+    },
+    {
+      "method": "GET",
+      "path": "/customers/me/orders/:id",
+      "handler": "getMyOrder",
+      "policy": "customer",
+      "public_fields": "public-fields.json"
+    },
+    {
+      "method": "POST",
+      "path": "/customers/me/claim-guest-orders",
+      "handler": "claimGuestOrders",
+      "policy": "customer",
+      "public_fields": "public-fields.json",
+      "idempotency": "optional"
     }
   ],
   "jobs": [{ "id": "prune-tokens", "handler": "pruneTokensJob", "every_ms": 3600000 }],
