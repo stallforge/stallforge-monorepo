@@ -217,14 +217,26 @@ export async function createReturn(ctx: PluginContext, input: CreateInput): Prom
   });
 
   const hash = await buyerHash(ctx, order.email);
+  const counters = await seedCounters(sdk, order.id, order, input.items);
+  const operations: Array<Record<string, unknown>> = [
+    { op: 'insert', table: 'returns', row: newReturnRow(order, input, lines, hash) },
+    { op: 'insert', table: 'open_returns', row: { order_id: order.id, op_key: input.opKey } },
+  ];
+  for (const item of input.items) {
+    const counter = counters.get(item.order_line_id);
+    if (counter === undefined) continue;
+    const orderedQty = Number(counter.ordered_qty);
+    operations.push({
+      op: 'adjust',
+      table: 'returned_lines',
+      id: counter.id,
+      require: [{ field: 'returned_qty', op: 'lte', value: orderedQty - item.quantity }],
+      add: { returned_qty: item.quantity },
+    });
+  }
 
   try {
-    const result = await sdk.data.batch({
-      operations: [
-        { op: 'insert', table: 'returns', row: newReturnRow(order, input, lines, hash) },
-        { op: 'insert', table: 'open_returns', row: { order_id: order.id, op_key: input.opKey } },
-      ],
-    });
+    const result = await sdk.data.batch({ operations: operations as never });
     const row = result.results[0] as Row;
     await finishCreate(ctx, row, input.actor);
     return { ret: row, replayed: false };
@@ -234,6 +246,12 @@ export async function createReturn(ctx: PluginContext, input: CreateInput): Prom
       return { ret: await findByOpKey(sdk, order.id, input.opKey), replayed: true };
     }
     if (at === 1 && isCode(error, 'conflict')) throw await returnOpenError(sdk, order.id);
+    if (at !== null && at >= 2 && isCode(error, 'precondition_failed', 'conflict')) {
+      throw fail('conflict', 'return quantity would exceed the ordered amount', {
+        reason: 'over_returned',
+        order_line_id: input.items[at - 2]?.order_line_id ?? null,
+      });
+    }
     throw error;
   }
 }
@@ -300,18 +318,16 @@ export async function deleteOpenKey(sdk: Sdk, orderId: string): Promise<void> {
   await sdk.data.delete({ table: 'open_returns', id: open.id });
 }
 
-export async function releaseCounters(
+export async function releaseCounterOps(
   sdk: Sdk,
   orderId: string,
-  lines: ReturnLine[],
   amounts: Map<string, number>,
 ): Promise<Array<Record<string, Plain>>> {
   const ops: Array<Record<string, Plain>> = [];
-  for (const line of lines) {
-    const qty = amounts.get(line.order_line_id) ?? 0;
+  const rows = await listAll(sdk, 'returned_lines', { order_id: orderId });
+  for (const [orderLineId, qty] of amounts) {
     if (qty === 0) continue;
-    const rows = await listAll(sdk, 'returned_lines', { order_id: orderId });
-    const counter = rows.find((row) => row.order_line_id === line.order_line_id);
+    const counter = rows.find((row) => row.order_line_id === orderLineId);
     if (counter === undefined) continue;
     ops.push({
       op: 'adjust',
@@ -321,4 +337,160 @@ export async function releaseCounters(
     });
   }
   return ops;
+}
+
+async function endReturn(
+  ctx: PluginContext,
+  input: {
+    id: string;
+    actor: string;
+    from: string[];
+    to: string;
+    staffNote?: string | null;
+    releaseRequested: boolean;
+    event: string;
+    audit: string;
+    closedAt?: boolean;
+  },
+): Promise<{ ret: Row; replayed: boolean }> {
+  const sdk = ctx.sdk;
+  let row = await loadReturn(sdk, input.id);
+  if (row.status === input.to) return { ret: row, replayed: true };
+  if (!input.from.includes(String(row.status))) {
+    throw fail('conflict', `return ${row.id} is ${row.status}`, {
+      reason: 'invalid_state',
+      from: row.status,
+    });
+  }
+  const lines = (Array.isArray(row.lines) ? row.lines : []) as ReturnLine[];
+  const amounts = new Map<string, number>();
+  if (input.releaseRequested) {
+    for (const line of lines) amounts.set(line.order_line_id, line.quantity);
+  }
+  const releaseOps = await releaseCounterOps(sdk, String(row.order_id), amounts);
+  const open = (await listAll(sdk, 'open_returns', { order_id: String(row.order_id) }))[0];
+  const patch: Record<string, Plain> = { status: input.to };
+  if (input.staffNote !== undefined) patch.staff_note = input.staffNote;
+  if (input.closedAt) patch.closed_at = new Date().toISOString();
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const operations: Array<Record<string, unknown>> = [
+        {
+          op: 'update',
+          table: 'returns',
+          id: row.id,
+          expected_version: row.version,
+          patch,
+        },
+        ...releaseOps,
+      ];
+      if (open !== undefined) {
+        operations.push({ op: 'delete', table: 'open_returns', id: open.id });
+      }
+      const batch = await sdk.data.batch({ operations: operations as never });
+      row = batch.results[0] as Row;
+      break;
+    } catch (error) {
+      if (!isCode(error, 'version_conflict', 'precondition_failed')) throw error;
+      row = await loadReturn(sdk, input.id);
+      if (row.status === input.to) return { ret: row, replayed: true };
+      if (attempt === 2) throw error;
+    }
+  }
+
+  await sdk.audit.record({
+    action: input.audit,
+    target: row.id,
+    details: { return_id: row.id, order_id: row.order_id },
+  });
+  await sdk.events.emit(input.event, { order_id: row.order_id, return_id: row.id });
+  await mirrorReturnState(ctx, {
+    orderId: String(row.order_id),
+    to: input.to,
+    returnId: row.id,
+    actor: input.actor,
+  });
+  return { ret: row, replayed: false };
+}
+
+export async function rejectReturn(
+  ctx: PluginContext,
+  input: { id: string; actor: string; reason: string },
+): Promise<{ ret: Row; replayed: boolean }> {
+  return endReturn(ctx, {
+    id: input.id,
+    actor: input.actor,
+    from: ['requested'],
+    to: 'rejected',
+    staffNote: input.reason,
+    releaseRequested: true,
+    event: 'return.rejected',
+    audit: 'return_rejected',
+  });
+}
+
+export async function cancelReturn(
+  ctx: PluginContext,
+  input: { id: string; actor: string },
+): Promise<{ ret: Row; replayed: boolean }> {
+  return endReturn(ctx, {
+    id: input.id,
+    actor: input.actor,
+    from: ['requested', 'approved'],
+    to: 'canceled',
+    releaseRequested: true,
+    event: 'return.canceled',
+    audit: 'return_canceled',
+  });
+}
+
+export async function closeReturn(
+  ctx: PluginContext,
+  input: { id: string; actor: string },
+): Promise<{ ret: Row; replayed: boolean }> {
+  return endReturn(ctx, {
+    id: input.id,
+    actor: input.actor,
+    from: ['received'],
+    to: 'closed',
+    releaseRequested: false,
+    event: 'return.closed',
+    audit: 'return_closed',
+    closedAt: true,
+  });
+}
+
+/** Adjust counters after receipt: release requested - received per line. */
+export async function releaseUnreceived(sdk: Sdk, orderId: string, lines: ReturnLine[]): Promise<void> {
+  const amounts = new Map<string, number>();
+  for (const line of lines) {
+    const received = line.received_quantity ?? 0;
+    const unused = line.quantity - received;
+    if (unused > 0) amounts.set(line.order_line_id, unused);
+  }
+  const ops = await releaseCounterOps(sdk, orderId, amounts);
+  if (ops.length === 0) return;
+  await sdk.data.batch({ operations: ops as never });
+}
+
+/** Unit-test helper: race adjusts alone against a seeded counter. */
+export async function adjustCounterOnly(
+  sdk: Sdk,
+  counterId: string,
+  orderedQty: number,
+  quantity: number,
+): Promise<boolean> {
+  try {
+    await sdk.data.adjust({
+      table: 'returned_lines',
+      id: counterId,
+      require: [{ field: 'returned_qty', op: 'lte', value: orderedQty - quantity }],
+      add: { returned_qty: quantity },
+    });
+    return true;
+  } catch (error) {
+    if (isCode(error, 'precondition_failed')) return false;
+    throw error;
+  }
 }

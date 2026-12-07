@@ -1,7 +1,7 @@
 import type { PluginContext } from '#sdk';
 import { asRecord, fail, isCode, MONEY, type ReturnLine, type Row, textOf } from './common.ts';
 import { loadOrder, mirrorReturnState, restockLine } from './links.ts';
-import { loadReturn } from './requests.ts';
+import { loadReturn, releaseUnreceived } from './requests.ts';
 
 export type ReceiveItem = {
   order_line_id: string;
@@ -242,6 +242,7 @@ export async function receiveReturn(
   row = await writeLines(sdk, row, restocked.lines);
 
   if (!replayed) {
+    await releaseUnreceived(sdk, String(row.order_id), restocked.lines);
     await sdk.audit.record({
       action: 'return_received',
       target: row.id,

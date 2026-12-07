@@ -1,0 +1,27 @@
+{
+  "allow": [
+    "id",
+    "order_id",
+    "status",
+    "currency",
+    "requested_at",
+    "approved_at",
+    "received_at",
+    "refunded_at",
+    "closed_at",
+    "refund_amount",
+    "lines[].order_line_id",
+    "lines[].title",
+    "lines[].sku",
+    "lines[].quantity",
+    "lines[].received_quantity",
+    "lines[].reason_code",
+    "items[].id",
+    "items[].order_id",
+    "items[].status",
+    "items[].currency",
+    "items[].requested_at",
+    "items[].refunded_at",
+    "items[].refund_amount"
+  ]
+}

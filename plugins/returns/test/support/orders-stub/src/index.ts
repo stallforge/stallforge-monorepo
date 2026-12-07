@@ -14,6 +14,7 @@ const fail = (code: string, message: string, details?: Record<string, Plain>) =>
 type CallLog = Map<string, Array<Record<string, Plain>>>;
 const CALL_LOG_KEY = '__returns_orders_stub_calls';
 const REFUND_KEYS = '__returns_orders_stub_refunds';
+const REJECT_KEYS = '__returns_orders_stub_reject';
 
 const ALLOWED: Record<string, string[]> = {
   none: ['requested'],
@@ -41,6 +42,15 @@ function getRefunds(): Map<string, string> {
   if (existing) return existing;
   const created = new Map<string, string>();
   g[REFUND_KEYS] = created;
+  return created;
+}
+
+function getRejects(): Set<string> {
+  const g = globalThis as unknown as Record<string, Set<string> | undefined>;
+  const existing = g[REJECT_KEYS];
+  if (existing) return existing;
+  const created = new Set<string>();
+  g[REJECT_KEYS] = created;
   return created;
 }
 
@@ -148,11 +158,18 @@ export const handlers = {
     return { order: { id: orderId, return_state: to }, previous, replayed: false };
   },
 
+  async seedRefundReject(input: Record<string, Plain>, _ctx: PluginContext): Promise<Plain> {
+    const orderId = typeof input.order_id === 'string' ? input.order_id : '';
+    getRejects().add(orderId);
+    return { ok: true };
+  },
+
   async refundOrder(input: Record<string, Plain>, _ctx: PluginContext): Promise<Plain> {
     const orderId = typeof input.order_id === 'string' ? input.order_id : '';
     const amount = typeof input.amount === 'string' ? input.amount : '';
     const refundKey = typeof input.refund_key === 'string' ? input.refund_key : '';
-    if (input.reject === true) {
+    if (getRejects().has(orderId)) {
+      recordCall(orderId, 'refund_order', input);
       throw fail('refund_rejected', 'payment refused the refund');
     }
     recordCall(orderId, 'refund_order', input);

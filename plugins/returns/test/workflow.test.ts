@@ -398,7 +398,23 @@ test('restock not_managed skips; not_found marks failed and receipt still 200', 
 
 test('refund replay and open key release allow a new return', async () => {
   await withHost(async (host) => {
-    const orderId = await seedOrder(host);
+    const orderId = await seedOrder(host, {
+      lines: [
+        {
+          id: 'line_1',
+          variant_id: 'var_1',
+          title: 'Widget',
+          sku: 'SKU-1',
+          quantity: 2,
+          unit_price: '5000',
+          line_total: '10000',
+          currency: 'USD',
+          tax_lines: [],
+        },
+      ],
+      subtotal: '10000',
+      total: '10000',
+    });
     const created = await route(
       host,
       'POST',
