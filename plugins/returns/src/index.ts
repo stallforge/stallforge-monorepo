@@ -11,6 +11,7 @@ import {
   textOf,
   withinWindow,
 } from './common.ts';
+import { onErasureRequested } from './erasure.ts';
 import type { OrderView } from './links.ts';
 import { receiveReturn } from './receipt.ts';
 import { refundReturn, retryCreditNote } from './refunds.ts';
@@ -105,11 +106,14 @@ function customerView(row: Record<string, Plain>, mode: 'detail' | 'list' = 'det
 
 // biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
 export default {
-  async activate(_ctx: PluginContext) {},
+  async activate(ctx: PluginContext) {
+    await ctx.sdk.events.on('privacy.erasure_requested', 'onErasureRequested');
+  },
   async dispose() {},
 } satisfies PluginModule;
 
 export const handlers = {
+  onErasureRequested,
   async createReturnRoute(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     const params = asRecord(request.params) ?? {};
     const orderId = textOf(params.order_id, 'order_id');
