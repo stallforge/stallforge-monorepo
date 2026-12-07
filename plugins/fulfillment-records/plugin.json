@@ -104,6 +104,67 @@
       "path": "/orders/:order_id/fulfillments",
       "handler": "listFulfillments",
       "policy": "fulfillments:read"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:order_id/fulfillments/:fulfillment_id/ship",
+      "handler": "markShipped",
+      "policy": "fulfillments:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:order_id/fulfillments/:fulfillment_id/deliver",
+      "handler": "markDelivered",
+      "policy": "fulfillments:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:order_id/fulfillments/:fulfillment_id/cancel",
+      "handler": "cancelFulfillment",
+      "policy": "fulfillments:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:order_id/cancel",
+      "handler": "cancelOrder",
+      "policy": "order-actions:cancel",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:order_id/refunds",
+      "handler": "createRefund",
+      "policy": "refunds:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "GET",
+      "path": "/orders/:order_id/refunds",
+      "handler": "listRefunds",
+      "policy": "refunds:read"
+    },
+    {
+      "method": "PATCH",
+      "path": "/orders/:order_id/contact",
+      "handler": "updateContact",
+      "policy": "order-actions:edit_contact",
+      "idempotency": "optional"
+    },
+    {
+      "method": "POST",
+      "path": "/orders/:order_id/notes",
+      "handler": "addNote",
+      "policy": "order-notes:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "GET",
+      "path": "/orders/:order_id/notes",
+      "handler": "listNotes",
+      "policy": "order-notes:read"
     }
   ]
 }

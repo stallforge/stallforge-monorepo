@@ -23,9 +23,10 @@ test('cancel order with no active fulfillment calls cancel_order, audits without
     assert.deepEqual(Object.keys(cancelInput).sort(), ['actor', 'order_id', 'reason']);
     assert.equal(cancelInput.reason, 'customer asked');
     assert.ok(host.emitted().some((event) => event.name === 'order.canceled'));
-    const audits = host.audit().filter((entry) => entry.action === 'fulfillment-records.order_canceled');
+    const audits = host.audit().filter((entry) => entry.action === 'fulfillments.order_canceled');
     assert.equal(audits.length, 1);
-    const cancelDetails = (audits[0]?.details ?? {}) as Record<string, unknown>;
+    const cancelEnvelope = (audits[0]?.details ?? {}) as { details?: Record<string, unknown> };
+    const cancelDetails = cancelEnvelope.details ?? {};
     assert.equal(cancelDetails.has_reason, true);
     assert.equal(JSON.stringify(cancelDetails).includes('customer asked'), false);
 
@@ -119,7 +120,7 @@ test('cancel on already canceled order answers 200 replayed true without a secon
     );
     assert.equal(result.status, 200);
     assert.equal((result.body as { canceled?: boolean; replayed?: boolean }).replayed, true);
-    assert.equal(host.audit().filter((entry) => entry.action === 'fulfillment-records.order_canceled').length, 0);
+    assert.equal(host.audit().filter((entry) => entry.action === 'fulfillments.order_canceled').length, 0);
   });
 });
 
@@ -216,9 +217,10 @@ test('PATCH contact forwards fields to update_order_contact; active fulfillment 
     const contactInput = (contactCalls[0]?.input ?? {}) as Record<string, unknown>;
     assert.deepEqual(Object.keys(contactInput).sort(), ['actor', 'email', 'order_id']);
     assert.ok(host.emitted().some((event) => event.name === 'order.contact_updated'));
-    const audits = host.audit().filter((entry) => entry.action === 'fulfillment-records.contact_updated');
+    const audits = host.audit().filter((entry) => entry.action === 'fulfillments.contact_updated');
     assert.equal(audits.length, 1);
-    const contactDetails = (audits[0]?.details ?? {}) as Record<string, unknown>;
+    const contactEnvelope = (audits[0]?.details ?? {}) as { details?: Record<string, unknown> };
+    const contactDetails = contactEnvelope.details ?? {};
     assert.deepEqual(contactDetails.fields, ['email']);
     assert.equal(JSON.stringify(contactDetails).includes('a@example.com'), false);
 
@@ -248,9 +250,10 @@ test('notes are append-only; audit holds note id with no body text; manifest has
       { 'idempotency-key': 'note-1' },
     );
     assert.equal(created.status, 201, JSON.stringify(created.body));
-    const audits = host.audit().filter((entry) => entry.action === 'fulfillment-records.note_added');
+    const audits = host.audit().filter((entry) => entry.action === 'fulfillments.note_added');
     assert.equal(audits.length, 1);
-    const noteDetails = (audits[0]?.details ?? {}) as Record<string, unknown>;
+    const noteEnvelope = (audits[0]?.details ?? {}) as { details?: Record<string, unknown> };
+    const noteDetails = noteEnvelope.details ?? {};
     assert.ok(noteDetails.note_id);
     assert.equal(JSON.stringify(noteDetails).includes('handle with care'), false);
 
@@ -291,22 +294,17 @@ test('a stub order that does not exist is not_found on every action route', asyn
       ['GET', '/orders/missing/notes', {}],
     ] as const;
     for (const [method, pathName, headers] of cases) {
-      const result = await route(
-        host,
-        method,
-        pathName,
-        method === 'POST' || method === 'PATCH'
-          ? method.includes('refund')
-            ? { amount: '1' }
-            : method.includes('notes')
-              ? { text: 'n' }
-              : method.includes('contact')
-                ? { email: 'a@b.co' }
-                : {}
-          : null,
-        { order_id: 'missing' },
-        headers,
-      );
+      const body =
+        pathName.endsWith('/refunds') && method === 'POST'
+          ? { amount: '1' }
+          : pathName.endsWith('/notes') && method === 'POST'
+            ? { text: 'n' }
+            : pathName.endsWith('/contact')
+              ? { email: 'a@b.co' }
+              : method === 'POST' || method === 'PATCH'
+                ? {}
+                : null;
+      const result = await route(host, method, pathName, body, { order_id: 'missing' }, headers);
       assert.equal(result.status, 404, `${method} ${pathName}`);
     }
   });

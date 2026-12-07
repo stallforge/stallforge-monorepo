@@ -7,10 +7,14 @@ import { callsFor } from './support/orders-stub/src/index.ts';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const stubDir = path.join(root, 'test/support/orders-stub');
 
-export type Host = Awaited<ReturnType<ReturnType<typeof createTestkitAdapter>['create']>>;
+type AuditEntry = { plugin: string; action: string; outcome: string; details: unknown };
+
+export type Host = Awaited<ReturnType<ReturnType<typeof createTestkitAdapter>['create']>> & {
+  audit: () => AuditEntry[];
+};
 
 export async function withHost(run: (host: Host) => Promise<void>) {
-  const host = await createTestkitAdapter().create();
+  const host = (await createTestkitAdapter().create()) as Host;
   try {
     const stub = await host.load(stubDir);
     assert.equal(stub.state, 'active', stub.errors.join('; '));

@@ -19,8 +19,19 @@ const FULFILLMENT_MOVES: Record<string, string[]> = {
   canceled: [],
 };
 
-/** Side-channel call log so concurrent service calls do not race on stub_orders.version. */
-const callLog = new Map<string, Array<Record<string, Plain>>>();
+/** Side-channel call log so concurrent service calls do not race on stub_orders.version.
+ * Stored on globalThis so the host-loaded plugin and the test import share one map. */
+type CallLog = Map<string, Array<Record<string, Plain>>>;
+const CALL_LOG_KEY = '__stallforge_orders_stub_calls';
+
+function getCallLog(): CallLog {
+  const g = globalThis as unknown as Record<string, CallLog | undefined>;
+  const existing = g[CALL_LOG_KEY];
+  if (existing) return existing;
+  const created: CallLog = new Map();
+  g[CALL_LOG_KEY] = created;
+  return created;
+}
 
 async function listAll(sdk: PluginContext['sdk']): Promise<Row[]> {
   const items: Row[] = [];
@@ -45,16 +56,18 @@ async function requireStub(sdk: PluginContext['sdk'], orderId: string): Promise<
 }
 
 function recordCall(orderId: string, service: string, input: Record<string, Plain>): void {
+  const callLog = getCallLog();
   const calls = callLog.get(orderId) ?? [];
   calls.push({ service, input });
   callLog.set(orderId, calls);
 }
 
 export function callsFor(orderId: string): Array<Record<string, Plain>> {
-  return [...(callLog.get(orderId) ?? [])];
+  return [...(getCallLog().get(orderId) ?? [])];
 }
 
 export function clearCalls(orderId?: string): void {
+  const callLog = getCallLog();
   if (orderId === undefined) callLog.clear();
   else callLog.delete(orderId);
 }
