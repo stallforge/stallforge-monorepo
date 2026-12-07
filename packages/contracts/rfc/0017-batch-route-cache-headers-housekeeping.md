@@ -1,6 +1,6 @@
 # Batch route, cache headers and housekeeping
 
-- Status: draft
+- Status: accepted
 - Author: maintainers
 - Date: 2026-12-07
 - Affects: public API, event catalog, runtime settings
@@ -112,14 +112,14 @@ No. Additive before the first public release: one new route, two experimental ev
 
 ## Discussion period
 
-Draft recorded 2026-12-07. The 14-day public discussion window for breaking changes does not apply (no breaking change). Owner decision and date: pending.
+Draft recorded 2026-12-07. The 14-day public discussion window for breaking changes does not apply (no breaking change). Accepted by the owner on 2026-12-07 with every recommendation below taken as written.
 
-Questions for the owner:
+Owner answers:
 
-1. Batch: confirm `atomic: false` only, 50 operations, single-segment resources and the forwarded header list.
-2. Idempotency retention: keep the 24 hour replay window and delete completed rows after 7 days (recommended), or change the contract to a 7 day replay window.
-3. Cache headers: `max-age=0, s-maxage` and the non-standard `Cache-Tag` name, or a browser max-age or `Surrogate-Key`.
-4. Settings: environment settings that need a restart (recommended), or admin-editable settings that need a new runtime reader.
-5. Customer session retention: pass the 30 day window to the customer session purge, or keep its shorter window.
-6. Anonymous cart pruning (30 days idle) must live in the cart plugin through `housekeeping.run`: add a task to a plugin plan, or accept that this clause slips.
-7. Local response cache clears at emit time, before commit: leave as is (recommended) or move to delivery time in a separate change.
+1. Batch: `atomic: false` only, 50 operations, single-segment resources and the forwarded header list, as drafted.
+2. Idempotency retention: keep the 24 hour replay window and delete completed rows after 7 days.
+3. Cache headers: `max-age=0, s-maxage` and the `Cache-Tag` name, as drafted.
+4. Settings: environment settings that need a restart.
+5. Customer session retention: pass the 30 day window to the customer session purge.
+6. Anonymous cart pruning (30 days idle) lives in the cart plugin through `housekeeping.run`.
+7. Local response cache clears at emit time: left as is; moving it to delivery time is a separate change.
