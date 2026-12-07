@@ -1,6 +1,6 @@
 # Dynamic network egress with a connect-time address guard
 
-- Status: draft
+- Status: accepted
 - Author: maintainers
 - Date: 2026-12-07
 - Affects: manifest schema, SDK surface (host network area), test kit
@@ -155,3 +155,11 @@ Draft, started 2026-12-07. Waiting for the owner decision. Open questions:
 3. Only the first validated address is tried, with no fallback. Accept?
 4. Any blocked address in the answer refuses the whole call. Accept?
 5. The extended blocked-range list also applies to static-domain plugins, which tightens their behavior. Accept?
+
+Accepted by the owner on 2026-12-07, exactly as drafted. Answers:
+
+1. Static-domain plugins stay unpinned in this change.
+2. Dynamic URLs may use any port.
+3. Only the first checked address is tried.
+4. The whole call is refused when any address in the answer is blocked.
+5. The extended blocked-range list applies to static-domain plugins too.
