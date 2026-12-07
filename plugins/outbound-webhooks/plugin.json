@@ -1,0 +1,97 @@
+{
+  "manifest_version": 0,
+  "name": "outbound-webhooks",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "webhooks",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": [
+    "data:own",
+    "events:emit",
+    "events:subscribe",
+    "settings:read",
+    "network:fetch",
+    "network:fetch_dynamic",
+    "crypto:use",
+    "audit:write"
+  ],
+  "events": {
+    "subscribes": ["order.placed", "payment.refunded", "payment.dispute_opened"],
+    "emits": ["webhook.endpoint_disabled"]
+  },
+  "settings": [
+    { "key": "signing_secret", "type": "secret", "label": "Webhook signing secret shared with receivers" },
+    {
+      "key": "signing_secret_previous",
+      "type": "secret",
+      "label": "Previous signing secret, kept valid during rotation"
+    },
+    {
+      "key": "previous_valid_until",
+      "type": "string",
+      "label": "ISO time when the previous secret stops being sent"
+    },
+    { "key": "envelope_tenant_id", "type": "string", "label": "Tenant id shown to receivers in the envelope" },
+    { "key": "envelope_store_id", "type": "string", "label": "Store id shown to receivers in the envelope" },
+    {
+      "key": "delivery_timeout_ms",
+      "type": "number",
+      "label": "Delivery timeout in milliseconds (1000 to 30000)",
+      "default": 5000
+    },
+    { "key": "retention_days", "type": "number", "label": "Days to keep finished delivery rows", "default": 30 }
+  ],
+  "policies": [{ "resource": "webhooks", "operations": ["read", "write"] }],
+  "tables": [
+    {
+      "name": "webhook_endpoints",
+      "columns": [
+        { "name": "url", "type": "text" },
+        { "name": "description", "type": "text", "nullable": true },
+        { "name": "event_types", "type": "json" },
+        { "name": "active", "type": "boolean" },
+        { "name": "api_version", "type": "text" },
+        { "name": "disabled_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "disabled_reason", "type": "text", "nullable": true }
+      ],
+      "unique": [["url"]],
+      "indexes": [{ "columns": ["active"] }]
+    },
+    {
+      "name": "webhook_sequences",
+      "columns": [{ "name": "endpoint_id", "type": "text" }, { "name": "last_value", "type": "integer" }],
+      "unique": [["endpoint_id"]]
+    },
+    {
+      "name": "webhook_deliveries",
+      "columns": [
+        { "name": "endpoint_id", "type": "text" },
+        { "name": "event_key", "type": "text" },
+        { "name": "replay_n", "type": "integer" },
+        { "name": "event_type", "type": "text" },
+        { "name": "event_time", "type": "timestamp_iso" },
+        { "name": "payload", "type": "json" },
+        { "name": "sequence_number", "type": "integer" },
+        { "name": "status", "type": "text" },
+        { "name": "attempt", "type": "integer" },
+        { "name": "next_attempt_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "last_status_code", "type": "integer", "nullable": true },
+        { "name": "last_error", "type": "text", "nullable": true },
+        { "name": "finished_at", "type": "timestamp_iso", "nullable": true }
+      ],
+      "unique": [["endpoint_id", "event_key", "replay_n"]],
+      "indexes": [
+        { "columns": ["status", "next_attempt_at"] },
+        { "columns": ["endpoint_id", "status"] },
+        { "columns": ["status", "finished_at"] }
+      ]
+    }
+  ],
+  "jobs": [
+    { "id": "deliver-webhooks", "handler": "deliverJob", "every_ms": 10000 },
+    { "id": "purge-deliveries", "handler": "purgeJob", "every_ms": 86400000 }
+  ],
+  "routes": []
+}
