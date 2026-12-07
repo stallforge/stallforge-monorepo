@@ -10,6 +10,7 @@
   "capabilities": [
     "data:own",
     "events:emit",
+    "events:subscribe",
     "settings:read",
     "audit:write",
     "crypto:use",
@@ -23,7 +24,14 @@
     { "plugin": "notification-templates", "range": "^0.1.0" }
   ],
   "events": {
-    "emits": ["customer.registered", "customer.email_verified", "customer.password_changed"]
+    "emits": [
+      "customer.registered",
+      "customer.email_verified",
+      "customer.password_changed",
+      "customer.deletion_requested",
+      "privacy.erasure_completed"
+    ],
+    "subscribes": ["privacy.erasure_requested"]
   },
   "settings": [
     {
@@ -83,7 +91,8 @@
         { "name": "password_hash", "type": "text" },
         { "name": "password_changed_at", "type": "timestamp_iso", "nullable": true },
         { "name": "failed_count", "type": "integer" },
-        { "name": "locked_until", "type": "timestamp_iso", "nullable": true }
+        { "name": "locked_until", "type": "timestamp_iso", "nullable": true },
+        { "name": "deletion_requested_at", "type": "timestamp_iso", "nullable": true }
       ],
       "unique": [["customer_id"]]
     },
@@ -226,6 +235,14 @@
       "policy": "customer",
       "public_fields": "public-fields.json",
       "idempotency": "optional"
+    },
+    {
+      "method": "POST",
+      "path": "/customers/me/deletion-request",
+      "handler": "requestDeletion",
+      "policy": "customer",
+      "public_fields": "public-fields.json",
+      "idempotency": "required"
     }
   ],
   "jobs": [{ "id": "prune-tokens", "handler": "pruneTokensJob", "every_ms": 3600000 }],

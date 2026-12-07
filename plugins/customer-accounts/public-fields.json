@@ -14,6 +14,7 @@
     "order",
     "deleted",
     "claimed_count",
-    "order_ids"
+    "order_ids",
+    "status"
   ]
 }

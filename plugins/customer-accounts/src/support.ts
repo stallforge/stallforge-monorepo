@@ -14,7 +14,10 @@ export type AccountsSdk = {
     adjust(input: Record<string, unknown>): Promise<Row>;
   };
   settings: { get(key: string): Promise<string | number | boolean | null> };
-  events: { emit(name: string, payload?: Plain): Promise<unknown> };
+  events: {
+    emit(name: string, payload?: Plain): Promise<unknown>;
+    on(name: string, handler: string): Promise<null>;
+  };
   audit: { record(input: { action: string; target?: string; details?: Plain }): Promise<unknown> };
   crypto: {
     password_hash(input: { password: string }): Promise<{ hash: string }>;

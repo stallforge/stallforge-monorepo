@@ -1,5 +1,6 @@
 import type { PluginContext, PluginModule } from '#sdk';
 import { register, signIn } from './auth.ts';
+import { onErasureRequested, requestDeletion } from './privacy.ts';
 import {
   claimGuestOrders,
   createAddress,
@@ -23,7 +24,9 @@ import {
 
 // biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
 export default {
-  async activate(_ctx: PluginContext) {},
+  async activate(ctx: PluginContext) {
+    await ctx.sdk.events.on('privacy.erasure_requested', 'onErasureRequested');
+  },
   async dispose() {},
 } satisfies PluginModule;
 
@@ -44,6 +47,8 @@ export const handlers = {
   getMyOrders,
   getMyOrder,
   claimGuestOrders,
+  requestDeletion,
+  onErasureRequested,
   pruneTokensJob,
   pruneTokensService,
 };

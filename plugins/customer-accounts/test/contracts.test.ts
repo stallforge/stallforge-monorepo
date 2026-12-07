@@ -73,6 +73,25 @@ test('dependency manifests declare every service this plugin calls', () => {
   }
 });
 
+test('event catalog holds deletion and erasure events with optional email_hash', () => {
+  const catalog = JSON.parse(
+    fs.readFileSync(path.resolve(here, '../../../packages/contracts/event-catalog.json'), 'utf8'),
+  ) as {
+    events: Array<{ name: string; payload_schema?: { properties?: Record<string, unknown>; required?: string[] } }>;
+  };
+  const byName = new Map(catalog.events.map((event) => [event.name, event]));
+
+  for (const name of ['customer.deletion_requested', 'privacy.erasure_requested', 'privacy.erasure_completed']) {
+    assert.ok(byName.has(name), `missing catalog event ${name}`);
+  }
+
+  for (const name of ['customer.deletion_requested', 'privacy.erasure_requested']) {
+    const schema = byName.get(name)?.payload_schema;
+    assert.ok(schema?.properties?.email_hash, `${name} must allow email_hash`);
+    assert.equal((schema?.required ?? []).includes('email_hash'), false, `${name} email_hash is optional`);
+  }
+});
+
 test('customer-accounts manifest validates and avoids reserved columns', () => {
   const raw = fs.readFileSync(path.join(pluginDir, 'plugin.json'), 'utf8');
   const manifest = JSON.parse(raw) as ReturnType<typeof readPluginManifest>;
