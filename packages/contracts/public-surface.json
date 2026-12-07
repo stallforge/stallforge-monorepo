@@ -12,7 +12,7 @@
       "id": "file:event-catalog.json",
       "kind": "contract-file",
       "path": "event-catalog.json",
-      "signature_hash": "c15de781e04da177c767f8fecbd501f62fb6f7975dcea414846704882aa37dd7",
+      "signature_hash": "acb2cc24b18db71fa0474a4bef258bd3000310a89be536860963b88d8e24ff9e",
       "stability": "stable"
     },
     {

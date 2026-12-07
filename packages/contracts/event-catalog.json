@@ -75,6 +75,21 @@
           "session_id": { "type": "string", "minLength": 1, "maxLength": 200 }
         }
       }
+    },
+    {
+      "name": "webhook.endpoint_disabled",
+      "slot": null,
+      "status": "experimental",
+      "description": "An outbound webhook endpoint was disabled after repeated failure or a refused address",
+      "payload_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["endpoint_id", "reason"],
+        "properties": {
+          "endpoint_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "reason": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
     }
   ]
 }
