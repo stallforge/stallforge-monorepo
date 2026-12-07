@@ -50,7 +50,7 @@ export function fail(
   });
 }
 
-function errorCode(error: unknown): string | null {
+export function errorCode(error: unknown): string | null {
   if (typeof error !== 'object' || error === null || !('code' in error)) return null;
   return typeof error.code === 'string' ? error.code : null;
 }
@@ -63,7 +63,7 @@ function batchIndex(error: unknown): number | null {
 }
 
 /** Another writer changed a row between our read and our guarded write. The read was only a hint. */
-const isRace = (error: unknown): boolean => {
+export const isRace = (error: unknown): boolean => {
   const code = errorCode(error);
   return code === 'precondition_failed' || code === 'version_conflict' || code === 'conflict';
 };

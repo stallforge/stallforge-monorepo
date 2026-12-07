@@ -1,7 +1,7 @@
 {
   "manifest_version": 0,
   "name": "inventory",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "Apache-2.0",
   "type": "inventory",
   "sdk": "^0.4.0",
@@ -71,6 +71,16 @@
         { "name": "ref", "type": "text" }
       ],
       "indexes": [{ "columns": ["variant_id"] }, { "columns": ["ref"] }]
+    },
+    {
+      "name": "restock_refs",
+      "columns": [
+        { "name": "ref", "type": "text" },
+        { "name": "variant_id", "type": "text" },
+        { "name": "location_id", "type": "text" },
+        { "name": "quantity", "type": "integer" }
+      ],
+      "unique": [["ref"]]
     }
   ],
   "events": { "emits": ["stock.changed"] },
@@ -113,7 +123,8 @@
     { "name": "release", "handler": "release" },
     { "name": "commit", "handler": "commit" },
     { "name": "extend_hold", "handler": "extendHold" },
-    { "name": "sweep_expired", "handler": "sweepExpired" }
+    { "name": "sweep_expired", "handler": "sweepExpired" },
+    { "name": "restock", "handler": "restock" }
   ],
   "jobs": [{ "id": "expire-holds", "handler": "expireHoldsJob", "every_ms": 60000 }]
 }

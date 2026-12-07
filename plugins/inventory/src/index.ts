@@ -10,6 +10,7 @@ import {
   settleHold,
 } from './allocate.ts';
 import { DEFAULT_SWEEP_LIMIT, expireHolds } from './expiry.ts';
+import { parseRestock, restock as restockStock } from './restock.ts';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
 
@@ -128,6 +129,17 @@ export const handlers = {
   async expireHoldsJob(_input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     await ensureMainLocation(ctx);
     return (await expireHolds(ctx.sdk, new Date())) as unknown as Plain;
+  },
+
+  /** Service: put returned or cancelled units back on one level, once per ref. */
+  async restock(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureMainLocation(ctx);
+    const result = await restockStock(ctx.sdk, parseRestock(isRecord(input) ? input : {}));
+    return {
+      restocked: result.restocked,
+      replayed: result.replayed,
+      ...(result.reason === undefined ? {} : { reason: result.reason }),
+    };
   },
 
   async putLevel(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
