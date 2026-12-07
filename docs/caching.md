@@ -45,3 +45,24 @@ Identical concurrent cache misses invoke the handler once and share the result a
 ## Regions List Active Shipping Countries
 
 `GET /plugins/shipping-manual/store/regions` returns the distinct country codes and English display names from **active shipping zones**. There is no separate region entity; the endpoint lists the countries your store ships to.
+
+## Send Cache Headers and Purge Events
+
+The route layer decides `Cache-Control` for each request after the handler runs, outside the response cache, so a stored body never fixes the header of a later request.
+
+| Route and answer | `Cache-Control` | `Cache-Tag` | `Vary` |
+| --- | --- | --- | --- |
+| Publishable `GET` with `cache`, status 200, no `Authorization` and no `Cookie` header | `public, max-age=0, s-maxage=<ttl_seconds>` | `<plugin>:<handler>` | `Origin, X-Publishable-Key` |
+| The same route, any other request or answer | `no-store` | none | handler value merged with `Origin` |
+| Publishable route with no `cache` | `no-store` | none | handler value merged with `Origin` |
+| Any non-public route (cart, checkout, account, admin) | `no-store`, whatever the handler sets | none | handler value |
+
+`max-age=0` with `s-maxage` makes browsers revalidate on every use while a CDN keeps the answer for the time to live. Purge events reach CDNs and not browsers, so a browser `max-age` could show stale prices after a purge. `Cache-Tag` is not a standard header. A CDN plugin maps the tag to the header its provider reads, such as `Surrogate-Key`.
+
+### Merge the Vary Header
+
+The route layer unions the handler's `Vary` with the gate's `Vary: Origin`, so a handler that varies on `Accept-Language` keeps it. Tokens compare without case and the result is lower case.
+
+### Declare No Cache When the Answer Varies on a Request Header
+
+The cache key ignores request headers other than `Authorization` and `Cookie`. A route whose answer varies on any other request header, for example `Accept-Language`, therefore declares no `cache`. The host enforces this: it refuses to store an answer whose `Vary` names a header other than `Origin` and `X-Publishable-Key`, and it answers `no-store` instead of marking that answer public.

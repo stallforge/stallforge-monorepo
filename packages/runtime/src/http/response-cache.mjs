@@ -1,6 +1,7 @@
 // Response cache for publishable GET routes. Keys always carry tenant and store; entries expire by TTL and by event.
 import { createHash } from 'node:crypto';
 import { CACHE_STATUS_HEADER } from './publishable.mjs';
+import { hasCredentials, variesOnRequest } from './vary.mjs';
 
 function sortedQuery(query) {
   return Object.entries(query ?? {})
@@ -23,18 +24,6 @@ export function cacheKey({ tenant, store, plugin, route, method, path, query }) 
     .update(`${method}\n${path}\n${sortedQuery(query)}`)
     .digest('hex');
   return `${cachePrefix({ tenant, store, plugin, route })}${digest}`;
-}
-
-function headerMap(headers) {
-  return Object.fromEntries(Object.entries(headers ?? {}).map(([key, value]) => [key.toLowerCase(), value]));
-}
-
-function hasCredentials(headers) {
-  const map = headerMap(headers);
-  return (
-    (typeof map.authorization === 'string' && map.authorization.length > 0) ||
-    (typeof map.cookie === 'string' && map.cookie.length > 0)
-  );
 }
 
 function withCacheHeader(result, value) {
@@ -73,14 +62,19 @@ export function createResponseCache({ cache, clock = () => Date.now() } = {}) {
   async function handleEvent(name, scope) {
     const tenant = scope?.tenant;
     const store = scope?.store;
-    if (typeof tenant !== 'string' || typeof store !== 'string') return { cleared: 0 };
+    if (typeof tenant !== 'string' || typeof store !== 'string') return { cleared: 0, tags: [] };
     const targets = byEvent.get(name) ?? [];
     let cleared = 0;
     for (const { plugin, route } of targets) {
       const out = await cache.clear({ prefix: cachePrefix({ tenant, store, plugin, route }) });
       cleared += out?.removed ?? 0;
     }
-    return { cleared };
+    return { cleared, tags: tagsFor(name) };
+  }
+
+  /** Sorted unique `<plugin>:<route>` tags of every route that lists the event. */
+  function tagsFor(name) {
+    return [...new Set((byEvent.get(name) ?? []).map(({ plugin, route }) => `${plugin}:${route}`))].sort();
   }
 
   function wrap(handler, { plugin, route, path, ttl_seconds, invalidated_by }) {
@@ -119,7 +113,7 @@ export function createResponseCache({ cache, clock = () => Date.now() } = {}) {
 
       const flight = (async () => {
         const result = await handler(ctx);
-        if (result?.status === 200) {
+        if (result?.status === 200 && !variesOnRequest(result.headers)) {
           await cache.set({
             key,
             value: { status: result.status, headers: { ...(result.headers ?? {}) }, body: result.body ?? null },
@@ -142,6 +136,7 @@ export function createResponseCache({ cache, clock = () => Date.now() } = {}) {
     wrap,
     register,
     handleEvent,
+    tagsFor,
     events: () => [...byEvent.keys()],
     clock,
   });

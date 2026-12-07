@@ -7,6 +7,7 @@ import { HttpError } from '../http/errors.mjs';
 import { filterResult, loadPublicFields } from '../http/public-fields.mjs';
 import { FORBIDDEN_MESSAGE } from '../http/publishable.mjs';
 import { defineRoute } from '../http/route.mjs';
+import { hasCredentials, variesOnRequest } from '../http/vary.mjs';
 
 const LISTED = new Set(errorCodes.codes.map((item) => item.code));
 const WITHHELD = new Set(['authorization', 'cookie']);
@@ -73,6 +74,22 @@ function fieldFilter(route, pluginDir) {
   return loadPublicFields(path.join(pluginDir, route.public_fields));
 }
 
+// Decided per request, outside the response cache, so a cached body never fixes the header of a later request.
+function withCacheControl(handler, { plugin, route, ttl_seconds }) {
+  return async (ctx) => {
+    const result = await handler(ctx);
+    if (result === null || result === undefined) return result;
+    const headers = { ...(result.headers ?? {}) };
+    const cacheable = result.status === 200 && !hasCredentials(ctx.headers) && !variesOnRequest(headers);
+    headers['cache-control'] = cacheable ? `public, max-age=0, s-maxage=${ttl_seconds}` : 'no-store';
+    if (cacheable) {
+      headers['cache-tag'] = `${plugin}:${route}`;
+      headers.vary = 'Origin, X-Publishable-Key';
+    }
+    return { ...result, headers };
+  };
+}
+
 /**
  * @param {object} manifest
  * @param {(plugin: string, handler: string, request: object) => Promise<unknown>} call
@@ -116,6 +133,11 @@ export function buildRoutes(
           path: httpPath,
           ttl_seconds: route.cache.ttl_seconds,
           invalidated_by: route.cache.invalidated_by,
+        });
+        handler = withCacheControl(handler, {
+          plugin: manifest.name,
+          route: route.handler,
+          ttl_seconds: route.cache.ttl_seconds,
         });
       }
       if (gate !== null && typeof gate.prepare === 'function') {

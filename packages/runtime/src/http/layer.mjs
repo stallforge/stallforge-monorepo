@@ -10,6 +10,7 @@ import { createValidator } from '../validate/validator.mjs';
 import { canonicalBodyHash, parseJsonBody, readBody, streamBody } from './body.mjs';
 import { HttpError, toHttpError } from './errors.mjs';
 import { isRoute } from './route.mjs';
+import { unionVary } from './vary.mjs';
 
 const REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
 const IDEMPOTENCY_KEY = /^[\x21-\x7e]{1,255}$/;
@@ -349,8 +350,15 @@ export function createRouteLayer(options = {}) {
             : {};
       const runScopedWork =
         activeScope !== null && typeof scopeRunner === 'function' ? (fn) => scopeRunner(activeScope, fn) : (fn) => fn();
-      const mergeExtraHeaders = (res) =>
-        extraHeaders === null ? res : { ...res, headers: { ...(res.headers ?? {}), ...extraHeaders } };
+      // The gate's Vary is unioned with the handler's, so a handler that varies on another header keeps it.
+      const mergeExtraHeaders = (res) => {
+        if (extraHeaders === null) return res;
+        const merged = { ...(res.headers ?? {}), ...extraHeaders };
+        for (const name of Object.keys(merged)) if (name.toLowerCase() === 'vary') delete merged[name];
+        const vary = unionVary(res.headers, extraHeaders);
+        if (vary !== '') merged.vary = vary;
+        return { ...res, headers: merged };
+      };
 
       return await runScopedWork(async () => {
         let idempotencyKey = null;

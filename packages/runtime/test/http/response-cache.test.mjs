@@ -256,3 +256,66 @@ test('concurrent identical misses run the handler once', async (t) => {
   const hit = await handler(ctx);
   assert.equal(hit.headers['x-cache'], 'hit');
 });
+
+test('an answer that varies on a request header is not stored', async (t) => {
+  const clock = clockBox();
+  const cache = makeCache(t, clock);
+  let calls = 0;
+  const handler = cache.wrap(
+    async () => {
+      calls += 1;
+      return { status: 200, headers: { vary: 'Accept-Language' }, body: { n: calls } };
+    },
+    { plugin: 'catalog', route: 'list', path: '/plugins/catalog/store/x', ttl_seconds: 60, invalidated_by: [] },
+  );
+  const ctx = {
+    method: 'GET',
+    route: '/plugins/catalog/store/x',
+    params: {},
+    query: {},
+    headers: {},
+    tenant: 't1',
+    store: 's1',
+  };
+  await handler(ctx);
+  await handler(ctx);
+  assert.equal(calls, 2);
+
+  let gateCalls = 0;
+  const gateOnly = cache.wrap(
+    async () => {
+      gateCalls += 1;
+      return { status: 200, headers: { vary: 'Origin, X-Publishable-Key' }, body: {} };
+    },
+    { plugin: 'catalog', route: 'gate', path: '/plugins/catalog/store/y', ttl_seconds: 60, invalidated_by: [] },
+  );
+  await gateOnly({ ...ctx, route: '/plugins/catalog/store/y' });
+  await gateOnly({ ...ctx, route: '/plugins/catalog/store/y' });
+  assert.equal(gateCalls, 1, 'the gate tokens are part of the key and do not block storing');
+});
+
+test('tagsFor lists the sorted route tags of an event and handleEvent returns them', async (t) => {
+  const clock = clockBox();
+  const cache = makeCache(t, clock);
+  const noop = async () => ({ status: 200, headers: {}, body: {} });
+  cache.wrap(noop, {
+    plugin: 'catalog',
+    route: 'listB',
+    path: '/b',
+    ttl_seconds: 60,
+    invalidated_by: ['catalog.changed'],
+  });
+  cache.wrap(noop, {
+    plugin: 'catalog',
+    route: 'listA',
+    path: '/a',
+    ttl_seconds: 60,
+    invalidated_by: ['catalog.changed', 'price.changed'],
+  });
+  assert.deepEqual(cache.tagsFor('catalog.changed'), ['catalog:listA', 'catalog:listB']);
+  assert.deepEqual(cache.tagsFor('price.changed'), ['catalog:listA']);
+  assert.deepEqual(cache.tagsFor('unknown.event'), []);
+  const out = await cache.handleEvent('price.changed', { tenant: 't1', store: 's1' });
+  assert.deepEqual(out.tags, ['catalog:listA']);
+  assert.deepEqual(await cache.handleEvent('price.changed', {}), { cleared: 0, tags: [] });
+});
