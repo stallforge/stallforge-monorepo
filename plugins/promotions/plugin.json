@@ -1,0 +1,105 @@
+{
+  "manifest_version": 0,
+  "name": "promotions",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "promotions",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": ["data:own", "plugins:call", "settings:read", "audit:write"],
+  "dependencies": [{ "plugin": "cart", "range": "^0.2.0" }, { "plugin": "catalog", "range": "^0.1.1" }],
+  "settings": [
+    { "key": "time_zone", "type": "string", "label": "IANA time zone for code start and end times", "default": "UTC" }
+  ],
+  "policies": [{ "resource": "promotions", "operations": ["read", "write"] }],
+  "tables": [
+    {
+      "name": "codes",
+      "columns": [
+        { "name": "code", "type": "text" },
+        { "name": "label", "type": "text", "nullable": true },
+        { "name": "type", "type": "text" },
+        { "name": "value", "type": "bigint_string" },
+        { "name": "currency", "type": "text", "nullable": true },
+        { "name": "min_subtotal", "type": "money", "nullable": true },
+        { "name": "usage_limit", "type": "integer", "nullable": true },
+        { "name": "uses_remaining", "type": "integer", "nullable": true },
+        { "name": "max_per_customer", "type": "integer", "nullable": true },
+        { "name": "starts_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "ends_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "starts_local", "type": "text", "nullable": true },
+        { "name": "ends_local", "type": "text", "nullable": true },
+        { "name": "time_zone", "type": "text", "nullable": true },
+        { "name": "active", "type": "boolean" }
+      ],
+      "unique": [["code"]],
+      "indexes": [{ "columns": ["active"] }]
+    },
+    {
+      "name": "code_targets",
+      "columns": [
+        { "name": "code_id", "type": "text" },
+        { "name": "kind", "type": "text" },
+        { "name": "target_id", "type": "text" }
+      ],
+      "indexes": [{ "columns": ["code_id"] }]
+    },
+    {
+      "name": "code_uses",
+      "columns": [
+        { "name": "code_id", "type": "text" },
+        { "name": "cart_id", "type": "text" },
+        { "name": "customer_id", "type": "text", "nullable": true },
+        { "name": "slot", "type": "integer", "nullable": true },
+        { "name": "applied_at", "type": "timestamp_iso" }
+      ],
+      "unique": [["cart_id"], ["code_id", "customer_id", "slot"]],
+      "indexes": [{ "columns": ["code_id"] }, { "columns": ["code_id", "customer_id"] }]
+    }
+  ],
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/codes",
+      "handler": "createCode",
+      "policy": "promotions:write",
+      "idempotency": "required"
+    },
+    { "method": "GET", "path": "/codes", "handler": "listCodes", "policy": "promotions:read" },
+    { "method": "GET", "path": "/codes/:id", "handler": "getCode", "policy": "promotions:read" },
+    {
+      "method": "PUT",
+      "path": "/codes/:id",
+      "handler": "updateCode",
+      "policy": "promotions:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "DELETE",
+      "path": "/codes/:id",
+      "handler": "deleteCode",
+      "policy": "promotions:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/store/carts/:id/promotion",
+      "handler": "applyStoreCode",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "idempotency": "optional"
+    },
+    {
+      "method": "DELETE",
+      "path": "/store/carts/:id/promotion",
+      "handler": "removeStoreCode",
+      "policy": "publishable",
+      "public_fields": "public-fields.json"
+    }
+  ],
+  "services": [
+    { "name": "apply_code", "handler": "applyCodeService" },
+    { "name": "remove_code", "handler": "removeCodeService" }
+  ]
+}

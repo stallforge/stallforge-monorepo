@@ -68,13 +68,15 @@ Storefront plugin HTTP paths use `/plugins/<plugin><path>` from each manifest:
 | `GET` | `/plugins/catalog/store/categories` | `catalog` | `items[]` (`id`, `name`, `handle`, `parent_id`). Cached via [Caching](caching.md) |
 | `GET` | `/plugins/catalog/store/collections` | `catalog` | `items[]` (`id`, `name`, `handle`). Cached via [Caching](caching.md) |
 | `GET` | `/plugins/shipping-manual/store/regions` | `shipping-manual` | Distinct ship-to countries from active zones as `items[]` (`code`, `name`). Cached via [Caching](caching.md) |
-| `POST` | `/plugins/cart/store/carts` | `cart` | Cart view (`id`, `email`, `currency`, `shipping_address`, `billing_address`, `shipping_option_id`, `lines`, `subtotal`, `shipping`, `tax`, `total`). Returns `X-Cart-Token` once because cart ids have under 80 random bits |
+| `POST` | `/plugins/cart/store/carts` | `cart` | Cart view (`id`, `email`, `currency`, `shipping_address`, `billing_address`, `shipping_option_id`, `lines`, `subtotal`, `shipping`, `tax`, `discount_total`, `adjustments[]` with `kind`, `label`, `amount`, and `total`). Returns `X-Cart-Token` once because cart ids have under 80 random bits |
 | `GET` | `/plugins/cart/store/carts/:id` | `cart` | Same cart view; requires `X-Cart-Token` when issued |
 | `PUT` | `/plugins/cart/store/carts/:id/lines/:variant_id` | `cart` | Same cart view; requires `X-Cart-Token` |
 | `DELETE` | `/plugins/cart/store/carts/:id/lines/:variant_id` | `cart` | Same cart view; requires `X-Cart-Token` |
 | `PUT` | `/plugins/cart/store/carts/:id/addresses` | `cart` | Same cart view; requires `X-Cart-Token` |
 | `PUT` | `/plugins/cart/store/carts/:id/shipping` | `cart` | Same cart view; requires `X-Cart-Token` |
 | `GET` | `/plugins/cart/store/carts/:id/shipping-options` | `cart` | `{ options: [{ rate_id, amount, currency, label }] }`; requires `X-Cart-Token` |
+| `POST` | `/plugins/promotions/store/carts/:id/promotion` | `promotions` | `{ code, type, label }` for a body of `{ code }`; requires `X-Cart-Token`. The discount itself appears in the cart view |
+| `DELETE` | `/plugins/promotions/store/carts/:id/promotion` | `promotions` | `{ removed }`; requires `X-Cart-Token` |
 | `POST` | `/plugins/orders/store/checkout` | `orders` | Order (`id`, `number`, `state`, `payment_state`, `currency`, `subtotal`, `shipping_total`, `tax_total`, `total`). Requires `Idempotency-Key`; rate limit `1` req/s |
 | `POST` | `/plugins/orders/store/checkout/start` | `orders` | Attempt (`attempt_id`, `state`, `client`, `amount`, `currency`). Takes `{ cart_id, payment: { provider } }`, using `Idempotency-Key` as the attempt id; rate limit `1` req/s |
 | `POST` | `/plugins/orders/store/checkout/complete` | `orders` | Returns HTTP 201 with the placed order, or HTTP 202 with `attempt_id`, `state`, `status`, `code`, and `redirect_url` while payment remains open. Takes `{ attempt_id, payment: { token?, provider_payload? } }`; requires `Idempotency-Key`; rate limit `1` req/s |
