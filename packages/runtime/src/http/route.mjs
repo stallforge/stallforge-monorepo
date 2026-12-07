@@ -121,7 +121,7 @@ export function defineRoute(definition) {
   if (embed === true && !(publishable && method === 'GET'))
     throw bad('embed is only allowed on a publishable GET route');
   if (credentials !== undefined && typeof credentials !== 'boolean') throw bad('credentials must be a boolean');
-  if (credentials !== undefined && !gated) throw bad('credentials is only allowed on a publishable or customer route');
+  if (credentials === true && !gated) throw bad('credentials is only allowed on a publishable or customer route');
   if (publicFields !== undefined && !gated)
     throw bad('publicFields is only allowed on a publishable or customer route');
   if (gated) {

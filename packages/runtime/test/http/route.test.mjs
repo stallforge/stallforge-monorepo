@@ -184,3 +184,11 @@ test('layer requires authorize and getStage; register guards and routes()', asyn
     /after the first request/,
   );
 });
+
+test('non-gated routes preserve credentials: false when spread through defineRoute', () => {
+  const original = defineRoute({ ...base, policy: { permission: 'metrics:read' } });
+  assert.equal(original.credentials, false);
+  const narrowed = defineRoute({ ...original, stages: ['system', 'commerce'] });
+  assert.equal(narrowed.credentials, false);
+  assert.throws(() => defineRoute({ ...base, policy: { authenticated: true }, credentials: true }), /credentials/);
+});
