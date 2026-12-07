@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { admin } from '../../src/commands/admin.mjs';
+import { envName } from '../../src/config/index.mjs';
 import { EXIT } from '../../src/runtime/exit-codes.mjs';
+
+const publicEnv = { [envName('PUBLIC_URL')]: 'http://example.test' };
 
 const TOKEN = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.abcdefghijklmnopqrstuvwxyz0123456789ABC';
 
@@ -44,7 +47,7 @@ test('each admin verb builds the expected request', async () => {
     return `${TOKEN}\n`;
   };
   const base = {
-    env: { STALLFORGE_PUBLIC_URL: 'http://example.test' },
+    env: publicEnv,
     stdout: io.stdout,
     stderr: io.stderr,
     fetchImpl,
@@ -189,7 +192,7 @@ test('--token is refused and failures print the error code', async () => {
   assert.equal(
     await admin({
       argv: ['tenant', 'list', '--token-file', '/tmp/token'],
-      env: { STALLFORGE_PUBLIC_URL: 'http://example.test' },
+      env: publicEnv,
       stdout: bad.stdout,
       stderr: bad.stderr,
       fetchImpl: async () =>
@@ -207,7 +210,7 @@ test('--token is refused and failures print the error code', async () => {
   assert.equal(
     await admin({
       argv: ['tenant', 'list', '--token-file', '/tmp/token'],
-      env: { STALLFORGE_PUBLIC_URL: 'http://example.test' },
+      env: publicEnv,
       stdout: invalid.stdout,
       stderr: invalid.stderr,
       fetchImpl: async () => ok({}),

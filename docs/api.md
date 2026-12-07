@@ -126,6 +126,47 @@ Exceeding a limit returns HTTP 429 with `Retry-After`. The limiter only accepts 
 
 `buildSessionCookie({ token, sameSite, secure, maxAgeSeconds })` formats a `Set-Cookie` header for the `sf_sid` cookie with `HttpOnly`, `Path=/`, `SameSite` (default `Lax`), `Secure` unless `secure` is explicitly `false` for local testing, and `Max-Age`. It refuses `SameSite=None` without `Secure` and never logs the token. See [Customers Plugin](plugins/customers.md#customer-actor-and-session-token) for the customer actor and opaque token design.
 
+## Manage Settings, Tenants and Number Series
+
+Staff and API-key callers manage store settings, provision tenants and stores, and define number series through HTTP routes that the `admin` command also calls.
+
+### Settings
+
+| Method | Path | Permission |
+| --- | --- | --- |
+| `GET` | `/api/settings/:owner` | `setting:read` |
+| `PUT` | `/api/settings/:owner/:key` | `setting:write` |
+
+`:owner` is `core` or a loaded plugin name. Plain settings accept an optional `tenant_id` and `store_id` (defaulting to the default store). Reads follow store, then tenant, then platform, then the manifest default. Secret settings are write-only and instance-wide: leave tenant and store out of the body. The host seals them under the master key; answers and audits name only the owner and key. Plugins cannot read secret values (`secret_not_readable`); the only reader is host `network.fetch` placeholder substitution with `{{secret.<key>}}`.
+
+### Tenants and Stores
+
+| Method | Path | Permission |
+| --- | --- | --- |
+| `GET` | `/api/tenants` | `tenant:read` |
+| `POST` | `/api/tenants` | `tenant:write` |
+| `POST` | `/api/tenants/:tenant_id/stores` | `tenant:write` |
+
+Both `POST` routes require an `Idempotency-Key`. While tenancy stays at one tenant and one store, create answers `412 precondition_failed`. A later sign-up service can call the same routes with an API-key actor that holds `tenant:write` at platform scope.
+
+### Number Series
+
+| Method | Path | Permission |
+| --- | --- | --- |
+| `GET` | `/api/numbers/series` | `series:read` |
+| `POST` | `/api/numbers/series` | `series:write` |
+
+A fresh store needs its series defined before orders allocate numbers. Define `order` and `order_test` (and later `invoice`) for each store, for example:
+
+```bash
+admin series define order --prefix ORD- --pad 6 --start 1 --token-file ./token
+admin series define order_test --prefix TST- --pad 6 --start 1 --token-file ./token
+```
+
+### Admin Command
+
+`admin` is a thin client of these routes. Pass `--token-file` holding one API-key token; `--token` is refused. Optional `--url` overrides the configured public URL (or `http://<host>:<port>`). Mutating calls send a fresh `Idempotency-Key`. Secrets use `--from-file` or `--stdin` and never appear in argv or command output.
+
 ## Run Batches Through One Request
 
 `POST /api/batch/:plugin/:resource` runs up to 50 create, update or delete operations for one plugin resource in one request. The caller must be authenticated and must send an `Idempotency-Key` header of at most 200 characters.
