@@ -3,6 +3,7 @@ import { createMediaRoutes } from '../media/media.routes.mjs';
 import { createBulkRoutes } from './bulk.routes.mjs';
 import { createKeyRoutes } from './keys.routes.mjs';
 import { defineRoute, STAGES } from './route.mjs';
+import { createSettingsRoutes } from './settings.routes.mjs';
 
 // A scraper may present a bearer token that matches the token file; anything else falls back to the normal sign-in.
 async function metricsAuthenticate(input) {
@@ -48,9 +49,15 @@ export const healthRoutes = [
   }),
 ];
 
-/** Health probes plus staff key, media and batch routes bound to the kernel services. */
+/** Health probes plus staff key, media, batch and settings routes bound to the kernel services. */
 export function createCoreRoutes(get) {
-  return [...healthRoutes, ...createKeyRoutes(get), ...createMediaRoutes(get), ...createBulkRoutes(get)];
+  return [
+    ...healthRoutes,
+    ...createKeyRoutes(get),
+    ...createMediaRoutes(get),
+    ...createBulkRoutes(get),
+    ...createSettingsRoutes(get),
+  ];
 }
 
 // check-routes scans this module for health routes; key and media routes are declared in their own modules.

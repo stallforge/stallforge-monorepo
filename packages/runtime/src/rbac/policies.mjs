@@ -17,6 +17,8 @@ export const CORE_POLICIES = Object.freeze([
   'keys:read',
   'keys:write',
   'media:write',
+  'setting:read',
+  'setting:write',
 ]);
 const OWNER = /^[a-z][a-z0-9_-]{0,63}$/;
 const who = (actor) => (actor ? { type: actor.type, id: actor.id } : { type: 'system' });

@@ -1,0 +1,27 @@
+// Declared settings the admin API can write: core entries plus each loaded plugin's manifest list.
+import { assertTimeZone } from '../tenancy/default-scope.mjs';
+import { SettingsError } from './settings.mjs';
+
+export const CORE_SETTINGS = Object.freeze([
+  { key: 'store.time_zone', type: 'string', label: 'Store time zone', check: assertTimeZone },
+]);
+
+export function declaredFor(owner, manifest, key) {
+  if (owner === 'core') return CORE_SETTINGS.find((item) => item.key === key) ?? null;
+  return (manifest?.settings ?? []).find((item) => item.key === key) ?? null;
+}
+
+export function checkValue(declared, value) {
+  if (declared.type === 'secret') {
+    if (typeof value !== 'string' || value === '')
+      throw new SettingsError('settings_invalid', 'a secret must be a non-empty string');
+    return value;
+  }
+  const ok =
+    declared.type === 'enum'
+      ? declared.values.includes(value)
+      : typeof value === declared.type && (declared.type !== 'number' || Number.isFinite(value));
+  if (!ok) throw new SettingsError('settings_invalid', `the value does not match the setting type ${declared.type}`);
+  if (typeof declared.check === 'function') declared.check(value);
+  return value;
+}
