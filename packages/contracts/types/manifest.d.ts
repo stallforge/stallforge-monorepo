@@ -5,6 +5,7 @@ export type Capability =
   | 'jobs:register'
   | 'settings:read'
   | 'network:fetch'
+  | 'network:fetch_dynamic'
   | 'crypto:use'
   | 'audit:write'
   | 'i18n:read'

@@ -189,6 +189,9 @@ function crossChecks(m) {
   if ((m.capabilities ?? []).includes('plugins:call') && (m.dependencies?.length ?? 0) === 0) {
     add('/capabilities', 'composition', 'plugins:call requires at least one entry in dependencies');
   }
+  if ((m.capabilities ?? []).includes('network:fetch_dynamic') && !m.capabilities.includes('network:fetch')) {
+    add('/capabilities', 'composition', 'network:fetch_dynamic requires network:fetch');
+  }
 
   const needsCode = (m.routes?.length ?? 0) + (m.webhooks?.length ?? 0) + (m.jobs?.length ?? 0) > 0;
   if (needsCode && m.entry === undefined)
