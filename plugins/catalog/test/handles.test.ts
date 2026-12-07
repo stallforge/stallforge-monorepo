@@ -264,3 +264,70 @@ test('list and delete handle redirects', async () => {
     assert.equal((await listRedirects(host)).length, 0);
   });
 });
+
+test('PUT collections renames with a redirect; by-handle answers 301 then 200; empty update is bad_input', async () => {
+  await withCatalog(async (host) => {
+    const created = await host.callRoute('catalog', {
+      method: 'POST',
+      path: '/collections',
+      params: {},
+      query: {},
+      headers: {},
+      body: { name: 'Summer', handle: 'summer-old' },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const id = (created.body as { id: string }).id;
+
+    const empty = await host.callRoute('catalog', {
+      method: 'PUT',
+      path: `/collections/${id}`,
+      params: { id },
+      query: {},
+      headers: {},
+      body: {},
+    });
+    assert.equal(empty.status, 400);
+    assert.equal((empty.body as { error: { code: string } }).error.code, 'bad_input');
+
+    const renamed = await host.callRoute('catalog', {
+      method: 'PUT',
+      path: `/collections/${id}`,
+      params: { id },
+      query: {},
+      headers: {},
+      body: { handle: 'summer-new' },
+    });
+    assert.equal(renamed.status, 200, JSON.stringify(renamed.body));
+
+    const moved = await host.callRoute('catalog', {
+      method: 'GET',
+      path: '/store/collections/by-handle/summer-old',
+      params: { handle: 'summer-old' },
+      query: {},
+      headers: {},
+      body: null,
+    });
+    assert.equal(moved.status, 301);
+    assert.equal((moved.body as { redirect: { handle: string; kind: string } }).redirect.handle, 'summer-new');
+    assert.equal((moved.body as { redirect: { kind: string } }).redirect.kind, 'collection');
+
+    const live = await host.callRoute('catalog', {
+      method: 'GET',
+      path: '/store/collections/by-handle/summer-new',
+      params: { handle: 'summer-new' },
+      query: {},
+      headers: {},
+      body: null,
+    });
+    assert.equal(live.status, 200);
+    assert.deepEqual(live.body, {
+      id,
+      name: 'Summer',
+      handle: 'summer-new',
+    });
+
+    const rows = await listRedirects(host, 'collection');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].old_handle, 'summer-old');
+  });
+});
