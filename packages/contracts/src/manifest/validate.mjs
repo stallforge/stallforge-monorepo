@@ -156,9 +156,20 @@ function crossChecks(m) {
         if (route.method !== 'GET') add(`${at}/cache`, 'cache_method', 'cache is only allowed on a GET route');
         if (route.embed === true) add(`${at}/cache`, 'cache_embed', 'cache is not allowed on an embed route');
       }
+      if (route.credentials === true && route.cache !== undefined)
+        add(`${at}/credentials`, 'credentials_no_cache', 'credentials is not allowed on a cached route');
       return;
     }
-    for (const field of ['public_fields', 'embed', 'rate_limit', 'cache']) {
+    if (route.policy === 'customer') {
+      if (route.public_fields === undefined)
+        add(`${at}/public_fields`, 'required', 'is required when the policy is customer');
+      if (route.embed !== undefined)
+        add(`${at}/embed`, 'customer_no_embed', 'embed is not allowed when the policy is customer');
+      if (route.cache !== undefined)
+        add(`${at}/cache`, 'customer_no_cache', 'cache is not allowed when the policy is customer');
+      return;
+    }
+    for (const field of ['public_fields', 'embed', 'rate_limit', 'cache', 'credentials']) {
       if (route[field] !== undefined)
         add(`${at}/${field}`, 'publishable_only', 'is only allowed when the policy is publishable');
     }
@@ -245,7 +256,7 @@ export function checkPublicFieldFiles(manifest, pluginDir) {
   const problems = [];
   const base = fs.realpathSync(pluginDir);
   (manifest.routes ?? []).forEach((route, i) => {
-    if (route.policy !== 'publishable' || route.public_fields === undefined) return;
+    if ((route.policy !== 'publishable' && route.policy !== 'customer') || route.public_fields === undefined) return;
     const where = `/routes/${i}/public_fields`;
     try {
       const real = fs.realpathSync(path.join(base, route.public_fields));

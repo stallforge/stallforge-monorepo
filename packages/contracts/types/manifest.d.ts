@@ -55,20 +55,22 @@ export interface Route {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
   handler: string;
-  /** `public`, `publishable` or `plugin:action`. */
+  /** `public`, `publishable`, `customer` or `plugin:action`. */
   policy: string;
-  /** Relative path of the JSON allow-list; required when policy is `publishable`. */
+  /** Relative path of the JSON allow-list; required when policy is `publishable` or `customer`. */
   public_fields?: string;
   /** Publishable GET routes only: resolved by host, with no Origin check. */
   embed?: boolean;
-  /** Requests per second per client; publishable routes only. */
+  /** Publishable or customer routes: sends credentialed CORS headers and attaches customer actor when present. */
+  credentials?: boolean;
+  /** Requests per second per client; publishable or customer routes only. */
   rate_limit?: number;
   /** Publishable GET (non-embed) only: in-process response cache with TTL and event invalidation. */
   cache?: {
     ttl_seconds: number;
     invalidated_by: string[];
   };
-  idempotency?: 'required' | 'optional';
+  idempotency?: 'required' | 'optional' | 'none';
 }
 export interface Service {
   name: string;

@@ -13,11 +13,12 @@ function normalizePolicy(policy, id) {
   if (keys.length === 1 && PERMISSION.test(policy.permission)) return Object.freeze({ permission: policy.permission });
   if (keys.length === 1 && policy.authenticated === true) return Object.freeze({ authenticated: true });
   if (keys.length === 1 && policy.publishable === true) return Object.freeze({ publishable: true });
+  if (keys.length === 1 && policy.customer === true) return Object.freeze({ customer: true });
   if (keys.length === 2 && policy.public === true && PUBLIC_REASON.test(policy.reason)) {
     return Object.freeze({ public: true, reason: policy.reason });
   }
   throw new TypeError(
-    `${id}: policy must be { permission }, { authenticated: true }, { publishable: true } or { public: true, reason: 'setup|sign-in|health|webhook: text' }`,
+    `${id}: policy must be { permission }, { authenticated: true }, { publishable: true }, { customer: true } or { public: true, reason: 'setup|sign-in|health|webhook: text' }`,
   );
 }
 
@@ -49,6 +50,7 @@ export function defineRoute(definition) {
     gateExempt,
     rateLimit,
     embed,
+    credentials,
     publicFields,
   } = definition ?? {};
   const id = `${String(method)} ${String(path)}`;
@@ -113,20 +115,25 @@ export function defineRoute(definition) {
 
   const normalizedPolicy = normalizePolicy(policy, id);
   const publishable = normalizedPolicy?.publishable === true;
+  const customer = normalizedPolicy?.customer === true;
+  const gated = publishable || customer;
   if (embed !== undefined && typeof embed !== 'boolean') throw bad('embed must be a boolean');
   if (embed === true && !(publishable && method === 'GET'))
     throw bad('embed is only allowed on a publishable GET route');
-  if (publicFields !== undefined && !publishable) throw bad('publicFields is only allowed on a publishable route');
-  if (publishable) {
-    if (bodyMode === 'raw') throw bad('a publishable route cannot use bodyMode raw');
-    // An embed route returns bytes, so it has no JSON to filter. Every other publishable route filters its answer.
+  if (credentials !== undefined && typeof credentials !== 'boolean') throw bad('credentials must be a boolean');
+  if (credentials !== undefined && !gated) throw bad('credentials is only allowed on a publishable or customer route');
+  if (publicFields !== undefined && !gated)
+    throw bad('publicFields is only allowed on a publishable or customer route');
+  if (gated) {
+    if (bodyMode === 'raw') throw bad('a publishable or customer route cannot use bodyMode raw');
+    // An embed route returns bytes, so it has no JSON to filter. Every other gated route filters its answer.
     if (publicFields === undefined ? embed !== true : typeof publicFields !== 'function')
-      throw bad('a publishable route needs a publicFields filter function');
+      throw bad('a publishable or customer route needs a publicFields filter function');
   }
 
   let frozenRateLimit;
   if (rateLimit !== undefined) {
-    if (publishable && typeof rateLimit === 'number') {
+    if (gated && typeof rateLimit === 'number') {
       if (!Number.isInteger(rateLimit) || rateLimit < 1 || rateLimit > 10_000) {
         throw bad('rateLimit must be an integer from 1 to 10000');
       }
@@ -139,10 +146,10 @@ export function defineRoute(definition) {
       rateLimit.capacity > 10_000 ||
       !Number.isInteger(rateLimit.per_second) ||
       rateLimit.per_second < 1 ||
-      rateLimit.per_second > (publishable ? 10_000 : 1000)
+      rateLimit.per_second > (gated ? 10_000 : 1000)
     ) {
       throw bad(
-        publishable
+        gated
           ? 'rateLimit must be an integer 1..10000 or { capacity: 1..10000, per_second: 1..10000 }'
           : 'rateLimit must be { capacity: 1..10000, per_second: 1..1000 }',
       );
@@ -160,6 +167,7 @@ export function defineRoute(definition) {
     stages: Object.freeze([...stages]),
     policy: normalizedPolicy,
     embed: embed === true,
+    credentials: customer || credentials === true,
     publicFields,
     schema: Object.freeze({ params, query, body: schema.body }),
     handler,

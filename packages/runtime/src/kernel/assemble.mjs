@@ -357,6 +357,7 @@ export async function createKernel(options = {}) {
         getStage: stage.current,
         authorize: rbac.authorize,
         authenticate: rbac.withPermissions(chainAuthenticators(auth.authenticate, rbac.authenticateApiKey)),
+        authenticateCustomer: services.customerSessions.authenticate,
         logger,
         metrics,
         lifecycle,

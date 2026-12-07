@@ -598,3 +598,86 @@ test('two stores sharing one IP do not share a limiter bucket; checkout refuses 
   );
   assert.deepEqual((await hit(keyB)).body, { ok: true }, 'store B keeps its own bucket on the same IP');
 });
+
+test('admit and preflight send access-control-allow-credentials only when credentials is true', async (t) => {
+  const { gate, addKey } = await open(t);
+  const key = await addKey({ routes: [ROUTE] });
+  const admittedCreds = await gate.admit({
+    method: 'GET',
+    headers: headers({ origin: ORIGIN, 'x-publishable-key': key }),
+    routeKey: ROUTE,
+    credentials: true,
+  });
+  assert.equal(admittedCreds.headers['access-control-allow-origin'], ORIGIN);
+  assert.equal(admittedCreds.headers.vary, 'Origin');
+  assert.equal(admittedCreds.headers['access-control-allow-credentials'], 'true');
+
+  const preflightCreds = await gate.preflight({
+    headers: headers({ origin: ORIGIN, 'x-publishable-key': key }),
+    routeKey: ROUTE,
+    allowMethods: ['GET', 'POST'],
+    credentials: true,
+  });
+  assert.equal(preflightCreds.headers['access-control-allow-origin'], ORIGIN);
+  assert.equal(preflightCreds.headers.vary, 'Origin');
+  assert.equal(preflightCreds.headers['access-control-allow-credentials'], 'true');
+
+  const preflightPlain = await gate.preflight({
+    headers: headers({ origin: ORIGIN, 'x-publishable-key': key }),
+    routeKey: ROUTE,
+    allowMethods: ['GET'],
+    credentials: false,
+  });
+  assert.equal(preflightPlain.headers['access-control-allow-credentials'], undefined);
+});
+
+test('check-routes lists customer routes and rejects missing customer public_fields', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'route-check-customer-'));
+  const write = (rel, text) => {
+    const full = path.join(root, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, text);
+  };
+  write(
+    'src/core.routes.mjs',
+    `import { defineRoute } from '${routeModule}';\nexport const routes = [defineRoute({ method: 'GET', path: '/x/ok', stages: ['system'], policy: { authenticated: true }, handler: async () => undefined })];\n`,
+  );
+  write(
+    'plugins/accounts/plugin.json',
+    JSON.stringify({
+      manifest_version: 0,
+      name: 'accounts',
+      version: '0.1.0',
+      license: 'Apache-2.0',
+      type: 'example',
+      sdk: '^0.4.0',
+      entry: 'src/index.ts',
+      routes: [
+        { method: 'GET', path: '/me', handler: 'me', policy: 'customer', public_fields: 'me-fields.json' },
+        { method: 'GET', path: '/bad', handler: 'bad', policy: 'customer' },
+      ],
+    }),
+  );
+  write('plugins/accounts/me-fields.json', JSON.stringify({ allow: ['id'] }));
+
+  const first = await checkRoutes(root);
+  assert.ok(first.customerRoutes.some((line) => line.includes('accounts GET /me') && line.includes('me-fields.json')));
+  assert.ok(first.violations.some((line) => line.includes('/bad') && line.includes('public_fields')));
+
+  write(
+    'plugins/accounts/plugin.json',
+    JSON.stringify({
+      manifest_version: 0,
+      name: 'accounts',
+      version: '0.1.0',
+      license: 'Apache-2.0',
+      type: 'example',
+      sdk: '^0.4.0',
+      entry: 'src/index.ts',
+      routes: [{ method: 'GET', path: '/me', handler: 'me', policy: 'customer', public_fields: 'me-fields.json' }],
+    }),
+  );
+  const fixed = await checkRoutes(root);
+  assert.deepEqual(fixed.violations, []);
+  fs.rmSync(root, { recursive: true, force: true });
+});

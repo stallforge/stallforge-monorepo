@@ -21,3 +21,13 @@ There is no transaction that spans plugins. Each plugin commits its own `data.ba
 Every monetary amount uses integer minor units as digit strings alongside a currency code, and the server computes every total. Import the helpers from the SDK `money` subpath instead of writing custom arithmetic.
 
 The accepted design record for plugin composition is `packages/contracts/rfc/0001-plugin-composition.md`.
+
+## Customer Routes and Storefront Credentials
+
+A plugin route with `policy: "customer"` requires both an admitted publishable store context (`X-Publishable-Key` plus an exact `Origin` match) and a valid store-scoped customer cookie (`sf_sid`). When both succeed, the handler receives `request.actor` with `{ type: "customer", id, session_id }`, and responses never cache (`cache-control: no-store`).
+
+A `publishable` route may opt into `credentials: true` (when it does not declare `cache`) to emit `Access-Control-Allow-Credentials: true` and attach `request.actor` when a customer cookie is present while continuing anonymously when it is absent.
+
+Customer sessions use `SameSite=Lax; HttpOnly` cookies (`sf_sid`), which fits same-site storefronts where the storefront and API share an eTLD+1 (no CSRF token is required for same-site requests). Cross-origin storefronts must proxy `/plugins/*` through the storefront origin. Sign-in and sign-out routes should declare `idempotency: "none"` so `Set-Cookie` headers are never stripped by idempotency replay.
+
+In plugin handlers and the SDK test host `callRoute`, `request.actor` passes normalized customer identity and route answers expose lower-cased `headers["set-cookie"]` verbatim while `authorization` and `cookie` request headers remain withheld.

@@ -24,6 +24,7 @@ function toHttp(plugin, error) {
 
 function policyOf(value) {
   if (value === 'publishable') return { publishable: true };
+  if (value === 'customer') return { customer: true };
   return { permission: value };
 }
 
@@ -39,6 +40,15 @@ function pluginHandler(manifest, route, call) {
       headers: Object.fromEntries(Object.entries(ctx.headers ?? {}).filter(([key]) => !WITHHELD.has(key))),
       body: ctx.body ?? null,
       ...(ctx.tenant !== undefined ? { tenant: ctx.tenant, store: ctx.store } : {}),
+      ...(ctx.actor?.type === 'customer'
+        ? {
+            actor: {
+              type: 'customer',
+              id: ctx.actor.id,
+              ...(ctx.actor.sessionId !== undefined ? { session_id: ctx.actor.sessionId } : {}),
+            },
+          }
+        : {}),
     };
     let answer;
     try {
@@ -77,11 +87,14 @@ export function buildRoutes(
 ) {
   /** @type {ReturnType<typeof defineRoute>[]} */
   const out = [];
-  /** @type {Map<string, { stages: string[], pairs: Array<{ method: string, routeKey: string }> }>} */
+  /** @type {Map<string, { stages: string[], pairs: Array<{ method: string, routeKey: string, credentials: boolean }> }>} */
   const preflights = new Map();
 
   for (const route of manifest.routes ?? []) {
     const publishable = route.policy === 'publishable';
+    const customer = route.policy === 'customer';
+    const gated = publishable || customer;
+    const credentials = customer || route.credentials === true;
     const embed = publishable && route.embed === true;
     const routeKey = `${manifest.name}:${route.handler}`;
     const httpPath = `/plugins/${manifest.name}${route.path}`;
@@ -89,14 +102,14 @@ export function buildRoutes(
     let publicFields;
     let prepare;
 
-    if (publishable) {
+    if (gated) {
       publicFields = fieldFilter(route, pluginDir);
       // Field filter and response cache sit inside the gate so tenant/store are known and the stored body is filtered.
       if (publicFields !== null) {
         const inner = handler;
         handler = async (ctx) => filterResult(await inner(ctx), publicFields);
       }
-      if (responseCache !== null && route.cache !== undefined && embed !== true) {
+      if (publishable && responseCache !== null && route.cache !== undefined && embed !== true) {
         handler = responseCache.wrap(handler, {
           plugin: manifest.name,
           route: route.handler,
@@ -110,16 +123,10 @@ export function buildRoutes(
           gate.prepare(req, {
             routeKey,
             embed,
+            credentials,
             rateLimit: route.rate_limit,
             idempotency: route.idempotency,
           });
-      } else if (gate !== null) {
-        handler = gate.wrap(handler, {
-          routeKey,
-          embed,
-          rateLimit: route.rate_limit,
-          idempotency: route.idempotency,
-        });
       } else {
         handler = async () => {
           throw new HttpError('forbidden', FORBIDDEN_MESSAGE);
@@ -134,26 +141,27 @@ export function buildRoutes(
         stages,
         policy: policyOf(route.policy),
         bodyMode: 'json',
-        ...(!publishable ? { scoped: true } : {}),
+        ...(!gated ? { scoped: true } : {}),
         ...(prepare !== undefined ? { prepare } : {}),
         ...(route.idempotency !== undefined ? { idempotency: route.idempotency } : {}),
-        ...(publishable && route.rate_limit !== undefined ? { rateLimit: route.rate_limit } : {}),
+        ...(gated && route.rate_limit !== undefined ? { rateLimit: route.rate_limit } : {}),
         ...(embed ? { embed: true } : {}),
-        ...(publishable && !embed ? { publicFields } : {}),
+        ...(gated && route.credentials !== undefined ? { credentials } : {}),
+        ...(gated && !embed ? { publicFields } : {}),
         // Plugin handlers see every query string the caller sent; the closed default would refuse them all.
         schema: { query: OPEN_QUERY },
         handler,
       }),
     );
 
-    if (!publishable || gate === null || embed) continue;
+    if (!gated || gate === null || embed) continue;
 
     let entry = preflights.get(httpPath);
     if (entry === undefined) {
       entry = { stages, pairs: [] };
       preflights.set(httpPath, entry);
     }
-    entry.pairs.push({ method: route.method, routeKey });
+    entry.pairs.push({ method: route.method, routeKey, credentials });
   }
 
   for (const [httpPath, entry] of preflights) {
@@ -172,14 +180,17 @@ export function buildRoutes(
           const allowedMethods = [];
           /** @type {{ status: number, headers: Record<string, string>, tenant: string, store: string } | null} */
           let admitted = null;
-          for (const { method, routeKey } of entry.pairs) {
+          let allowCredentials = false;
+          for (const { method, routeKey, credentials } of entry.pairs) {
             try {
               const result = await gate.preflight({
                 headers: ctx.headers,
                 routeKey,
                 allowMethods: [method],
+                credentials,
               });
               admitted = result;
+              if (credentials) allowCredentials = true;
               if (!allowedMethods.includes(method)) allowedMethods.push(method);
             } catch (error) {
               if (!(error instanceof HttpError) || error.code !== 'forbidden') throw error;
@@ -190,6 +201,7 @@ export function buildRoutes(
             status: 204,
             headers: Object.freeze({
               ...admitted.headers,
+              ...(allowCredentials ? { 'access-control-allow-credentials': 'true' } : {}),
               'access-control-allow-methods': allowedMethods.join(', '),
             }),
             tenant: admitted.tenant,

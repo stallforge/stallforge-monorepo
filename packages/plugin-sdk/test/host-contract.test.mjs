@@ -51,6 +51,30 @@ test('routes: header names, template matching, request and answer checks, error 
   });
   for (const bad of [null, [], { path: 'x' }, { path: '/x', method: 'TRACE' }, { path: '/x', extra: 1 }])
     assert.throws(() => normalizeRouteRequest(bad), code('bad_input'));
+
+  const withActor = normalizeRouteRequest({
+    method: 'get',
+    path: '/me',
+    actor: { type: 'customer', id: 'cust_1', session_id: 'sess_1' },
+  });
+  assert.deepEqual(withActor.actor, { type: 'customer', id: 'cust_1', session_id: 'sess_1' });
+  assert.equal(Object.hasOwn(request, 'actor'), false);
+
+  for (const badActor of [
+    null,
+    'cust_1',
+    [],
+    { type: 'staff', id: 'u1' },
+    { type: 'customer', id: '' },
+    { type: 'customer', id: 'c1', session_id: '' },
+    { type: 'customer', id: 'c1', extra: 1 },
+  ]) {
+    assert.throws(
+      () => normalizeRouteRequest({ method: 'GET', path: '/me', actor: badActor }),
+      code('bad_input'),
+      JSON.stringify(badActor),
+    );
+  }
   assert.deepEqual(normalizeRouteAnswer({ status: 204, headers: { 'X-A': 'b' } }), {
     status: 204,
     headers: { 'x-a': 'b' },
@@ -133,4 +157,51 @@ test('the fake host routes calls through the contract: answers, 404, error envel
   assert.equal(answer.body.error.code, 'unknown_plugin');
   assert.equal((await host.callRoute('missing', { path: 'x' })).body.error.code, 'bad_input');
   assert.equal(host.state('missing'), 'absent');
+});
+
+test('the fake host passes request.actor to handlers and exposes set-cookie in callRoute answers', async () => {
+  const { loadPlugin } = await import('../src/loader.mjs');
+  const { baseManifest, createFixture, makePluginDir } = await import('../src/testkit.mjs');
+  const fixture = createFixture();
+  const manifest = baseManifest({
+    name: 'accounts',
+    entry: 'index.mjs',
+    capabilities: [],
+    routes: [
+      { method: 'GET', path: '/me', handler: 'me', policy: 'public' },
+      { method: 'POST', path: '/sign-in', handler: 'signIn', policy: 'public' },
+    ],
+  });
+  const dir = makePluginDir({
+    manifest,
+    files: {
+      'index.mjs': `export default { async activate() {} };
+export const handlers = {
+  async me(input) { return { status: 200, body: { actor: input.actor ?? null } }; },
+  async signIn() { return { status: 200, headers: { 'Set-Cookie': 'a=b' }, body: { ok: true } }; },
+};`,
+    },
+  });
+  const loaded = await loadPlugin({ dir, ...fixture });
+  assert.equal(loaded.state, 'active', loaded.errors.join('; '));
+
+  const me = await fixture.host.callRoute('accounts', {
+    method: 'GET',
+    path: '/me',
+    actor: { type: 'customer', id: 'cust_1', session_id: 'sess_1' },
+  });
+  assert.equal(me.status, 200);
+  assert.deepEqual(me.body, { actor: { type: 'customer', id: 'cust_1', session_id: 'sess_1' } });
+
+  const bad = await fixture.host.callRoute('accounts', {
+    method: 'GET',
+    path: '/me',
+    actor: { type: 'staff', id: 'u1' },
+  });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.error.code, 'bad_input');
+
+  const signed = await fixture.host.callRoute('accounts', { method: 'POST', path: '/sign-in' });
+  assert.equal(signed.status, 200);
+  assert.equal(signed.headers['set-cookie'], 'a=b');
 });

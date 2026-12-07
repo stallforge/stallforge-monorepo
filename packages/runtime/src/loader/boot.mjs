@@ -175,10 +175,11 @@ export function createPluginBoot(options) {
     for (const warning of scanned.warnings) log.warn('plugin_scan_warning', { plugin: entry.name, warning });
     const own = new Set(policyList(manifest));
     for (const route of manifest.routes ?? []) {
-      // public and publishable are route-only kinds; they are not declared in the plugin policy list.
+      // public, publishable and customer are route-only kinds; they are not declared in the plugin policy list.
       if (
         route.policy !== 'public' &&
         route.policy !== 'publishable' &&
+        route.policy !== 'customer' &&
         !own.has(route.policy) &&
         !CORE_POLICIES.includes(route.policy)
       ) {

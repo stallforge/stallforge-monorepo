@@ -363,6 +363,9 @@
           "embed": {
             "type": "boolean"
           },
+          "credentials": {
+            "type": "boolean"
+          },
           "rate_limit": {
             "type": "integer",
             "minimum": 1,
@@ -390,7 +393,7 @@
           },
           "idempotency": {
             "type": "string",
-            "enum": ["required", "optional"]
+            "enum": ["required", "optional", "none"]
           }
         }
       }
@@ -666,7 +669,7 @@
     },
     "route_policy": {
       "type": "string",
-      "pattern": "^(public|publishable|[a-z][a-z0-9-]{0,40}:[a-z][a-z0-9_-]{0,40})$"
+      "pattern": "^(public|publishable|customer|[a-z][a-z0-9-]{0,40}:[a-z][a-z0-9_-]{0,40})$"
     },
     "column_name_list": {
       "type": "array",

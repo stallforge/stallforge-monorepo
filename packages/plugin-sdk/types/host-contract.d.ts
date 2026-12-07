@@ -21,6 +21,7 @@ export interface RouteRequest {
   query?: Record<string, string>;
   headers?: Record<string, string>;
   body?: unknown;
+  actor?: { type: 'customer'; id: string; session_id?: string };
 }
 export interface RouteAnswer {
   status: number;
@@ -78,6 +79,8 @@ export declare function assertAdapter(adapter: unknown): HostAdapter;
 export declare function assertInstance(instance: unknown): HostInstance;
 export declare function lowerHeaders(headers?: Record<string, unknown>): Record<string, string>;
 export declare function matchRoute(template: string, path: string): Record<string, string> | null;
-export declare function normalizeRouteRequest(request: unknown): Required<RouteRequest>;
+export declare function normalizeRouteRequest(
+  request: unknown,
+): Required<Omit<RouteRequest, 'actor'>> & Pick<RouteRequest, 'actor'>;
 export declare function normalizeRouteAnswer(answer: unknown): RouteAnswer;
 export declare function errorAnswer(error: unknown): RouteAnswer;

@@ -105,6 +105,7 @@ export function createRouteLayer(options = {}) {
     getStage,
     authorize,
     authenticate = async () => null,
+    authenticateCustomer = null,
     versions = { supported: [0] },
     idempotency = null,
     logger = silentLogger,
@@ -259,16 +260,48 @@ export function createRouteLayer(options = {}) {
       const query = check(entry.query, readQuery(request.url), 'query');
       if (entry.body !== null) body = check(entry.body, body, 'body');
 
-      // Publishable routes are authorized by the publishable gate (via route.prepare when available), not by a staff session.
+      // Customer and publishable routes are authorized by the storefront gate and customer cookie authenticator,
+      // never by a staff session.
       let prepared = null;
       let resolvedStore = null;
-      if (route.prepare) {
+      if (route.policy?.customer === true) {
+        if (!route.prepare) {
+          throw await deny(route, null, requestId, 'forbidden', 'forbidden', 'You may not do this.');
+        }
         prepared = await route.prepare({
           method: route.method,
           headers,
           ip,
           host: headers.host ?? null,
         });
+        actor =
+          typeof authenticateCustomer === 'function'
+            ? ((await authenticateCustomer({
+                headers,
+                tenant: prepared.tenant,
+                store: prepared.store,
+              }).catch(() => null)) ?? null)
+            : null;
+        state.actorId = actor?.id ?? null;
+        if (actor === null || actor.type !== 'customer') {
+          throw await deny(route, null, requestId, 'unauthenticated', 'unauthenticated', 'Sign in to use this route.');
+        }
+      } else if (route.prepare) {
+        prepared = await route.prepare({
+          method: route.method,
+          headers,
+          ip,
+          host: headers.host ?? null,
+        });
+        if (route.credentials === true && typeof authenticateCustomer === 'function') {
+          actor =
+            (await authenticateCustomer({
+              headers,
+              tenant: prepared.tenant,
+              store: prepared.store,
+            }).catch(() => null)) ?? null;
+          state.actorId = actor?.id ?? null;
+        }
       } else if (route.policy !== null && route.policy.public !== true && route.policy.publishable !== true) {
         actor = (await resolveActor()) ?? null;
         state.actorId = actor?.id ?? null;

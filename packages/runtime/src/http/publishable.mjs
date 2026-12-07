@@ -47,17 +47,18 @@ function routeAllowed(routeKey, allowedRoutes) {
   return typeof routeKey === 'string' && allowedRoutes.includes(routeKey);
 }
 
-function corsSuccess(origin) {
+function corsSuccess(origin, credentials = false) {
   return Object.freeze({
     'access-control-allow-origin': origin,
     vary: 'Origin',
+    ...(credentials === true ? { 'access-control-allow-credentials': 'true' } : {}),
   });
 }
 
-function preflightSuccess(origin, allowMethods) {
+function preflightSuccess(origin, allowMethods, credentials = false) {
   const methods = Array.isArray(allowMethods) && allowMethods.length > 0 ? allowMethods : ['GET'];
   return Object.freeze({
-    ...corsSuccess(origin),
+    ...corsSuccess(origin, credentials),
     'access-control-allow-methods': methods.join(', '),
     'access-control-allow-headers': ALLOW_HEADERS,
   });
@@ -79,7 +80,7 @@ export function createPublishableGate({
 } = {}) {
   if (store === undefined || store === null) throw new TypeError('createPublishableGate needs a store');
 
-  async function admit({ method, headers = {}, host = null, routeKey, embed = false } = {}) {
+  async function admit({ method, headers = {}, host = null, routeKey, embed = false, credentials = false } = {}) {
     const hdr = headerMap(headers);
 
     if (embed === true) {
@@ -109,23 +110,23 @@ export function createPublishableGate({
       store: found.store,
       keyId: found.keyId,
       via: found.via,
-      headers: corsSuccess(requestOrigin),
+      headers: corsSuccess(requestOrigin, credentials),
     });
   }
 
-  async function preflight({ headers = {}, routeKey, allowMethods = ['GET'] } = {}) {
+  async function preflight({ headers = {}, routeKey, allowMethods = ['GET'], credentials = false } = {}) {
     // Same key and origin rules as a real call; the answer is empty with CORS headers.
-    const admitted = await admit({ method: 'GET', headers, routeKey, embed: false });
+    const admitted = await admit({ method: 'GET', headers, routeKey, embed: false, credentials });
     const origin = headerMap(headers).origin;
     return Object.freeze({
       status: 204,
-      headers: preflightSuccess(origin, allowMethods),
+      headers: preflightSuccess(origin, allowMethods, credentials),
       tenant: admitted.tenant,
       store: admitted.store,
     });
   }
 
-  async function prepare(ctx, { routeKey, embed = false, rateLimit, idempotency } = {}) {
+  async function prepare(ctx, { routeKey, embed = false, credentials = false, rateLimit, idempotency } = {}) {
     const host = ctx.host ?? headerMap(ctx.headers).host ?? null;
     const admitted = await admit({
       method: ctx.method,
@@ -133,6 +134,7 @@ export function createPublishableGate({
       host,
       routeKey,
       embed,
+      credentials,
     });
     if (limiter !== null && embed !== true) {
       const frozenRate =
@@ -162,10 +164,10 @@ export function createPublishableGate({
     });
   }
 
-  function wrap(handler, { routeKey, embed = false, rateLimit, idempotency } = {}) {
+  function wrap(handler, { routeKey, embed = false, credentials = false, rateLimit, idempotency } = {}) {
     if (typeof handler !== 'function') throw new TypeError('wrap needs a handler function');
     return async (ctx) => {
-      const prepared = await prepare(ctx, { routeKey, embed, rateLimit, idempotency });
+      const prepared = await prepare(ctx, { routeKey, embed, credentials, rateLimit, idempotency });
       const next = Object.freeze({
         ...ctx,
         tenant: prepared.tenant,

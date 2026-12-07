@@ -31,6 +31,7 @@ export async function checkRoutes(root) {
   const violations = [];
   const seen = new Map();
   const publishableRoutes = [];
+  const customerRoutes = [];
   const cachedRoutes = [];
   let routeCount = 0;
   for (const file of listSourceFiles(root, 'src')) {
@@ -63,6 +64,8 @@ export async function checkRoutes(root) {
       if (route.policy?.publishable === true) {
         const embed = route.embed === true ? ' (embed)' : '';
         publishableRoutes.push(`${route.id}${embed}`);
+      } else if (route.policy?.customer === true) {
+        customerRoutes.push(`${route.id}`);
       }
     }
   }
@@ -95,6 +98,12 @@ export async function checkRoutes(root) {
             `${pluginName} ${route.method} ${route.path} ttl ${route.cache.ttl_seconds}s events ${events}`,
           );
         }
+      } else if (route.policy === 'customer') {
+        const allow = route.public_fields ?? '(missing allow-list)';
+        if (route.public_fields === undefined) {
+          violations.push(`${where}: customer route must declare public_fields`);
+        }
+        customerRoutes.push(`${pluginName} ${route.method} ${route.path} allow-list ${allow}`);
       }
     }
     for (const problem of checkPublicFieldFiles(manifest, pluginDir)) {
@@ -103,12 +112,15 @@ export async function checkRoutes(root) {
   }
 
   if (routeCount === 0) violations.push('no route was found under src: the check scanned nothing');
-  return { violations, routeCount, publishableRoutes, cachedRoutes };
+  return { violations, routeCount, publishableRoutes, customerRoutes, cachedRoutes };
 }
 
 if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
-  const { violations, routeCount, publishableRoutes, cachedRoutes } = await checkRoutes(parseRoot(process.argv));
+  const { violations, routeCount, publishableRoutes, customerRoutes, cachedRoutes } = await checkRoutes(
+    parseRoot(process.argv),
+  );
   for (const line of publishableRoutes) console.log(`publishable: ${line}`);
+  for (const line of customerRoutes) console.log(`customer: ${line}`);
   for (const line of cachedRoutes) console.log(`cached: ${line}`);
   for (const violation of violations) console.error(violation);
   if (violations.length > 0) process.exit(1);
