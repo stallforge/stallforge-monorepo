@@ -1,9 +1,11 @@
 // A fake host that implements every sdk area in memory. The real loader and host replace it later behind the
 // same invoke interface. It is also the reference for the rules the specs state.
 import crypto from 'node:crypto';
+import net from 'node:net';
 import errorCodes from '#contracts/error-codes.json' with { type: 'json' };
 import slotsRegistry from '#contracts/slots.json' with { type: 'json' };
 import { createReferenceStore, DataError } from '#contracts/src/data-api/reference-store.mjs';
+import { isBlockedAddress, isBlockedHostName } from '#contracts/src/net/blocked-address.mjs';
 import { createReferenceNumbers } from '#contracts/src/numbers/reference-series.mjs';
 import { METHODS } from './facade.mjs';
 import { createGuard } from './guard.mjs';
@@ -89,19 +91,6 @@ function normalizeError(error) {
     message,
     details: { plugin_code: typeof error?.code === 'string' ? error.code : null },
   };
-}
-
-function isPrivateHost(host) {
-  const h = host.toLowerCase();
-  return (
-    h === 'localhost' ||
-    h.endsWith('.localhost') ||
-    h === '[::1]' ||
-    /^(127|10|0)\./.test(h) ||
-    /^192\.168\./.test(h) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(h) ||
-    /^169\.254\./.test(h)
-  );
 }
 
 function bytesOf(input) {
@@ -257,12 +246,22 @@ export function createHost({
     if (target.protocol !== 'https:' && !(allowLoopback && target.protocol === 'http:'))
       throw bad('only https urls are allowed', 'bad_url');
     const domains = entry(plugin).manifest.network?.domains ?? [];
-    if (!domains.includes(target.hostname)) {
+    const dynamic = (entry(plugin).manifest.capabilities ?? []).includes('network:fetch_dynamic');
+    if (!dynamic && !domains.includes(target.hostname)) {
       throw new HostError('network_domain_denied', `domain ${target.hostname} is not declared`, {
         domain: target.hostname,
       });
     }
-    if (!allowLoopback && isPrivateHost(target.hostname)) {
+    if (dynamic && (target.username !== '' || target.password !== ''))
+      throw bad('urls may not carry credentials', 'bad_url');
+    // The fake does not resolve names, so it cannot show rebinding; only the real host pins the checked address.
+    const host = target.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    if (!allowLoopback && dynamic && net.isIP(host) !== 0) {
+      throw new HostError('network_address_denied', `address ${target.hostname} must be a name`, {
+        domain: target.hostname,
+      });
+    }
+    if (!allowLoopback && (isBlockedHostName(host) || isBlockedAddress(host))) {
       throw new HostError('network_address_denied', `address ${target.hostname} is private`, {
         domain: target.hostname,
       });

@@ -61,3 +61,37 @@ test('a redirect comes back as a status and is not followed', async (t) => {
   const out = await request(port, '/');
   assert.deepEqual([out.status, out.headers.location, hits], [302, 'http://127.0.0.1:1/', 1]);
 });
+
+const failure = (promise) =>
+  promise.then(
+    () => null,
+    (error) => error.code,
+  );
+
+test('an answer over the size cap is cut off with payload_too_large', async (t) => {
+  const port = await serve(t, (_req, res) => {
+    res.writeHead(200);
+    res.write(Buffer.alloc(800, 97));
+    res.end(Buffer.alloc(800, 97));
+  });
+  assert.equal(await failure(request(port, '/')), 'payload_too_large');
+});
+
+test('a server that never answers is cut off with network_timeout', async (t) => {
+  const port = await serve(t, () => {
+    /* never answers */
+  });
+  assert.equal(await failure(request(port, '/', { timeoutMs: 80 })), 'network_timeout');
+});
+
+test('a server that stalls halfway through the body is cut off with network_timeout', async (t) => {
+  const port = await serve(t, (_req, res) => {
+    res.writeHead(200);
+    res.write('part');
+  });
+  assert.equal(await failure(request(port, '/', { timeoutMs: 80 })), 'network_timeout');
+});
+
+test('a refused connection is network_failed', async () => {
+  assert.equal(await failure(request(1, '/')), 'network_failed');
+});

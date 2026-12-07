@@ -311,3 +311,102 @@ test('a dynamic call fills secret placeholders and redacts a secret echoed by th
   ]);
   assert.deepEqual([out.headers['x-echo'], out.body_text], ['Bearer [redacted]', 'Bearer [redacted]']);
 });
+
+test('rebinding: a resolver that answers public then private cannot move the second call', async (t) => {
+  const { net, resolved, sent } = await dynamicArea(t, (count) =>
+    count === 1 ? [{ address: '93.184.216.34', family: 4 }] : [{ address: '127.0.0.1', family: 4 }],
+  );
+  await net.call('dyn', 'fetch', ['https://rebind.example.test/', {}]);
+  assert.equal(
+    await code(() => net.call('dyn', 'fetch', ['https://rebind.example.test/', {}])),
+    'network_address_denied',
+  );
+  assert.equal(resolved.length, 2);
+  assert.deepEqual(
+    sent.map((item) => item.address),
+    ['93.184.216.34'],
+  );
+});
+
+test('a dynamic answer that mixes a public and a private address is refused', async (t) => {
+  const { net, sent } = await dynamicArea(t, [
+    { address: '93.184.216.34', family: 4 },
+    { address: '169.254.169.254', family: 4 },
+  ]);
+  assert.equal(
+    await code(() => net.call('dyn', 'fetch', ['https://mixed.example.test/', {}])),
+    'network_address_denied',
+  );
+  assert.equal(sent.length, 0);
+});
+
+test('a resolver answering a hex IPv4-mapped loopback (::ffff:7f00:1) is refused', async (t) => {
+  const { net, sent } = await dynamicArea(t, [{ address: '::ffff:7f00:1', family: 6 }]);
+  assert.equal(
+    await code(() => net.call('dyn', 'fetch', ['https://mapped.example.test/', {}])),
+    'network_address_denied',
+  );
+  assert.equal(sent.length, 0);
+});
+
+test('an empty or failing lookup is network_failed for a dynamic call', async (t) => {
+  const empty = await dynamicArea(t, []);
+  assert.equal(await code(() => empty.net.call('dyn', 'fetch', ['https://none.example.test/', {}])), 'network_failed');
+  const broken = await dynamicArea(t, () => {
+    throw new Error('lookup failed');
+  });
+  assert.equal(await code(() => broken.net.call('dyn', 'fetch', ['https://none.example.test/', {}])), 'network_failed');
+  assert.equal(empty.sent.length + broken.sent.length, 0);
+});
+
+test('dynamic mode refuses literal IPs, local names, credentials and http before any lookup', async (t) => {
+  const { net, resolved, sent } = await dynamicArea(t, [{ address: '93.184.216.34', family: 4 }]);
+  const mapped = new URL('https://[::ffff:127.0.0.1]/').hostname;
+  const cases = [
+    [`https://${mapped}/`, 'network_address_denied'],
+    ['https://[::ffff:7f00:1]/', 'network_address_denied'],
+    ['https://127.0.0.1/', 'network_address_denied'],
+    ['https://93.184.216.34/', 'network_address_denied'],
+    ['https://localhost/', 'network_address_denied'],
+    ['https://x.internal/', 'network_address_denied'],
+    ['https://printer.local/', 'network_address_denied'],
+    ['https://u:p@host.example/', 'bad_input'],
+    ['https://u@host.example/', 'bad_input'],
+    ['http://host.example/', 'bad_input'],
+  ];
+  for (const [url, wanted] of cases) assert.equal(await code(() => net.call('dyn', 'fetch', [url, {}])), wanted, url);
+  const credentials = await net.call('dyn', 'fetch', ['https://u:p@host.example/', {}]).then(
+    () => null,
+    (error) => error.details?.reason,
+  );
+  assert.equal(credentials, 'bad_url');
+  assert.deepEqual([resolved.length, sent.length], [0, 0]);
+});
+
+test('a dynamic 302 to a private address comes back as a status with no second request', async (t) => {
+  const resolved = [];
+  const sent = [];
+  const net = await area(t, {
+    allowLoopback: false,
+    resolve: async (host) => {
+      resolved.push(host);
+      return [{ address: '93.184.216.34', family: 4 }];
+    },
+    pinned: async (request) => {
+      sent.push(request);
+      return { status: 302, headers: { location: 'http://169.254.169.254/latest' }, bytes: Buffer.alloc(0) };
+    },
+  });
+  const out = await net.call('dyn', 'fetch', ['https://hooks.example.test/', {}]);
+  assert.deepEqual([out.status, out.headers.location], [302, 'http://169.254.169.254/latest']);
+  assert.deepEqual([resolved.length, sent.length], [1, 1]);
+});
+
+test('a static plugin is refused when its declared domain resolves into a newly blocked range', async (t) => {
+  const net = await area(t, {
+    allowLoopback: false,
+    resolve: async () => [{ address: '198.18.0.5', family: 4 }],
+    fetchImpl: async () => new Response('should not run'),
+  });
+  assert.equal(await code(() => net.call('far', 'fetch', ['https://ok.example.test/', {}])), 'network_address_denied');
+});
