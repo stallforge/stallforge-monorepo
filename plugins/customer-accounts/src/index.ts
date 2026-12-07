@@ -1,5 +1,15 @@
 import type { PluginContext, PluginModule } from '#sdk';
 import { register, signIn } from './auth.ts';
+import {
+  addGroupMember,
+  createGroup,
+  deleteGroup,
+  getGroup,
+  listGroupMembers,
+  listGroups,
+  removeGroupMember,
+  updateGroup,
+} from './groups.ts';
 import { onErasureRequested, requestDeletion } from './privacy.ts';
 import {
   claimGuestOrders,
@@ -49,6 +59,14 @@ export const handlers = {
   claimGuestOrders,
   requestDeletion,
   onErasureRequested,
+  listGroups,
+  createGroup,
+  getGroup,
+  updateGroup,
+  deleteGroup,
+  listGroupMembers,
+  addGroupMember,
+  removeGroupMember,
   pruneTokensJob,
   pruneTokensService,
 };

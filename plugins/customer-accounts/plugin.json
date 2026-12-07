@@ -33,6 +33,7 @@
     ],
     "subscribes": ["privacy.erasure_requested"]
   },
+  "policies": [{ "resource": "customer-groups", "operations": ["read", "write"] }],
   "settings": [
     {
       "key": "email_verification_enabled",
@@ -108,6 +109,17 @@
       ],
       "unique": [["token_hash"]],
       "indexes": [{ "columns": ["customer_id", "purpose"] }, { "columns": ["prune_after"] }]
+    },
+    {
+      "name": "customer_groups",
+      "columns": [{ "name": "name", "type": "text" }, { "name": "description", "type": "text", "nullable": true }],
+      "unique": [["name"]]
+    },
+    {
+      "name": "group_memberships",
+      "columns": [{ "name": "group_id", "type": "text" }, { "name": "customer_id", "type": "text" }],
+      "unique": [["group_id", "customer_id"]],
+      "indexes": [{ "columns": ["customer_id"] }]
     }
   ],
   "routes": [
@@ -242,6 +254,59 @@
       "handler": "requestDeletion",
       "policy": "customer",
       "public_fields": "public-fields.json",
+      "idempotency": "required"
+    },
+    {
+      "method": "GET",
+      "path": "/groups",
+      "handler": "listGroups",
+      "policy": "customer-groups:read"
+    },
+    {
+      "method": "POST",
+      "path": "/groups",
+      "handler": "createGroup",
+      "policy": "customer-groups:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "GET",
+      "path": "/groups/:id",
+      "handler": "getGroup",
+      "policy": "customer-groups:read"
+    },
+    {
+      "method": "PATCH",
+      "path": "/groups/:id",
+      "handler": "updateGroup",
+      "policy": "customer-groups:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "DELETE",
+      "path": "/groups/:id",
+      "handler": "deleteGroup",
+      "policy": "customer-groups:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "GET",
+      "path": "/groups/:id/members",
+      "handler": "listGroupMembers",
+      "policy": "customer-groups:read"
+    },
+    {
+      "method": "POST",
+      "path": "/groups/:id/members",
+      "handler": "addGroupMember",
+      "policy": "customer-groups:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "DELETE",
+      "path": "/groups/:id/members/:customer_id",
+      "handler": "removeGroupMember",
+      "policy": "customer-groups:write",
       "idempotency": "required"
     }
   ],

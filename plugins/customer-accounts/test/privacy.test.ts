@@ -206,6 +206,53 @@ test('onErasureRequested refuses malformed payloads without emitting completion'
   });
 });
 
+test('erasure removes only the erased customer memberships', async () => {
+  await withAccounts(async (host) => {
+    const a = await registerAndActor(host, 'group-a@example.com');
+    const b = await registerAndActor(host, 'group-b@example.com');
+    const created = await host.callRoute('customer-accounts', {
+      method: 'POST',
+      path: '/groups',
+      params: {},
+      query: {},
+      headers: {},
+      body: { name: 'Shared' },
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const groupId = (created.body as { id: string }).id;
+
+    for (const customerId of [a.id, b.id]) {
+      const added = await host.callRoute('customer-accounts', {
+        method: 'POST',
+        path: `/groups/${groupId}/members`,
+        params: { id: groupId },
+        query: {},
+        headers: {},
+        body: { customer_id: customerId },
+      });
+      assert.equal(added.status, 200, JSON.stringify(added.body));
+    }
+
+    await host.emitExternal('privacy.erasure_requested', {
+      request_id: 'req_group_erase',
+      customer_id: a.id,
+    });
+
+    const members = await host.callRoute('customer-accounts', {
+      method: 'GET',
+      path: `/groups/${groupId}/members`,
+      params: { id: groupId },
+      query: {},
+      headers: {},
+      body: null,
+    });
+    assert.equal(members.status, 200);
+    const items = (members.body as { items: Array<{ customer_id: string }> }).items;
+    assert.equal(items.length, 1);
+    assert.equal(items[0]?.customer_id, b.id);
+  });
+});
+
 test('erasure source names no other plugin', () => {
   const source = fs.readFileSync(path.join(pluginDir, 'src/privacy.ts'), 'utf8');
   const start = source.indexOf('export async function onErasureRequested');
