@@ -1,0 +1,40 @@
+{
+  "manifest_version": 0,
+  "name": "email-resend",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "email-provider",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "capabilities": ["data:own", "network:fetch", "settings:read"],
+  "network": { "domains": ["api.resend.com"] },
+  "slots": [{ "slot": "notification", "mode": "exclusive", "scope_value": "email" }],
+  "settings": [
+    { "key": "api_key", "type": "secret", "required": true, "label": "Email API key" },
+    {
+      "key": "from_address",
+      "type": "string",
+      "required": true,
+      "label": "From address, for example Shop <orders@shop.example>"
+    },
+    { "key": "reply_to", "type": "string", "default": "", "label": "Reply-to address (empty for none)" },
+    {
+      "key": "delivery_retention_days",
+      "type": "number",
+      "default": 30,
+      "label": "Days to keep delivery rows"
+    }
+  ],
+  "tables": [
+    {
+      "name": "deliveries",
+      "columns": [
+        { "name": "status", "type": "text" },
+        { "name": "reason", "type": "text", "nullable": true },
+        { "name": "provider_id", "type": "text", "nullable": true },
+        { "name": "prune_after", "type": "timestamp_iso" }
+      ],
+      "indexes": [{ "columns": ["prune_after"] }]
+    }
+  ]
+}
