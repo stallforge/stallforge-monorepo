@@ -1,0 +1,58 @@
+{
+  "manifest_version": 0,
+  "name": "translations",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "i18n",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": ["data:own", "settings:read"],
+  "settings": [
+    {
+      "key": "default_locale",
+      "type": "string",
+      "label": "Store default locale used after the requested locale",
+      "default": "en"
+    }
+  ],
+  "policies": [{ "resource": "translations", "operations": ["read", "write"] }],
+  "tables": [
+    {
+      "name": "translations",
+      "columns": [
+        { "name": "entity_type", "type": "text" },
+        { "name": "entity_id", "type": "text" },
+        { "name": "locale", "type": "text" },
+        { "name": "field", "type": "text" },
+        { "name": "content", "type": "text" }
+      ],
+      "unique": [["entity_type", "entity_id", "locale", "field"]],
+      "indexes": [{ "columns": ["locale"] }]
+    }
+  ],
+  "routes": [
+    {
+      "method": "PUT",
+      "path": "/translations",
+      "handler": "putTranslation",
+      "policy": "translations:write",
+      "idempotency": "optional"
+    },
+    { "method": "GET", "path": "/translations", "handler": "listTranslations", "policy": "translations:read" },
+    {
+      "method": "DELETE",
+      "path": "/translations/:id",
+      "handler": "deleteTranslation",
+      "policy": "translations:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/store/translations/:entity_type/:entity_id",
+      "handler": "getStoreTranslations",
+      "policy": "publishable",
+      "public_fields": "public-fields.json"
+    }
+  ]
+}
