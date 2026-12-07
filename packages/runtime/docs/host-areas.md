@@ -47,6 +47,17 @@ A plugin with capability `network:fetch_dynamic` (which needs `network:fetch`) m
 
 What it does not do: declared domains are not pinned, ports are not restricted, and only the first checked address is tried. A plugin with this capability can send data to any public host; the operator's approval is the control. The plugin child process is a guardrail, not a sandbox. The fake host refuses the same literals and names but does not resolve names, so rebinding is only tested against the real host. The design record is `packages/contracts/rfc/0012-dynamic-network-egress.md`.
 
+### Secrets in requests
+
+`network.fetch` fills a `{{secret.<key>}}` placeholder in request header values only, for example `Authorization: Bearer {{secret.api_key}}`. The same text in a request body or in the URL is sent unchanged as plain text, with no error, so customer text in a body cannot pull a key into the payload. A provider that only accepts its key in the body or the URL cannot be used with a host-held secret.
+
+- Never put untrusted text (anything a customer or an operator typed) into a header value: the host fills a placeholder wherever it appears in a header value.
+- A header placeholder for a setting that is not a declared secret fails with `unknown_setting`; a declared secret with no value fails with `secret_not_set`. Neither error carries the value.
+- Plugins never read a secret value (`settings.get` refuses secret settings), and answers that echo a secret come back with `[redacted]`.
+- This narrows where the host writes a secret; it is a guardrail, not a sandbox. A plugin still chooses the header name and which of its allowed hosts receives it.
+
+The test kit's fake host applies the same rule. The design record is `packages/contracts/rfc/0015-secret-substitution-headers-only.md`.
+
 ## Channel routing
 
 `slots.call` on a slot whose registry scope is `channel` (today `notification`) routes on `input.channel`. A plugin that serves one channel claims the slot with that `scope_value`, once per channel; a claim without `scope_value` serves every channel.

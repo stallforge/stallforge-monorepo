@@ -1,6 +1,7 @@
 // Outbound http for plugins: only declared domains over https, or any public https host for a plugin with dynamic egress
 // (loopback http only when a test kernel allows it), never a private address, redirects are not followed, time and size
-// are capped, secrets are substituted by the host and redacted from the answer. A plugin never sees a secret value.
+// are capped, secrets are filled into request headers by the host (never a body or a URL) and redacted from the answer.
+// A plugin never sees a secret value.
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { isBlockedAddress, isBlockedHostName } from '#contracts/src/net/blocked-address.mjs';
@@ -112,7 +113,8 @@ export function createNetworkArea({
           checkShape(integerHost === host ? integerAmountsAsText(sent) : sent);
         }
       }
-      const body = init.body === undefined ? undefined : await substitute(plugin, init.body);
+      // Only header values are filled with secrets. A body is sent as given, so a placeholder in it is plain text.
+      const body = init.body;
       let answer;
       try {
         if (pin !== null) {

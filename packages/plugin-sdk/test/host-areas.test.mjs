@@ -116,12 +116,27 @@ test('network.fetch: the host puts the secret in, the plugin never sees it, and 
         response: 'json',
       });
       assert.equal(seen[0].headers.authorization, `Bearer ${secret}`);
-      assert.equal(seen[0].body, `token=${secret}`);
+      assert.equal(seen[0].body, 'token={{secret.api_secret}}');
+      assert.ok(!seen[0].body.includes(secret));
       assert.equal(result.status, 200);
       assert.equal(JSON.stringify(result).includes(secret), false);
       assert.ok(result.body_text.includes('[redacted]'));
       assert.equal(result.json.seen, 'Bearer [redacted]');
       assert.equal(result.headers['x-echo'], 'Bearer [redacted]');
+    },
+  );
+});
+
+test('network.fetch: a placeholder in the url is sent unchanged, only headers are filled', async () => {
+  await withServer(
+    (_request, response) => response.end('ok'),
+    async (base, seen) => {
+      const { sdk, host } = await open({ network: { domains: ['127.0.0.1'] } }, { allowLoopback: true });
+      const secret = crypto.randomBytes(24).toString('hex');
+      host.setSecret('probe', 'api_secret', secret);
+      await sdk.network.fetch(`${base}/p/{{secret.api_secret}}?k={{secret.api_secret}}`);
+      assert.ok(!seen[0].url.includes(secret));
+      assert.equal(decodeURIComponent(seen[0].url), '/p/{{secret.api_secret}}?k={{secret.api_secret}}');
     },
   );
 });

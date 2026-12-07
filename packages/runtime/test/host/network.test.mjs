@@ -85,7 +85,7 @@ test('secret placeholders are filled in by the host and a secret in the answer i
     },
   ]);
   assert.ok(!out.body_text.includes(SECRET) && !out.headers['x-echo'].includes(SECRET));
-  assert.equal(out.body_text, 'auth=Bearer [redacted];body={"k":"[redacted]"}');
+  assert.equal(out.body_text, 'auth=Bearer [redacted];body={"k":"{{secret.api_secret}}"}');
   assert.equal(
     await code(() => net.call('alpha', 'fetch', [`${base}/`, { headers: { A: '{{secret.nope}}' } }])),
     'unknown_setting',

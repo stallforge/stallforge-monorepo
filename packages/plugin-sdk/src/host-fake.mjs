@@ -280,7 +280,7 @@ export function createHost({
     }
     if (init.body !== undefined && typeof init.body !== 'string') throw bad('body must be a string', 'bad_body');
     if (init.body !== undefined) {
-      // A body that is JSON is held to the money and date rules before the placeholders are filled in.
+      // A body that is JSON is held to the money and date rules.
       let sentJson;
       try {
         sentJson = JSON.parse(init.body);
@@ -292,7 +292,8 @@ export function createHost({
         checkShape(integerHost === target.hostname ? integerAmountsAsText(sentJson) : sentJson);
       }
     }
-    const body = init.body === undefined ? undefined : substitute(plugin, init.body);
+    // Only header values are filled with secrets, the same as the host.
+    const body = init.body;
     let response;
     let bodyBytes;
     try {
