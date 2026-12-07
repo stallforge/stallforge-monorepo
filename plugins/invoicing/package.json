@@ -18,7 +18,7 @@
     "#sdk/*": "@stallforge/plugin-sdk/*"
   },
   "scripts": {
-    "test": "node --test \"test/**/*.test.ts\"",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.ts\"",
     "lint": "biome check --error-on-warnings .",
     "format": "biome check --write .",
     "typecheck": "tsc -p tsconfig.json",

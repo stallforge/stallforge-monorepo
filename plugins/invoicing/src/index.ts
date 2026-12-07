@@ -8,10 +8,13 @@ import {
   listOrderDocumentsService,
   voidDocumentRoute,
 } from './documents.ts';
+import { onErasureRequested } from './erasure.ts';
 
 // biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
 export default {
-  async activate(_ctx: PluginContext) {},
+  async activate(ctx: PluginContext) {
+    await ctx.sdk.events.on('privacy.erasure_requested', 'onErasureRequested');
+  },
   async dispose() {},
 } satisfies PluginModule;
 
@@ -24,4 +27,5 @@ export const handlers = {
   issueInvoiceService,
   issueCreditNoteService,
   listOrderDocumentsService,
+  onErasureRequested,
 };
