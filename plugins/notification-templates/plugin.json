@@ -1,0 +1,111 @@
+{
+  "manifest_version": 0,
+  "name": "notification-templates",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "notification-templates",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": [
+    "data:own",
+    "events:subscribe",
+    "settings:read",
+    "audit:write",
+    "slots:call",
+    "plugins:call",
+    "crypto:use"
+  ],
+  "dependencies": [{ "plugin": "orders", "range": "^0.2.0" }, { "plugin": "customers", "range": "^0.2.0" }],
+  "services": [{ "name": "queue_notification", "handler": "queueNotificationService" }],
+  "events": { "subscribes": ["order.placed", "order.shipped"] },
+  "policies": [
+    { "resource": "notification-templates", "operations": ["read", "write"] },
+    { "resource": "notification-outbox", "operations": ["read"] }
+  ],
+  "settings": [
+    { "key": "default_locale", "type": "string", "default": "en", "label": "Store default locale" },
+    { "key": "store_name", "type": "string", "default": "", "label": "Store name for default templates" },
+    {
+      "key": "template_engine",
+      "type": "enum",
+      "values": ["builtin", "slot"],
+      "default": "builtin",
+      "label": "Template engine"
+    },
+    { "key": "max_attempts", "type": "number", "default": 5, "label": "Delivery attempts before a message fails" },
+    { "key": "retry_base_seconds", "type": "number", "default": 60, "label": "First retry delay in seconds" },
+    { "key": "outbox_retention_days", "type": "number", "default": 30, "label": "Days to keep outbox rows" },
+    { "key": "redact_max_hours", "type": "number", "default": 24, "label": "Latest redaction deadline in hours" }
+  ],
+  "tables": [
+    {
+      "name": "notification_templates",
+      "columns": [
+        { "name": "locale", "type": "text" },
+        { "name": "event_name", "type": "text" },
+        { "name": "subject", "type": "text" },
+        { "name": "body_html", "type": "text" },
+        { "name": "body_text", "type": "text" },
+        { "name": "is_default", "type": "boolean" }
+      ],
+      "unique": [["locale", "event_name"]],
+      "indexes": [{ "columns": ["event_name"] }]
+    },
+    {
+      "name": "template_seed",
+      "columns": [{ "name": "seed_version", "type": "text" }],
+      "unique": [["seed_version"]]
+    },
+    {
+      "name": "notification_outbox",
+      "columns": [
+        { "name": "event_name", "type": "text" },
+        { "name": "locale", "type": "text" },
+        { "name": "recipient_email", "type": "text" },
+        { "name": "customer_id", "type": "text", "nullable": true },
+        { "name": "recipient_hash", "type": "text", "nullable": true },
+        { "name": "idempotency_key", "type": "text", "nullable": true },
+        { "name": "subject", "type": "text", "nullable": true },
+        { "name": "body_html", "type": "text", "nullable": true },
+        { "name": "body_text", "type": "text", "nullable": true },
+        { "name": "body_null", "type": "boolean" },
+        { "name": "warning", "type": "text", "nullable": true },
+        { "name": "status", "type": "text" },
+        { "name": "attempt", "type": "integer" },
+        { "name": "next_attempt_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "sent_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "error", "type": "text", "nullable": true },
+        { "name": "provider_message_id", "type": "text", "nullable": true },
+        { "name": "redact_values", "type": "json", "nullable": true },
+        { "name": "redact_after", "type": "timestamp_iso", "nullable": true },
+        { "name": "redacted_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "prune_after", "type": "timestamp_iso" },
+        { "name": "erased_at", "type": "timestamp_iso", "nullable": true }
+      ],
+      "unique": [["idempotency_key"]],
+      "indexes": [
+        { "columns": ["status", "next_attempt_at"] },
+        { "columns": ["redact_after"] },
+        { "columns": ["prune_after"] },
+        { "columns": ["customer_id"] },
+        { "columns": ["recipient_hash"] },
+        { "columns": ["event_name"] }
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/notification-outbox",
+      "handler": "listOutbox",
+      "policy": "notification-outbox:read"
+    },
+    {
+      "method": "GET",
+      "path": "/notification-outbox/:id",
+      "handler": "getOutboxRow",
+      "policy": "notification-outbox:read"
+    }
+  ]
+}
