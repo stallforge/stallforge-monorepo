@@ -334,3 +334,116 @@ test('manifest route idempotency required replays without a second handler run',
   assert.deepEqual(await replay.json(), { sku: 'a', n: 1 });
   assert.equal(hits, 1);
 });
+
+const SEND = (channel) => ({ channel, to: 'buyer@example.test', subject: 'Hi', body_text: 'Hello' });
+const notifyManifests = {
+  checkout: { capabilities: ['slots:call'] },
+  'a-feed': { capabilities: [], slots: [{ slot: 'notification', mode: 'exclusive', scope_value: 'feed' }] },
+  'b-email': { capabilities: [], slots: [{ slot: 'notification', mode: 'exclusive', scope_value: 'email' }] },
+};
+
+test('a channel-scoped slot passes input.channel to claimants and calls the first match', async (t) => {
+  const seen = [];
+  const calls = [];
+  const host = await baseHost(t, {
+    manifests: notifyManifests,
+    claimants: (slot, scopeValue) => {
+      seen.push([slot, scopeValue]);
+      return scopeValue === 'email' ? ['b-email', 'a-feed'] : [];
+    },
+    call: async (plugin) => {
+      calls.push(plugin);
+      return { message_id: 'n1', status: 'queued' };
+    },
+  });
+  await host.invoke('checkout', 'slots.call', [{ slot: 'notification', handler: 'send', input: SEND('email') }]);
+  assert.deepEqual(seen, [['notification', 'email']]);
+  assert.deepEqual(calls, ['b-email']);
+});
+
+test('unmatched channel returns not_found', async (t) => {
+  const seen = [];
+  const host = await baseHost(t, {
+    manifests: notifyManifests,
+    claimants: (slot, scopeValue) => {
+      seen.push([slot, scopeValue]);
+      return [];
+    },
+    call: async () => assert.fail('no plugin may run'),
+  });
+  await assert.rejects(
+    () => host.invoke('checkout', 'slots.call', [{ slot: 'notification', handler: 'send', input: SEND('sms') }]),
+    (error) => error.code === 'not_found',
+  );
+  assert.deepEqual(seen, [['notification', 'sms']]);
+});
+
+test('a slot without channel scope and a non-string channel give claimants no scope value', async (t) => {
+  const seen = [];
+  const host = await baseHost(t, {
+    manifests: {
+      ...notifyManifests,
+      'queue-a': { capabilities: [], slots: [{ slot: 'queue', mode: 'exclusive' }] },
+    },
+    claimants: (slot, scopeValue) => {
+      seen.push([slot, scopeValue]);
+      return slot === 'queue' ? ['queue-a'] : ['a-feed'];
+    },
+    call: async () => QUEUE_OUTPUT,
+  });
+  await host
+    .invoke('checkout', 'slots.call', [
+      { slot: 'queue', handler: 'enqueue', input: { ...QUEUE_INPUT, channel: 'email' } },
+    ])
+    .catch(() => null);
+  await host
+    .invoke('checkout', 'slots.call', [{ slot: 'notification', handler: 'send', input: { ...SEND('x'), channel: 7 } }])
+    .catch(() => null);
+  await host
+    .invoke('checkout', 'slots.call', [{ slot: 'notification', handler: 'describe', input: {} }])
+    .catch(() => null);
+  assert.deepEqual(seen, [
+    ['queue', undefined],
+    ['notification', undefined],
+    ['notification', undefined],
+  ]);
+});
+
+test('named provider reaches a non-first claimant', async (t) => {
+  const calls = [];
+  const host = await baseHost(t, {
+    manifests: notifyManifests,
+    claimants: () => ['a-feed', 'b-email'],
+    call: async (plugin) => {
+      calls.push(plugin);
+      return { channels: ['email'] };
+    },
+  });
+  const out = await host.invoke('checkout', 'slots.call', [
+    { slot: 'notification', handler: 'describe', provider: 'b-email', input: {} },
+  ]);
+  assert.deepEqual(out, { channels: ['email'] });
+  assert.deepEqual(calls, ['b-email']);
+});
+
+test('a named provider that does not serve the channel is not_found and the first claimant answers unnamed calls', async (t) => {
+  const calls = [];
+  const host = await baseHost(t, {
+    manifests: notifyManifests,
+    claimants: (_slot, scopeValue) => (scopeValue === 'email' ? ['b-email'] : ['a-feed', 'b-email']),
+    call: async (plugin) => {
+      calls.push(plugin);
+      return { channels: ['feed'] };
+    },
+  });
+  await assert.rejects(
+    () =>
+      host.invoke('checkout', 'slots.call', [
+        { slot: 'notification', handler: 'send', provider: 'a-feed', input: SEND('email') },
+      ]),
+    (error) => error.code === 'not_found',
+  );
+  assert.deepEqual(calls, []);
+  await host.invoke('checkout', 'slots.call', [{ slot: 'notification', handler: 'describe', input: {} }]);
+  assert.deepEqual(calls, ['a-feed']);
+});

@@ -47,6 +47,15 @@ A plugin with capability `network:fetch_dynamic` (which needs `network:fetch`) m
 
 What it does not do: declared domains are not pinned, ports are not restricted, and only the first checked address is tried. A plugin with this capability can send data to any public host; the operator's approval is the control. The plugin child process is a guardrail, not a sandbox. The fake host refuses the same literals and names but does not resolve names, so rebinding is only tested against the real host. The design record is `packages/contracts/rfc/0012-dynamic-network-egress.md`.
 
+## Channel routing
+
+`slots.call` on a slot whose registry scope is `channel` (today `notification`) routes on `input.channel`. A plugin that serves one channel claims the slot with that `scope_value`, once per channel; a claim without `scope_value` serves every channel.
+
+- The claimant whose `scope_value` equals `input.channel` answers. When there is none, a claimant without `scope_value` answers. When there is neither, the call fails with `not_found` and no plugin runs.
+- A call that names a `provider` reaches it when it is one of those claimants; a provider that does not serve the channel gets `not_found`.
+- `describe` and `getStatus` carry no channel, so every claimant is eligible: name the provider with `provider`, or the first claimant in plugin list order answers.
+- Slots with any other scope ignore `input.channel`. The test kit's fake host routes the same way. The design record is `packages/contracts/rfc/0016-channel-scoped-slot-routing.md`.
+
 ## Events
 
 Explicit subscribers (`events.on`) receive the payload in the named handler. Plugins that claim the `event-subscriber` slot receive every catalogued event (and uncatalogued names they listed) as `{ name, payload, source, emitted_at }` through `handleEvent`, except their own emissions. Catalogued payloads are validated against the catalog schema. Nested emits from handlers stop at depth four. Plugins that claim `audit-sink` receive audit entries after commit and never their own rows. One failing subscriber does not stop the others.

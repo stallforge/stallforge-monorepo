@@ -818,16 +818,22 @@ export function createHost({
               });
             }
           } else {
-            // Exclusive claims may carry a scope_value (tax is store-scoped). Lookup matches any
-            // claim for the slot name, the same way the runtime claimants() helper does.
-            let holder = claims.get(key);
-            if (!holder) {
-              for (const [claim, name] of claims) {
-                if (claim === slot || claim.startsWith(`${slot}|`)) {
-                  holder = name;
-                  break;
-                }
-              }
+            // Exclusive claims may carry a scope_value. A channel-scoped slot (notification) routes on
+            // input.channel: the exact claim first, then the unscoped one, never a claim for another channel.
+            // Other slots match any claim for the slot name, the same way the runtime claimants() helper does.
+            const channel =
+              registry.scope === 'channel' && typeof input?.channel === 'string' ? input.channel : undefined;
+            let holder;
+            if (channel !== undefined) {
+              const exact = claims.get(claimKey(slot, channel));
+              const unscoped = claims.get(key);
+              holder = providerName !== undefined && providerName === unscoped ? unscoped : (exact ?? unscoped);
+            } else {
+              const holders = [...claims].filter(([claim]) => claim.startsWith(`${slot}|`)).map(([, name]) => name);
+              holder =
+                providerName !== undefined && holders.includes(providerName)
+                  ? providerName
+                  : (claims.get(key) ?? holders[0]);
             }
             if (providerName !== undefined && providerName !== holder) {
               throw new HostError('not_found', `plugin ${String(providerName)} does not claim slot ${slot}`, {

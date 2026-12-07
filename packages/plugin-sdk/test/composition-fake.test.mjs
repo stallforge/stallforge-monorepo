@@ -229,3 +229,83 @@ test('a plugin cannot insert into another plugin table but may store a foreign i
   });
   assert.equal(line.item_id, owned.id);
 });
+
+const notifierSource = (name, channel) => `
+  export const handlers = {
+    async describe() { return { channels: ['${channel}'] }; },
+    async send() { return { message_id: '${name}', status: 'queued' }; },
+    async getStatus() { return { status: 'sent', reason: '${name}' }; },
+  };
+  export default { async activate() {} };
+`;
+
+async function notificationWorld(names) {
+  const fixture = createFixture();
+  const scopes = { 'any-notify': undefined, 'feed-notify': 'feed', 'email-notify': 'email' };
+  for (const name of names) {
+    const scopeValue = scopes[name];
+    await loadNamed(fixture, {
+      name,
+      capabilities: [],
+      extra: {
+        slots: [
+          scopeValue === undefined
+            ? { slot: 'notification', mode: 'exclusive' }
+            : { slot: 'notification', mode: 'exclusive', scope_value: scopeValue },
+        ],
+      },
+      handlersSource: notifierSource(name, scopeValue ?? 'any'),
+    });
+  }
+  const caller = await loadNamed(fixture, {
+    name: 'notify-core',
+    capabilities: ['slots:call'],
+    handlersSource: `
+      export const handlers = {};
+      export default { async activate() {} };
+    `,
+  });
+  const call = (args) => caller.plugin.sdk.slots.call(args);
+  const send = (channel, extra = {}) =>
+    call({
+      slot: 'notification',
+      handler: 'send',
+      input: { channel, to: 'buyer@example.test', subject: 'Hi', body_text: 'Hello' },
+      ...extra,
+    });
+  return { call, send };
+}
+
+test('fake host: exact channel claimant beats the unscoped claimant', async () => {
+  const { send } = await notificationWorld(['any-notify', 'feed-notify', 'email-notify']);
+  assert.equal((await send('email')).message_id, 'email-notify');
+  assert.equal((await send('feed')).message_id, 'feed-notify');
+});
+
+test('fake host: unscoped claim answers any channel', async () => {
+  const { send } = await notificationWorld(['feed-notify', 'any-notify']);
+  assert.equal((await send('sms')).message_id, 'any-notify');
+});
+
+test('fake host: unmatched channel returns not_found', async () => {
+  const { send } = await notificationWorld(['feed-notify', 'email-notify']);
+  await assert.rejects(() => send('sms'), code('not_found'));
+});
+
+test('fake host: named provider reaches a non-first claimant', async () => {
+  const { call } = await notificationWorld(['feed-notify', 'email-notify']);
+  const status = await call({
+    slot: 'notification',
+    handler: 'getStatus',
+    provider: 'email-notify',
+    input: { message_id: 'm1' },
+  });
+  assert.equal(status.reason, 'email-notify');
+});
+
+test('fake host: a named provider must serve the channel, exactly or unscoped', async () => {
+  const { send } = await notificationWorld(['any-notify', 'feed-notify', 'email-notify']);
+  await assert.rejects(() => send('email', { provider: 'feed-notify' }), code('not_found'));
+  assert.equal((await send('email', { provider: 'any-notify' })).message_id, 'any-notify');
+  assert.equal((await send('email', { provider: 'email-notify' })).message_id, 'email-notify');
+});

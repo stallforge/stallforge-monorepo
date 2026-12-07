@@ -93,7 +93,10 @@ export function createSlotsArea({ loader }) {
       const registry = SLOT_BY_NAME.get(slot);
       if (!registry) throw new HostError('not_found', `slot ${slot} is not in the registry`, { slot });
 
-      const holders = loader.claimants(slot) ?? [];
+      // Channel-scoped slots (notification) route on input.channel; every other slot ignores it.
+      const channel = /** @type {Record<string, unknown> | null} */ (input)?.channel;
+      const scopeValue = registry.scope === 'channel' && typeof channel === 'string' ? channel : undefined;
+      const holders = loader.claimants(slot, scopeValue) ?? [];
       if (registry.mode === 'fan-out') {
         validateInput(slot, handler, input);
         return withDepth(async () => {
@@ -118,7 +121,8 @@ export function createSlotsArea({ loader }) {
           });
         }
       } else {
-        const holder = holders[0];
+        // A named provider wins when it is a claimant (getStatus and describe carry no channel); else the best match.
+        const holder = providerName !== undefined && holders.includes(providerName) ? providerName : holders[0];
         if (providerName !== undefined && providerName !== holder) {
           throw new HostError('not_found', `plugin ${String(providerName)} does not claim slot ${slot}`, {
             slot,

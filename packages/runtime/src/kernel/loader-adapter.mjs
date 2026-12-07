@@ -43,15 +43,20 @@ export function createKernelLoader(context, options = {}) {
     isActive: (name) => core.get(name)?.state === 'active',
     list: () => core.list().map((plugin) => plugin.name),
     call: (plugin, handler, input) => core.callHandler(plugin, handler, input),
-    claimants: (slot) =>
-      core
-        .list()
-        .filter(
-          (plugin) =>
-            plugin.state === 'active' &&
-            (core.manifestOf(plugin.name)?.slots ?? []).some((claim) => claim.slot === slot),
-        )
-        .map((plugin) => plugin.name),
+    // scopeValue undefined: every active claimant in list order. Otherwise claims with that exact scope_value come
+    // first, then claims with no scope_value; a claim scoped to another value is dropped. Array sort is stable.
+    claimants: (slot, scopeValue) => {
+      const ranked = [];
+      for (const plugin of core.list()) {
+        if (plugin.state !== 'active') continue;
+        const claims = (core.manifestOf(plugin.name)?.slots ?? []).filter((claim) => claim.slot === slot);
+        if (claims.length === 0) continue;
+        if (scopeValue === undefined || claims.some((claim) => claim.scope_value === scopeValue))
+          ranked.push({ name: plugin.name, rank: 0 });
+        else if (claims.some((claim) => claim.scope_value == null)) ranked.push({ name: plugin.name, rank: 1 });
+      }
+      return ranked.sort((a, b) => a.rank - b.rank).map((item) => item.name);
+    },
   };
   const host = createHostAreas({
     store,
