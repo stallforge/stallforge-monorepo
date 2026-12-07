@@ -18,6 +18,8 @@ The built-in cart plugin manages carts, line items, addresses, shipping selectio
 | `customer_id` | Optional customer id; guest carts omit it |
 | `shipping_address`, `billing_address` | Optional validated JSON stored after `customers.validate_address` succeeds |
 | `shipping_option_id`, `shipping_provider` | Selected fulfillment option |
+| `merged_into` | Set on a guest cart once its lines move into a customer cart |
+| `last_touched_at` | Refreshed by every cart write; housekeeping prunes by it |
 
 Staff routes (`cart:write` and `cart:read`) expose `POST /carts`, `GET /carts/:id`, `POST /carts/:id/lines`, `PUT|DELETE /carts/:id/lines/:variant_id`, `PUT /carts/:id/addresses`, and `PUT /carts/:id/shipping`. Storefront publishable routes under `/store/carts` are documented in [Public API](../api.md#public-storefront-routes-and-allowed-fields). A cart holds at most 100 lines, each with quantity up to 100000.
 
@@ -54,3 +56,28 @@ The snapshot reports `discount_total` and `discount_code`. The code is taken fro
 ## Compute Authoritative Totals
 
 The `snapshot` service is the single source of cart totals. A pure totals helper sums line nets, shipping, and tax, adds surcharges, and subtracts discounts while clamping at `"0"`, and orders record that snapshot verbatim.
+
+## Services for Other Plugins
+
+| Service | Input | Output |
+| --- | --- | --- |
+| `snapshot` | `{ cart_id }` | Full priced and taxed cart, including `discount_total` and `discount_code` |
+| `subtotal` | `{ cart_id }` | `{ subtotal, currency, customer_id, requires_shipping, lines: [{ variant_id, product_id, quantity, gross }] }` with no tax or shipping |
+| `set_adjustments` | `{ cart_id, source, adjustments }` | `{ cart_id, source, adjustments }` |
+| `authorize_cart` | `{ cart_id, token }` | `{ cart_id, currency, customer_id }`; a wrong or missing token fails with `forbidden` |
+| `merge_cart` | `{ guest_cart_id, customer_id, customer_cart_id?, guest_cart_token? }` | `{ cart_id, merged_count }` |
+
+`merge_cart` moves a guest cart's lines into a customer's cart when the customer signs in. While storefront carts need a token, `guest_cart_token` must be the guest's `x-cart-token` value. Merge rules:
+
+- Each line moves in one all-or-nothing batch. The same variant adds its quantity, capped at 100000, and a new variant is inserted unless the customer cart already holds 100 lines. Lines that do not fit stay in the guest cart and are not counted.
+- Without `customer_cart_id`, the service creates the customer's cart. It copies the guest's currency, country, region, email, addresses, shipping choice and token hash, so the storefront keeps the token it already holds.
+- The guest cart records `merged_into`, so a second call returns the same cart with `merged_count` 0.
+- The service refuses with `forbidden` a bad guest token, a guest cart that belongs to another customer, and a `customer_cart_id` owned by someone else.
+- It refuses with `conflict` (`reason: currency_mismatch`) two carts in different currencies.
+- Guest discount adjustments are not copied, so the storefront applies its code again on the customer cart.
+
+## Prune Abandoned Anonymous Carts
+
+The cart subscribes to `housekeeping.run`. On each run it deletes carts that have no `customer_id` and whose `last_touched_at` is older than the `anonymous_cart_days` setting (default 30, accepted from 1 to 3650). It removes their lines and adjustments first, then the cart. The run takes its clock from the event's `at` field and handles at most 1000 carts. Running it again deletes nothing new, and a crash part way through is finished by the next run.
+
+Carts created before this version have no `last_touched_at` and are never pruned until something writes to them. Every cart write refreshes the stamp, so an edited cart is kept.

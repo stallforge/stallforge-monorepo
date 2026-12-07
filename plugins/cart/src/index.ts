@@ -205,6 +205,23 @@ async function linesFor(ctx: PluginContext, cartId: string): Promise<Row[]> {
   return page.items as Row[];
 }
 
+/** A set-only adjust needs no expected version; housekeeping prunes by this stamp. */
+async function touchCart(ctx: PluginContext, cartId: string): Promise<void> {
+  await ctx.sdk.data.adjust({ table: 'carts', id: cartId, set: { last_touched_at: new Date().toISOString() } });
+}
+
+async function deleteIfPresent(ctx: PluginContext, table: string, id: string, expectedVersion?: number) {
+  try {
+    await ctx.sdk.data.delete(
+      expectedVersion === undefined ? { table, id } : { table, id, expected_version: expectedVersion },
+    );
+    return true;
+  } catch (error) {
+    if ((error as { code?: string })?.code === 'not_found') return false;
+    throw error;
+  }
+}
+
 async function adjustmentsFor(ctx: PluginContext, cartId: string): Promise<Row[]> {
   const page = await ctx.sdk.data.list({
     table: 'cart_adjustments',
@@ -519,7 +536,9 @@ async function storeCartView(ctx: PluginContext, cartId: string): Promise<Plain>
 
 // biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
 export default {
-  async activate(_ctx: PluginContext) {},
+  async activate(ctx: PluginContext) {
+    await ctx.sdk.events.on('housekeeping.run', 'onHousekeepingRun');
+  },
   async dispose() {},
 } satisfies PluginModule;
 
@@ -551,6 +570,7 @@ export const handlers = {
         billing_address: null,
         customer_id: null,
         token_hash: null,
+        last_touched_at: new Date().toISOString(),
       },
     })) as Row;
     return { status: 201, body: created };
@@ -609,6 +629,7 @@ export const handlers = {
         patch: { quantity: nextQuantity },
         expected_version: prior.version,
       })) as Row;
+      await touchCart(ctx, cartId);
       return { status: 200, body: updated };
     }
 
@@ -621,6 +642,7 @@ export const handlers = {
       table: 'cart_lines',
       row: { cart_id: cartId, variant_id: variantId, quantity },
     })) as Row;
+    await touchCart(ctx, cartId);
     return { status: 201, body: created };
   },
 
@@ -648,6 +670,7 @@ export const handlers = {
         patch: { quantity },
         expected_version: prior.version,
       })) as Row;
+      await touchCart(ctx, cartId);
       return { status: 200, body: updated };
     }
     const all = await linesFor(ctx, cartId);
@@ -658,6 +681,7 @@ export const handlers = {
       table: 'cart_lines',
       row: { cart_id: cartId, variant_id: variantId, quantity },
     })) as Row;
+    await touchCart(ctx, cartId);
     return { status: 201, body: created };
   },
 
@@ -674,6 +698,7 @@ export const handlers = {
     const prior = existing.items[0] as Row | undefined;
     if (!prior) throw fail('not_found', `line for variant ${variantId} was not found`, { variant_id: variantId });
     await ctx.sdk.data.delete({ table: 'cart_lines', id: String(prior.id) });
+    await touchCart(ctx, cartId);
     return { status: 200, body: { deleted: true, variant_id: variantId } };
   },
 
@@ -712,6 +737,7 @@ export const handlers = {
       patch,
       expected_version: cart.version,
     })) as Row;
+    await touchCart(ctx, cartId);
     return { status: 200, body: updated };
   },
 
@@ -738,6 +764,7 @@ export const handlers = {
       },
       expected_version: cart.version,
     })) as Row;
+    await touchCart(ctx, cartId);
     return { status: 200, body: updated };
   },
 
@@ -746,7 +773,18 @@ export const handlers = {
     const cartId = textOf(body.cart_id, 'cart_id');
     const cart = await loadCart(ctx, cartId);
     const priced = await pricedLines(ctx, cart);
-    return { subtotal: priced.subtotal, currency: priced.currency };
+    return {
+      subtotal: priced.subtotal,
+      currency: priced.currency,
+      customer_id: cart.customer_id ?? null,
+      requires_shipping: priced.lines.some((line) => variantRequiresShipping(priced.variants.get(line.variant_id))),
+      lines: priced.lines.map((line) => ({
+        variant_id: line.variant_id,
+        product_id: String(priced.variants.get(line.variant_id)?.product_id ?? ''),
+        quantity: line.quantity,
+        gross: line.gross,
+      })),
+    };
   },
 
   async snapshot(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
@@ -1046,7 +1084,126 @@ export const handlers = {
         })) as Row,
       );
     }
+    await touchCart(ctx, cartId);
     return { cart_id: cartId, source, adjustments: inserted };
+  },
+
+  async authorizeCart(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const body = asRecord(input) ?? {};
+    onlyKeys(body, ['cart_id', 'token'], 'input');
+    const cart = await requireCartToken(
+      { headers: { 'x-cart-token': typeof body.token === 'string' ? body.token : '' } },
+      ctx,
+      textOf(body.cart_id, 'cart_id'),
+    );
+    return { cart_id: cart.id, currency: cart.currency, customer_id: cart.customer_id ?? null };
+  },
+
+  async mergeCart(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const body = asRecord(input) ?? {};
+    onlyKeys(body, ['guest_cart_id', 'customer_id', 'customer_cart_id', 'guest_cart_token'], 'input');
+    const guestId = textOf(body.guest_cart_id, 'guest_cart_id');
+    const customerId = textOf(body.customer_id, 'customer_id');
+    const customerCartId =
+      body.customer_cart_id === undefined || body.customer_cart_id === null
+        ? null
+        : textOf(body.customer_cart_id, 'customer_cart_id');
+    const guest = await requireCartToken(
+      { headers: { 'x-cart-token': typeof body.guest_cart_token === 'string' ? body.guest_cart_token : '' } },
+      ctx,
+      guestId,
+    );
+
+    if (typeof guest.merged_into === 'string') {
+      const earlier = await loadCart(ctx, guest.merged_into);
+      if (earlier.customer_id === customerId) return { cart_id: guest.merged_into, merged_count: 0 };
+      throw fail('forbidden', 'the guest cart belongs to another customer');
+    }
+    if (typeof guest.customer_id === 'string' && guest.customer_id !== customerId) {
+      throw fail('forbidden', 'the guest cart belongs to another customer');
+    }
+    if (guest.customer_id === customerId) return { cart_id: guestId, merged_count: 0 };
+
+    let target: Row;
+    if (customerCartId !== null) {
+      target = await loadCart(ctx, customerCartId);
+      if (String(target.customer_id) !== customerId || target.id === guestId) {
+        throw fail('forbidden', 'the customer cart belongs to another customer');
+      }
+    } else {
+      target = (await ctx.sdk.data.insert({
+        table: 'carts',
+        row: {
+          currency: guest.currency,
+          country: guest.country,
+          region: guest.region ?? null,
+          email: guest.email ?? null,
+          shipping_address: guest.shipping_address ?? null,
+          billing_address: guest.billing_address ?? null,
+          shipping_option_id: guest.shipping_option_id ?? null,
+          shipping_provider: guest.shipping_provider ?? null,
+          customer_id: customerId,
+          token_hash: guest.token_hash ?? null,
+          merged_into: null,
+          last_touched_at: new Date().toISOString(),
+        },
+      })) as Row;
+    }
+    if (String(target.currency) !== String(guest.currency)) {
+      throw fail('conflict', 'carts use different currencies', { reason: 'currency_mismatch' });
+    }
+    const targetId = String(target.id);
+
+    let mergedCount = 0;
+    let targetLineCount = (await linesFor(ctx, targetId)).length;
+    for (const line of await linesFor(ctx, guestId)) {
+      const variantId = String(line.variant_id);
+      const found = await ctx.sdk.data.list({
+        table: 'cart_lines',
+        where: { cart_id: targetId, variant_id: variantId },
+        limit: 1,
+      });
+      const existing = found.items[0] as Row | undefined;
+      if (!existing && targetLineCount >= MAX_LINES) continue;
+      const write = existing
+        ? {
+            op: 'update' as const,
+            table: 'cart_lines',
+            id: String(existing.id),
+            patch: { quantity: Math.min(MAX_QUANTITY, Number(existing.quantity) + Number(line.quantity)) },
+            expected_version: existing.version,
+          }
+        : {
+            op: 'insert' as const,
+            table: 'cart_lines',
+            row: { cart_id: targetId, variant_id: variantId, quantity: Number(line.quantity) },
+          };
+      await ctx.sdk.data.batch({
+        operations: [write, { op: 'delete', table: 'cart_lines', id: String(line.id) }],
+      });
+      if (!existing) targetLineCount += 1;
+      mergedCount += 1;
+    }
+
+    if ((target.email === null || target.email === undefined) && typeof guest.email === 'string') {
+      const fresh = await loadCart(ctx, targetId);
+      await ctx.sdk.data.update({
+        table: 'carts',
+        id: targetId,
+        patch: { email: guest.email },
+        expected_version: fresh.version,
+      });
+    }
+    const latestGuest = await loadCart(ctx, guestId);
+    await ctx.sdk.data.update({
+      table: 'carts',
+      id: guestId,
+      patch: { merged_into: targetId },
+      expected_version: latestGuest.version,
+    });
+    await touchCart(ctx, targetId);
+    await touchCart(ctx, guestId);
+    return { cart_id: targetId, merged_count: mergedCount };
   },
 
   async createStoreCart(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
@@ -1084,6 +1241,7 @@ export const handlers = {
         billing_address: null,
         customer_id: null,
         token_hash: tokenHash,
+        last_touched_at: new Date().toISOString(),
       },
     })) as Row;
 
@@ -1152,5 +1310,42 @@ export const handlers = {
         })),
       },
     };
+  },
+
+  /**
+   * Deletes anonymous carts untouched for longer than the retention setting. Children go
+   * first so a crash leaves a cart the next run finishes. Carts with no stamp never match.
+   */
+  async onHousekeepingRun(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const body = asRecord(input) ?? {};
+    const raw = Number(await ctx.sdk.settings.get('anonymous_cart_days'));
+    const days = Number.isInteger(raw) && raw >= 1 && raw <= 3650 ? raw : 30;
+    const now = Number.isNaN(Date.parse(String(body.at))) ? new Date() : new Date(String(body.at));
+    const cutoff = new Date(now.getTime() - days * 86_400_000).toISOString();
+    let deleted = 0;
+    let cursor: string | null = null;
+    for (let page = 0; page < 10; page += 1) {
+      const listed = await ctx.sdk.data.list({
+        table: 'carts',
+        where: { last_touched_at: { lt: cutoff } },
+        order_by: { column: 'last_touched_at', direction: 'asc' },
+        limit: 100,
+        ...(cursor === null ? {} : { cursor }),
+      });
+      const anonymous = (listed.items as Row[]).filter(
+        (row) => row.customer_id === null || row.customer_id === undefined,
+      );
+      for (const cart of anonymous) {
+        const cartId = String(cart.id);
+        for (const line of await linesFor(ctx, cartId)) await deleteIfPresent(ctx, 'cart_lines', String(line.id));
+        for (const row of await adjustmentsFor(ctx, cartId)) {
+          await deleteIfPresent(ctx, 'cart_adjustments', String(row.id));
+        }
+        if (await deleteIfPresent(ctx, 'carts', cartId, cart.version)) deleted += 1;
+      }
+      cursor = typeof listed.next_cursor === 'string' ? listed.next_cursor : null;
+      if (cursor === null) break;
+    }
+    return { deleted };
   },
 };

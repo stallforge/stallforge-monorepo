@@ -7,13 +7,22 @@
   "sdk": "^0.4.0",
   "entry": "src/index.ts",
   "required": true,
-  "capabilities": ["data:own", "slots:call", "plugins:call", "crypto:use"],
+  "capabilities": ["data:own", "slots:call", "plugins:call", "crypto:use", "settings:read", "events:subscribe"],
   "dependencies": [
     { "plugin": "catalog", "range": "^0.1.0" },
     { "plugin": "pricing", "range": "^0.1.0" },
     { "plugin": "customers", "range": "^0.1.0" }
   ],
+  "settings": [
+    {
+      "key": "anonymous_cart_days",
+      "type": "number",
+      "label": "Days an untouched cart without a customer is kept",
+      "default": 30
+    }
+  ],
   "policies": [{ "resource": "cart", "operations": ["read", "write"] }],
+  "events": { "subscribes": ["housekeeping.run"] },
   "tables": [
     {
       "name": "carts",
@@ -27,9 +36,11 @@
         { "name": "shipping_address", "type": "json", "nullable": true },
         { "name": "billing_address", "type": "json", "nullable": true },
         { "name": "customer_id", "type": "text", "nullable": true },
-        { "name": "token_hash", "type": "text", "nullable": true }
+        { "name": "token_hash", "type": "text", "nullable": true },
+        { "name": "merged_into", "type": "text", "nullable": true },
+        { "name": "last_touched_at", "type": "timestamp_iso", "nullable": true }
       ],
-      "indexes": [{ "columns": ["country"] }]
+      "indexes": [{ "columns": ["country"] }, { "columns": ["last_touched_at"] }]
     },
     {
       "name": "cart_lines",
@@ -160,6 +171,8 @@
   "services": [
     { "name": "snapshot", "handler": "snapshot" },
     { "name": "subtotal", "handler": "subtotal" },
-    { "name": "set_adjustments", "handler": "setAdjustments" }
+    { "name": "set_adjustments", "handler": "setAdjustments" },
+    { "name": "authorize_cart", "handler": "authorizeCart" },
+    { "name": "merge_cart", "handler": "mergeCart" }
   ]
 }
