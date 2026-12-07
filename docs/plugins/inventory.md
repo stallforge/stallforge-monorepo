@@ -24,6 +24,7 @@ During a hold, each line claims stock from the highest-priority active location 
 | `reserve` | Hold succeeds | Negative quantity |
 | `release` | Hold releases or expires | Positive quantity |
 | `commit` | Hold commits after placement | `0` |
+| `return`, `cancel`, `restock` | `restock` service adds units once per `ref` | Positive quantity |
 
 ## Configure Backorders and Unmanaged Variants
 
@@ -33,7 +34,7 @@ During a hold, each line claims stock from the highest-priority active location 
 
 ## Reserve, Extend, Commit, and Expire Holds
 
-Exposed services are `reserve`, `release`, `commit`, `extend_hold`, and `sweep_expired`.
+Exposed services are `reserve`, `release`, `commit`, `extend_hold`, `sweep_expired`, and `restock`.
 
 `reserve` accepts `attempt_id`, `lines`, optional `kind` (`checkout` or `pending`, defaulting to `checkout`), optional `hold_seconds` (overriding settings for service callers), and optional `now` ISO timestamps. Hold durations use two store settings:
 
@@ -47,6 +48,25 @@ Reservations enforce uniqueness on `(attempt_id, variant_id)`, so repeating `res
 ## Expire Stale Holds Automatically
 
 The `expire-holds` job runs every 60 seconds, releasing up to 100 `held` rows whose `expires_at` is in the past through the guarded release path. Tests can drive the same behavior using `sweep_expired` with an explicit `now` timestamp.
+
+## Return Stock With restock
+
+Other plugins call the `restock` service to add units back to a location once per idempotency reference (`ref`). Callers must declare the `inventory` dependency and the `plugins:call` capability in their manifest.
+
+| Direction | Field | Type and Constraints |
+| --- | --- | --- |
+| Input | `variant_id` | Non-empty string, up to 200 characters |
+| Input | `location_id` | Non-empty string naming a location, up to 200 characters |
+| Input | `quantity` | Integer from `1` to `1000000000` |
+| Input | `ref` | Non-empty idempotency key stored in `restock_refs`, up to 200 characters |
+| Input | `reason` | Optional string: `return` (default), `cancel`, or `restock` |
+| Output | `restocked` | Boolean (`true` when added or replayed, `false` when unmanaged) |
+| Output | `replayed` | Boolean (`true` when `ref` already ran) |
+| Output | `reason` | Optional string (`not_managed` when `manage_inventory` is `false`) |
+
+Each first call inserts `ref` into `restock_refs`, adds `quantity` to `levels.available`, and writes one `movements` row with positive `delta`, `reason` (`return`, `cancel`, or `restock`), and the same `ref` inside one batch. A repeat call with the same `ref` changes nothing and answers `{ restocked: true, replayed: true }`. The first call announces the new variant total through `stock.changed`; a replay announces nothing.
+
+If the level at `location_id` sets `manage_inventory` to `false`, `restock` writes no `restock_refs`, `movements`, or level rows and returns `{ restocked: false, replayed: false, reason: 'not_managed' }`. Unknown `location_id` values and variants with no level at `location_id` fail with `not_found`. Invalid input fields fail with `bad_input` and never consume `ref`.
 
 ## Emit Stock Change Events
 
