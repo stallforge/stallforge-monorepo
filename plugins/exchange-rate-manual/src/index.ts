@@ -48,6 +48,14 @@ function knownCurrency(value: unknown, label: string): string {
   return code;
 }
 
+const view = (row: Row) => ({
+  id: row.id,
+  base: String(row.base_currency),
+  quote: String(row.quote_currency),
+  rate: String(row.rate),
+  as_of: String(row.as_of),
+});
+
 // biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
 export default {
   async activate(_ctx: PluginContext) {},
@@ -138,5 +146,38 @@ export const handlers = {
       details: { base, quote, rate, as_of: asOf, created: stored.inserted },
     });
     return { status: stored.inserted ? 201 : 200, body: { id: stored.row.id, base, quote, rate, as_of: asOf } };
+  },
+
+  async listStoredRates(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const query = asRecord(request?.query) ?? {};
+    const where: Record<string, string> = {};
+    if (query.base !== undefined) where.base_currency = shapeOf(query.base, 'base');
+    if (query.quote !== undefined) where.quote_currency = shapeOf(query.quote, 'quote');
+    const limit = query.limit === undefined ? 50 : Number(query.limit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
+      throw fail('bad_input', 'limit must be an integer from 1 to 200');
+    }
+    const page = await ctx.sdk.data.list({
+      table: TABLE,
+      where,
+      order_by: { column: 'as_of', direction: 'desc' },
+      limit,
+      cursor: typeof query.cursor === 'string' ? query.cursor : null,
+    });
+    return { status: 200, body: { items: page.items.map((item) => view(item as Row)), next_cursor: page.next_cursor } };
+  },
+
+  async deleteRate(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const params = asRecord(request?.params) ?? {};
+    const id = typeof params.id === 'string' ? params.id : '';
+    if (id === '') throw fail('bad_input', 'id is required');
+    const row = (await ctx.sdk.data.get({ table: TABLE, id })) as Row;
+    await ctx.sdk.data.delete({ table: TABLE, id });
+    await ctx.sdk.audit.record({
+      action: 'exchange_rates.delete',
+      target: id,
+      details: { base: String(row.base_currency), quote: String(row.quote_currency), as_of: String(row.as_of) },
+    });
+    return { status: 200, body: { deleted: true } };
   },
 };

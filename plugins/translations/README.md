@@ -1,7 +1,10 @@
 # @stallforge/translations
 
-Store content translations keyed by entity, locale and field, with a locale fallback
-chain for storefront reads. See `docs/plugins/translations.md` once that page lands.
+Store content translations keyed by entity, locale and field. You manage rows through
+`PUT/GET /translations` and `DELETE /translations/:id`, and the storefront reads a resolved view
+from `GET /store/translations/:entity_type/:entity_id` with a locale fallback chain and a
+`Vary: Accept-Language` header. See `docs/plugins/translations.md` for the chain order and content
+limits.
 
 ## About the name
 

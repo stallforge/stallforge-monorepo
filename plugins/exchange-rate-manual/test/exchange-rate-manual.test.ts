@@ -209,3 +209,90 @@ test('putRate refuses bad rates, currencies, days and unknown fields', async () 
     assert.equal((unknownField.body as { error: { code: string } }).error.code, 'bad_input');
   });
 });
+
+test('GET /rates lists newest first, filters by base, and paginates', async () => {
+  await withHost(async (host) => {
+    await route(host, 'PUT', '/rates', { base: 'USD', quote: 'EUR', rate: '0.90', as_of: day(-2) });
+    await route(host, 'PUT', '/rates', { base: 'USD', quote: 'GBP', rate: '0.80', as_of: day(-1) });
+    await route(host, 'PUT', '/rates', { base: 'EUR', quote: 'USD', rate: '1.10', as_of: day(0) });
+
+    const firstPage = await route(host, 'GET', '/rates', null);
+    // Override helper: call with query via callRoute directly for limit.
+    const pageOne = await host.callRoute(PLUGIN, {
+      method: 'GET',
+      path: '/rates',
+      params: {},
+      query: { limit: 2 },
+      headers: {},
+      body: null,
+    });
+    assert.equal(pageOne.status, 200);
+    const bodyOne = pageOne.body as { items: Array<{ base: string; quote: string }>; next_cursor: string | null };
+    assert.equal(bodyOne.items.length, 2);
+    assert.ok(bodyOne.next_cursor);
+
+    const pageTwo = await host.callRoute(PLUGIN, {
+      method: 'GET',
+      path: '/rates',
+      params: {},
+      query: { limit: 2, cursor: bodyOne.next_cursor },
+      headers: {},
+      body: null,
+    });
+    assert.equal((pageTwo.body as { items: unknown[] }).items.length, 1);
+
+    const filtered = await host.callRoute(PLUGIN, {
+      method: 'GET',
+      path: '/rates',
+      params: {},
+      query: { base: 'USD' },
+      headers: {},
+      body: null,
+    });
+    const usdItems = (filtered.body as { items: Array<{ base: string }> }).items;
+    assert.ok(usdItems.length >= 2);
+    assert.ok(usdItems.every((row) => row.base === 'USD'));
+    assert.equal(firstPage.status, 200);
+
+    for (const limit of [0, 201]) {
+      const bad = await host.callRoute(PLUGIN, {
+        method: 'GET',
+        path: '/rates',
+        params: {},
+        query: { limit },
+        headers: {},
+        body: null,
+      });
+      assert.equal(bad.status, 400);
+      assert.equal((bad.body as { error: { code: string } }).error.code, 'bad_input');
+    }
+  });
+});
+
+test('DELETE /rates/:id removes a row and a second delete is not_found', async () => {
+  await withHost(async (host) => {
+    const created = await route(host, 'PUT', '/rates', { base: 'USD', quote: 'EUR', rate: '0.92' });
+    const id = (created.body as { id: string }).id;
+    const deleted = await host.callRoute(PLUGIN, {
+      method: 'DELETE',
+      path: `/rates/${id}`,
+      params: { id },
+      query: {},
+      headers: {},
+      body: null,
+    });
+    assert.equal(deleted.status, 200);
+    assert.equal((deleted.body as { deleted: boolean }).deleted, true);
+
+    const again = await host.callRoute(PLUGIN, {
+      method: 'DELETE',
+      path: `/rates/${id}`,
+      params: { id },
+      query: {},
+      headers: {},
+      body: null,
+    });
+    assert.equal(again.status, 404);
+    assert.equal((again.body as { error: { code: string } }).error.code, 'not_found');
+  });
+});
