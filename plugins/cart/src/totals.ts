@@ -23,7 +23,11 @@ export type TotalsResult = {
   total: string;
 };
 
-/** Pure cart totals from digit-string minor units. Adjustments apply after tax. */
+/**
+ * Pure cart totals from digit-string minor units. Amount-only adjustments apply after tax.
+ * Rule-based discounts reduce the taxable base before tax, and their evaluated amounts
+ * arrive here as discount adjustments.
+ */
 export function totals(input: TotalsInput): TotalsResult {
   let subtotal = 0n;
   for (const [index, line] of input.lines.entries()) {

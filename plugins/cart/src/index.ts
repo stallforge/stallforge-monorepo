@@ -7,6 +7,7 @@ import {
   type StoredAddress,
   taxDestination,
 } from './addresses.ts';
+import { evaluateRules, parseRule, type RuleLine } from './discounts.ts';
 import { totals } from './totals.ts';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
@@ -28,6 +29,8 @@ export type PricedLine = {
   quantity: number;
   includes_tax: boolean;
   tax_class: string | null;
+  /** Pre-tax discount share in minor units; defaults to "0". */
+  discount?: string;
 };
 export type SlotTaxLine = {
   line_id: string;
@@ -96,12 +99,15 @@ export function applyTax(
       throw fail('internal_error', `the tax provider gave no result for line ${line.line_id}`);
     }
     const gross = parseMinor(line.unit_price, 'unit_price') * BigInt(line.quantity);
+    const discount = parseMinor(line.discount ?? '0', 'discount');
+    if (discount > gross) throw fail('internal_error', `the discount on line ${line.line_id} exceeds its amount`);
     let net = gross;
     let tax: bigint;
     let taxLine: TaxLine;
     if (line.includes_tax) {
-      const split = splitInclusive(gross, answer.rate_bps);
-      net = split.net;
+      // Net stays pre-discount so totals() subtracts the discount exactly once.
+      const split = splitInclusive(gross - discount, answer.rate_bps);
+      net = split.net + discount;
       tax = split.tax;
       taxLine = {
         jurisdiction: answer.jurisdiction ?? null,
@@ -437,6 +443,8 @@ async function storeCartView(ctx: PluginContext, cartId: string): Promise<Plain>
     subtotal: '0',
     shipping: '0',
     tax: '0',
+    discount_total: '0',
+    adjustments: [],
     total: '0',
   };
   const lineRows = await linesFor(ctx, cartId);
@@ -467,6 +475,15 @@ async function storeCartView(ctx: PluginContext, cartId: string): Promise<Plain>
       subtotal: String(snap.subtotal ?? '0'),
       shipping: String(snap.shipping ?? '0'),
       tax: String(snap.tax ?? '0'),
+      discount_total: String(snap.discount_total ?? '0'),
+      adjustments: (Array.isArray(snap.adjustments) ? snap.adjustments : []).map((entry) => {
+        const adjustment = asRecord(entry) ?? {};
+        return {
+          kind: String(adjustment.kind ?? ''),
+          label: String(adjustment.label ?? ''),
+          amount: String(adjustment.amount ?? '0'),
+        };
+      }),
       total: String(snap.total ?? '0'),
     };
   } catch {
@@ -493,6 +510,8 @@ async function storeCartView(ctx: PluginContext, cartId: string): Promise<Plain>
       subtotal: priced.subtotal,
       shipping: '0',
       tax: '0',
+      discount_total: '0',
+      adjustments: [],
       total: priced.subtotal,
     };
   }
@@ -755,7 +774,7 @@ export const handlers = {
       gross: string;
     };
     const draftLines: DraftLine[] = [];
-    const taxInputLines: Plain[] = [];
+    const taxInputLines: Array<{ line_id: string; amount: string; tax_class: string; quantity: number }> = [];
     const pricedForTax: PricedLine[] = [];
     let shippingWeight = 0;
     for (const [index, line] of priced.lines.entries()) {
@@ -824,6 +843,28 @@ export const handlers = {
       shippingProvider = provider;
     }
 
+    const adjustmentRows = await adjustmentsFor(ctx, cartId);
+    const isRuleRow = (row: Row) => row.rule !== null && row.rule !== undefined;
+    const ruleLines: RuleLine[] = priced.lines.map((line) => ({
+      variant_id: line.variant_id,
+      product_id: String(priced.variants.get(line.variant_id)?.product_id ?? '') || null,
+      gross: parseMinor(line.gross, 'gross'),
+    }));
+    const shippingMinor = requiresShipping ? parseMinor(shipping, 'shipping') : 0n;
+    const evaluated = evaluateRules({
+      rules: adjustmentRows.filter(isRuleRow).map((row) => ({ key: String(row.id), rule: parseRule(row.rule) })),
+      lines: ruleLines,
+      shipping: shippingMinor,
+      now: new Date(),
+    });
+    for (const [index, entry] of taxInputLines.entries()) {
+      const share = evaluated.line_discounts[index] ?? 0n;
+      entry.amount = (parseMinor(entry.amount, 'amount') - share).toString();
+    }
+    for (const [index, entry] of pricedForTax.entries()) {
+      entry.discount = (evaluated.line_discounts[index] ?? 0n).toString();
+    }
+
     const tax = (await ctx.sdk.slots.call({
       slot: 'tax',
       handler: 'calculate',
@@ -831,7 +872,7 @@ export const handlers = {
         currency,
         ship_to: shipTo,
         lines: taxInputLines,
-        shipping,
+        shipping: requiresShipping ? (shippingMinor - evaluated.shipping_discount).toString() : shipping,
       },
     })) as {
       lines?: Array<{
@@ -882,13 +923,33 @@ export const handlers = {
       };
     });
 
-    const adjustmentRows = await adjustmentsFor(ctx, cartId);
-    const adjustments = adjustmentRows.map((row) => ({
-      kind: String(row.kind) as 'discount' | 'surcharge',
-      label: String(row.label),
-      amount: String(row.amount),
-      source: String(row.source),
-    }));
+    const adjustments: Array<{ kind: 'discount' | 'surcharge'; label: string; amount: string; source: string }> = [];
+    // discount_code goes to orders only; storeCartView must not expose it.
+    let discountCode: string | null = null;
+    let codeDecided = false;
+    for (const row of adjustmentRows) {
+      if (isRuleRow(row)) {
+        const amount = evaluated.amounts.get(String(row.id)) ?? 0n;
+        if (amount === 0n) continue;
+        if (!codeDecided) {
+          discountCode = typeof row.code === 'string' ? row.code : null;
+          codeDecided = true;
+        }
+        adjustments.push({
+          kind: 'discount',
+          label: String(row.label),
+          amount: amount.toString(),
+          source: String(row.source),
+        });
+        continue;
+      }
+      adjustments.push({
+        kind: String(row.kind) as 'discount' | 'surcharge',
+        label: String(row.label),
+        amount: String(row.amount),
+        source: String(row.source),
+      });
+    }
     const money = totals({
       lines: applied.lines.map((line) => ({ amount: line.net })),
       shipping: applied.shipping,
@@ -915,6 +976,7 @@ export const handlers = {
       tax: money.tax_total,
       shipping_tax: applied.shipping_tax,
       discount_total: money.discount_total,
+      discount_code: discountCode,
       surcharge_total: money.surcharge_total,
       total: money.total,
     };
@@ -929,20 +991,37 @@ export const handlers = {
     if (source.length > 100) throw fail('bad_input', 'source must be at most 100 characters');
     if (!Array.isArray(body.adjustments)) throw fail('bad_input', 'adjustments must be an array');
 
-    const parsed: Array<{ kind: string; label: string; amount: string }> = [];
+    const parsed: Array<{ kind: string; label: string; amount: string; rule: Plain; code: string | null }> = [];
     for (const [index, raw] of body.adjustments.entries()) {
       const row = asRecord(raw);
       if (row === null) throw fail('bad_input', `adjustments[${index}] must be an object`);
-      onlyKeys(row, ['kind', 'label', 'amount'], `adjustments[${index}]`);
+      onlyKeys(row, ['kind', 'label', 'amount', 'rule', 'code'], `adjustments[${index}]`);
       const kind = textOf(row.kind, `adjustments[${index}].kind`);
       if (kind !== 'discount' && kind !== 'surcharge') {
         throw fail('bad_input', `adjustments[${index}].kind must be discount or surcharge`);
       }
-      parsed.push({
-        kind,
-        label: adjustmentLabel(row.label),
-        amount: positiveAmount(row.amount, `adjustments[${index}].amount`),
-      });
+      const label = adjustmentLabel(row.label);
+      if (row.rule === undefined) {
+        if (row.code !== undefined) throw fail('bad_input', `adjustments[${index}].code is allowed only with a rule`);
+        parsed.push({
+          kind,
+          label,
+          amount: positiveAmount(row.amount, `adjustments[${index}].amount`),
+          rule: null,
+          code: null,
+        });
+        continue;
+      }
+      if (kind !== 'discount') throw fail('bad_input', `adjustments[${index}].rule is allowed only on a discount`);
+      const rule = parseRule(row.rule);
+      let code: string | null = null;
+      if (row.code !== undefined) {
+        if (typeof row.code !== 'string' || row.code.length < 1 || row.code.length > 50) {
+          throw fail('bad_input', `adjustments[${index}].code must be 1 to 50 characters`);
+        }
+        code = row.code;
+      }
+      parsed.push({ kind, label, amount: '0', rule, code });
     }
 
     const existing = await adjustmentsFor(ctx, cartId);
@@ -961,6 +1040,8 @@ export const handlers = {
             kind: row.kind,
             label: row.label,
             amount: row.amount,
+            rule: row.rule,
+            code: row.code,
           },
         })) as Row,
       );

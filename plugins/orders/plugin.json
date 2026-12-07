@@ -21,7 +21,7 @@
   "dependencies": [
     {
       "plugin": "cart",
-      "range": "^0.1.0"
+      "range": "^0.2.0"
     },
     {
       "plugin": "inventory",

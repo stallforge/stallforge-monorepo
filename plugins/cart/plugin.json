@@ -1,7 +1,7 @@
 {
   "manifest_version": 0,
   "name": "cart",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "Apache-2.0",
   "type": "cart",
   "sdk": "^0.4.0",
@@ -48,7 +48,9 @@
         { "name": "source", "type": "text" },
         { "name": "kind", "type": "text" },
         { "name": "label", "type": "text" },
-        { "name": "amount", "type": "text" }
+        { "name": "amount", "type": "text" },
+        { "name": "rule", "type": "json", "nullable": true },
+        { "name": "code", "type": "text", "nullable": true }
       ],
       "indexes": [{ "columns": ["cart_id"] }]
     }

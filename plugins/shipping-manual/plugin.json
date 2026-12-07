@@ -8,7 +8,7 @@
   "entry": "src/index.ts",
   "required": true,
   "capabilities": ["data:own", "events:emit", "plugins:call"],
-  "dependencies": [{ "plugin": "cart", "range": "^0.1.0" }],
+  "dependencies": [{ "plugin": "cart", "range": "^0.2.0" }],
   "policies": [{ "resource": "shipping", "operations": ["read", "write"] }],
   "events": {
     "emits": ["shipping.zones.changed"]

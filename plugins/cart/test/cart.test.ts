@@ -59,10 +59,12 @@ async function seedVariant(
   host: Host,
   sku: string,
   amount: string,
-  options: { includes_tax?: boolean; tax_class?: string; currency?: string } = {},
+  options: { includes_tax?: boolean; tax_class?: string; currency?: string; requires_shipping?: boolean } = {},
 ) {
   const currency = options.currency ?? 'USD';
   const taxClass = options.tax_class ?? 'standard';
+  const variant: Record<string, string | number | boolean> = { sku, weight_grams: 250, tax_class: taxClass };
+  if (options.requires_shipping !== undefined) variant.requires_shipping = options.requires_shipping;
   const created = await host.callRoute('catalog', {
     method: 'POST',
     path: '/products',
@@ -74,7 +76,7 @@ async function seedVariant(
       handle: `widget-${sku.toLowerCase()}`,
       price_min_minor: amount,
       available: true,
-      variants: [{ sku, weight_grams: 250, tax_class: taxClass }],
+      variants: [variant],
     },
   });
   assert.equal(created.status, 201, JSON.stringify(created.body));
@@ -728,8 +730,10 @@ test('store cart routes return the snapshot view and require the cart token', as
     const cart = created.body as Record<string, unknown>;
     assert.equal(typeof cart.id, 'string');
     assert.deepEqual(Object.keys(cart).sort(), [
+      'adjustments',
       'billing_address',
       'currency',
+      'discount_total',
       'email',
       'id',
       'lines',
@@ -826,5 +830,231 @@ test('store cart routes return the snapshot view and require the cart token', as
     assert.equal(view.shipping, '500');
     assert.ok(typeof view.tax === 'string');
     assert.ok(typeof view.total === 'string');
+  });
+});
+
+type DiscountSnap = {
+  subtotal: string;
+  shipping: string;
+  tax: string;
+  shipping_tax: string;
+  total: string;
+  discount_total: string;
+  discount_code: string | null;
+  adjustments: Array<{ kind: string; label: string; amount: string; source: string }>;
+  lines: Array<{ net: string; tax: string; line_total: string }>;
+};
+
+async function putUsRate(host: Host) {
+  const answer = await host.callRoute('tax-manual', {
+    method: 'PUT',
+    path: '/rates',
+    params: {},
+    query: {},
+    headers: {},
+    body: { country: 'US', tax_class: 'standard', rate_bps: 1000, name: 'US 10', jurisdiction: 'US' },
+  });
+  assert.ok(answer.status === 200 || answer.status === 201, JSON.stringify(answer.body));
+}
+
+async function cartWithLine(host: Host, variantId: string, quantity: number) {
+  const made = await host.callRoute('cart', {
+    method: 'POST',
+    path: '/carts',
+    params: {},
+    query: {},
+    headers: {},
+    body: { currency: 'USD', country: 'US' },
+  });
+  const cartId = (made.body as { id: string }).id;
+  const added = await host.callRoute('cart', {
+    method: 'POST',
+    path: `/carts/${cartId}/lines`,
+    params: { id: cartId },
+    query: {},
+    headers: {},
+    body: { variant_id: variantId, quantity },
+  });
+  assert.equal(added.status, 201, JSON.stringify(added.body));
+  await putCartAddresses(host, cartId);
+  return cartId;
+}
+
+async function setRule(host: Host, cartId: string, rule: Record<string, unknown>, code?: string) {
+  const adjustment: Record<string, unknown> = { kind: 'discount', label: 'Ten off', rule };
+  if (code !== undefined) adjustment.code = code;
+  await host.callHandler('cart', 'setAdjustments', {
+    cart_id: cartId,
+    source: 'promotion',
+    adjustments: [adjustment],
+  } as never);
+}
+
+async function snapOf(host: Host, cartId: string): Promise<DiscountSnap> {
+  return (await host.callHandler('cart', 'snapshot', { cart_id: cartId })) as DiscountSnap;
+}
+
+describe('rule-based discounts reduce the taxable base', () => {
+  test('a percentage rule lowers tax on an exclusive line', async () => {
+    await withCommerce(async (host) => {
+      await putUsRate(host);
+      const variantId = await seedVariant(host, 'DSC-EX', '10000', { requires_shipping: false });
+      const cartId = await cartWithLine(host, variantId, 1);
+      await setRule(host, cartId, { type: 'percentage', bps: 1000 });
+      const snap = await snapOf(host, cartId);
+      assert.equal(snap.tax, '900');
+      assert.equal(snap.subtotal, '10000');
+      assert.equal(snap.discount_total, '1000');
+      assert.equal(snap.total, '9900');
+    });
+  });
+
+  test('a percentage rule lowers tax on an inclusive line', async () => {
+    await withCommerce(async (host) => {
+      await putUsRate(host);
+      const variantId = await seedVariant(host, 'DSC-IN', '1000', { includes_tax: true, requires_shipping: false });
+      const cartId = await cartWithLine(host, variantId, 1);
+      await setRule(host, cartId, { type: 'percentage', bps: 1000 });
+      const snap = await snapOf(host, cartId);
+      assert.equal(snap.tax, '82');
+      assert.equal(snap.lines[0]?.net, '918');
+      assert.equal(snap.discount_total, '100');
+      assert.equal(snap.total, '900');
+    });
+  });
+
+  test('a full discount sends a zero amount to the tax slot', async () => {
+    await withCommerce(async (host) => {
+      await putUsRate(host);
+      const variantId = await seedVariant(host, 'DSC-FULL', '2500', { requires_shipping: false });
+      const cartId = await cartWithLine(host, variantId, 2);
+      await setRule(host, cartId, { type: 'percentage', bps: 10000 });
+      const snap = await snapOf(host, cartId);
+      assert.equal(snap.tax, '0');
+      assert.equal(snap.discount_total, '5000');
+      assert.equal(snap.total, '0');
+    });
+  });
+
+  test('a free shipping rule removes the shipping cost and leaves item prices alone', async () => {
+    await withCommerce(async (host) => {
+      const variantId = await seedVariant(host, 'DSC-SHIP', '1000');
+      const optionId = await seedShipping(host);
+      const cartId = await cartWithLine(host, variantId, 1);
+      const shipped = await host.callRoute('cart', {
+        method: 'PUT',
+        path: `/carts/${cartId}/shipping`,
+        params: { id: cartId },
+        query: {},
+        headers: {},
+        body: { option_id: optionId },
+      });
+      assert.equal(shipped.status, 200, JSON.stringify(shipped.body));
+      const before = await snapOf(host, cartId);
+      assert.equal(before.shipping, '500');
+      await setRule(host, cartId, { type: 'free_shipping' });
+      const after = await snapOf(host, cartId);
+      assert.equal(after.discount_total, before.shipping);
+      assert.equal(after.subtotal, before.subtotal);
+      assert.equal(after.shipping_tax, '0');
+      assert.equal(BigInt(after.total), BigInt(before.total) - BigInt(before.shipping) - BigInt(before.shipping_tax));
+    });
+  });
+
+  test('the discount follows a quantity change', async () => {
+    await withCommerce(async (host) => {
+      const variantId = await seedVariant(host, 'DSC-QTY', '1000', { requires_shipping: false });
+      const cartId = await cartWithLine(host, variantId, 1);
+      await setRule(host, cartId, { type: 'percentage', bps: 1000 });
+      assert.equal((await snapOf(host, cartId)).discount_total, '100');
+      const put = await host.callRoute('cart', {
+        method: 'PUT',
+        path: `/carts/${cartId}/lines/${variantId}`,
+        params: { id: cartId, variant_id: variantId },
+        query: {},
+        headers: {},
+        body: { quantity: 3 },
+      });
+      assert.equal(put.status, 200, JSON.stringify(put.body));
+      const snap = await snapOf(host, cartId);
+      assert.equal(snap.subtotal, '3000');
+      assert.equal(snap.discount_total, '300');
+    });
+  });
+
+  test('a rule below its minimum subtotal gives no discount', async () => {
+    await withCommerce(async (host) => {
+      const variantId = await seedVariant(host, 'DSC-MIN', '1000', { requires_shipping: false });
+      const cartId = await cartWithLine(host, variantId, 1);
+      await setRule(host, cartId, { type: 'percentage', bps: 1000, min_subtotal: '5000' }, 'BIGSPEND');
+      const snap = await snapOf(host, cartId);
+      assert.equal(snap.discount_total, '0');
+      assert.equal(snap.discount_code, null);
+      assert.equal(snap.total, '1000');
+      assert.deepEqual(snap.adjustments, []);
+    });
+  });
+
+  test('a legacy amount-only discount still applies after tax', async () => {
+    await withCommerce(async (host) => {
+      await putUsRate(host);
+      const variantId = await seedVariant(host, 'DSC-LEG', '10000', { requires_shipping: false });
+      const cartId = await cartWithLine(host, variantId, 1);
+      await host.callHandler('cart', 'setAdjustments', {
+        cart_id: cartId,
+        source: 'manual',
+        adjustments: [{ kind: 'discount', label: 'Goodwill', amount: '1000' }],
+      } as never);
+      const snap = await snapOf(host, cartId);
+      assert.equal(snap.tax, '1000');
+      assert.equal(snap.discount_total, '1000');
+      assert.equal(snap.total, '10000');
+      assert.equal(snap.discount_code, null);
+    });
+  });
+
+  test('the snapshot carries the discount code and total for orders', async () => {
+    await withCommerce(async (host) => {
+      const variantId = await seedVariant(host, 'DSC-CODE', '2000', { requires_shipping: false });
+      const cartId = await cartWithLine(host, variantId, 1);
+      await setRule(host, cartId, { type: 'percentage', bps: 1000 }, 'SAVE10');
+      const withCode = await snapOf(host, cartId);
+      assert.equal(withCode.discount_code, 'SAVE10');
+      assert.equal(withCode.discount_total, '200');
+      await host.callHandler('cart', 'setAdjustments', {
+        cart_id: cartId,
+        source: 'promotion',
+        adjustments: [],
+      } as never);
+      const cleared = await snapOf(host, cartId);
+      assert.equal(cleared.discount_code, null);
+      assert.equal(cleared.discount_total, '0');
+    });
+  });
+
+  test('set_adjustments rejects a rule on a surcharge, a code without a rule and a bad rule', async () => {
+    await withCommerce(async (host) => {
+      const variantId = await seedVariant(host, 'DSC-BAD', '1000', { requires_shipping: false });
+      const cartId = await cartWithLine(host, variantId, 1);
+      const cases: Array<Record<string, unknown>> = [
+        { kind: 'surcharge', label: 'x', rule: { type: 'percentage', bps: 100 } },
+        { kind: 'discount', label: 'x', amount: '100', code: 'SAVE10' },
+        { kind: 'discount', label: 'x', rule: { type: 'percentage', bps: 0 } },
+        { kind: 'discount', label: 'x', rule: { type: 'percentage', bps: 100 }, code: 'x'.repeat(51) },
+        { kind: 'discount', label: 'x' },
+      ];
+      for (const adjustment of cases) {
+        await assert.rejects(
+          () =>
+            host.callHandler('cart', 'setAdjustments', {
+              cart_id: cartId,
+              source: 'promotion',
+              adjustments: [adjustment],
+            } as never),
+          (error: { code?: string }) => error.code === 'bad_input',
+          JSON.stringify(adjustment),
+        );
+      }
+    });
   });
 });

@@ -35,7 +35,21 @@ Adding or updating a line calls `pricing.price_lines` for that variant and quant
 
 ## Record Adjustment Lines
 
-Other plugins manage cart adjustments exclusively through `set_adjustments`, which replaces all rows for one `source` on a cart. Each entry specifies `kind` (`discount` or `surcharge`), `label` (1 to 200 characters), and positive digit-string `amount`. `snapshot` applies adjustments after tax. Promotion rules, coupon codes, and percentage discounts are not built here.
+Other plugins manage cart adjustments exclusively through `set_adjustments`, which replaces all rows for one `source` on a cart. Each entry specifies `kind` (`discount` or `surcharge`), `label` (1 to 200 characters), and either a positive digit-string `amount` or a `rule`.
+
+An entry with only an `amount` is applied after tax, as before.
+
+A discount entry may carry a `rule` instead of an amount, plus an optional `code` (1 to 50 characters, allowed only with a rule). The cart stores the rule and evaluates it on every `snapshot`, so the discount follows quantity and line changes. A rule is one of:
+
+- `{ "type": "percentage", "bps": 1-10000 }`
+- `{ "type": "fixed", "amount": "<minor units>" }`
+- `{ "type": "free_shipping" }`
+
+Percentage and fixed rules may add `product_ids` (1 to 100) to limit them to those products. Every rule may add `min_subtotal` (it gives nothing while the line gross is below that amount) and `valid_until` (it gives nothing from that instant on).
+
+Rule-based discounts reduce the taxable base before tax. Each line's share is split by largest remainder, and the tax slot receives the line gross minus that share. Inclusive-price lines are split after the discount. Free shipping lowers the shipping amount sent to the tax slot. Rules run in order, and each one sees only what earlier rules left, so no line or shipping amount goes below zero. A rule that evaluates to zero is left out of the snapshot's `adjustments`.
+
+The snapshot reports `discount_total` and `discount_code`. The code is taken from the first rule that evaluated above zero, otherwise it is `null`. Orders read both fields at checkout. The storefront cart view shows `discount_total` and the `adjustments` (`kind`, `label`, `amount`) but not the code. Promotion definitions and code redemption live in the promotions plugin, not here.
 
 ## Compute Authoritative Totals
 
