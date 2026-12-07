@@ -1,6 +1,6 @@
 # Channel-scoped routing for slots.call
 
-- Status: draft
+- Status: accepted
 - Author: maintainers
 - Date: 2026-12-07
 - Affects: slot contract, host slot dispatch, test kit
@@ -78,3 +78,11 @@ Draft, started 2026-12-07. Waiting for the owner decision. No public release exi
 3. **Unscoped fallback.** A claim with no `scope_value` answers any channel nobody claims exactly. Accept, or should an unscoped claim answer only calls that carry no channel?
 4. **Unserved channel answers `not_found` from the host.** Today such a call reaches the plugin and comes back as the plugin's own `bad_input`. Accept the change in error code?
 5. **Named provider with a channel.** When the input has a channel, a named provider must be an exact or unscoped claimant for it, so an unscoped provider can be picked by name even when an exact claimant exists. Accept, or should a named provider be refused when an exact claimant for the channel exists and it is not that claimant?
+
+Accepted by the owner on 2026-12-07, exactly as drafted. Answers:
+
+1. Option (a): a call with no channel and no named provider goes to the first claimant in plugin list order. The `getStatus` input is not changed.
+2. Calls without a channel and without a provider reach the first claimant in plugin list order.
+3. A claim with no `scope_value` answers any channel nobody claims exactly.
+4. A channel no claimant serves answers `not_found` from the host.
+5. With a channel in the input, a named provider is accepted when it is an exact or an unscoped claimant for that channel.
