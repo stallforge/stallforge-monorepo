@@ -1,0 +1,35 @@
+{
+  "manifest_version": 0,
+  "name": "exchange-rate-manual",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "exchange-rate",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": ["data:own", "audit:write"],
+  "policies": [{ "resource": "exchange-rates", "operations": ["read", "write"] }],
+  "slots": [{ "slot": "exchange-rate", "mode": "exclusive" }],
+  "tables": [
+    {
+      "name": "exchange_rates",
+      "columns": [
+        { "name": "base_currency", "type": "text" },
+        { "name": "quote_currency", "type": "text" },
+        { "name": "rate", "type": "text" },
+        { "name": "as_of", "type": "text" }
+      ],
+      "unique": [["base_currency", "quote_currency", "as_of"]],
+      "indexes": [{ "columns": ["base_currency"] }]
+    }
+  ],
+  "routes": [
+    {
+      "method": "PUT",
+      "path": "/rates",
+      "handler": "putRate",
+      "policy": "exchange-rates:write",
+      "idempotency": "optional"
+    }
+  ]
+}
