@@ -1,9 +1,20 @@
 import type { Plain, PluginContext } from '#sdk';
-import { type Row, SUBSCRIBED_EVENTS, WEBHOOK_API_VERSION } from './pipeline.ts';
+import { nextSequence, type Row, SUBSCRIBED_EVENTS, WEBHOOK_API_VERSION } from './pipeline.ts';
 import { validateEndpointUrl } from './urls.ts';
 
 const MAX_ENDPOINTS_PER_STORE = 50;
 const ALLOWED_EVENTS: ReadonlySet<string> = new Set(SUBSCRIBED_EVENTS);
+const FINISHED_STATUSES: ReadonlySet<string> = new Set(['delivered', 'dead_letter', 'blocked', 'canceled']);
+const VALID_DELIVERY_STATUSES: ReadonlySet<string> = new Set([
+  'pending',
+  'sending',
+  'retry',
+  'delivered',
+  'dead_letter',
+  'blocked',
+  'held',
+  'canceled',
+]);
 
 function fail(code: string, message: string, details: Record<string, Plain> | null = null): Error {
   return Object.assign(new Error(message), { code, details });
@@ -287,4 +298,137 @@ export async function enableEndpoint(request: Record<string, Plain>, ctx: Plugin
   });
 
   return { status: 200, body: { endpoint: endpointView(endpoint), released } };
+}
+
+function deliveryView(row: Row): Record<string, Plain> {
+  return {
+    id: row.id,
+    endpoint_id: String(row.endpoint_id),
+    event_type: String(row.event_type),
+    sequence_number: Number(row.sequence_number),
+    status: String(row.status),
+    attempt: Number(row.attempt),
+    last_status_code: row.last_status_code === null ? null : Number(row.last_status_code),
+    last_error: row.last_error === null ? null : String(row.last_error),
+    replay_n: Number(row.replay_n),
+    created_at: row.created_at,
+    finished_at: row.finished_at === null ? null : String(row.finished_at),
+  };
+}
+
+export async function listDeliveries(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+  const query = asRecord(request.query) ?? {};
+  const limit = parseLimit(query.limit, 50);
+  const cursor = parseCursor(query.cursor);
+  const where: Record<string, string> = {};
+
+  if (query.endpoint_id !== undefined && query.endpoint_id !== '') {
+    where.endpoint_id = textOf(query.endpoint_id, 'endpoint_id');
+  }
+  if (query.status !== undefined && query.status !== '') {
+    const status = textOf(query.status, 'status');
+    if (!VALID_DELIVERY_STATUSES.has(status)) {
+      throw fail('bad_input', `invalid delivery status filter: ${status}`, { field: 'status' });
+    }
+    where.status = status;
+  }
+
+  const page = await ctx.sdk.data.list({
+    table: 'webhook_deliveries',
+    ...(Object.keys(where).length > 0 ? { where } : {}),
+    order_by: { column: 'id', direction: 'desc' },
+    limit,
+    cursor,
+  });
+
+  return {
+    status: 200,
+    body: {
+      items: page.items.map(deliveryView),
+      next_cursor: page.next_cursor,
+    },
+  };
+}
+
+async function highestReplayNumber(ctx: PluginContext, endpointId: string, eventKey: string): Promise<number> {
+  let maxReplay = 0;
+  let cursor: string | null = null;
+  do {
+    const page = await ctx.sdk.data.list({
+      table: 'webhook_deliveries',
+      where: { endpoint_id: endpointId, event_key: eventKey },
+      limit: 200,
+      cursor,
+    });
+    for (const row of page.items) {
+      const n = Number(row.replay_n);
+      if (n > maxReplay) maxReplay = n;
+    }
+    cursor = page.next_cursor;
+  } while (cursor !== null);
+  return maxReplay;
+}
+
+export async function replayDelivery(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+  const params = asRecord(request.params) ?? {};
+  const id = textOf(params.id, 'id');
+  const original = await ctx.sdk.data.get({ table: 'webhook_deliveries', id });
+
+  if (!FINISHED_STATUSES.has(String(original.status))) {
+    throw fail('conflict', 'only finished deliveries can be replayed', {
+      reason: 'delivery_not_finished',
+      status: String(original.status),
+    });
+  }
+
+  const endpointId = String(original.endpoint_id);
+  let endpoint: Row;
+  try {
+    endpoint = await ctx.sdk.data.get({ table: 'webhook_endpoints', id: endpointId });
+  } catch (err) {
+    if ((err as { code?: string }).code === 'not_found') {
+      throw fail('conflict', 'webhook endpoint no longer exists', { reason: 'endpoint_missing' });
+    }
+    throw err;
+  }
+  if (endpoint.active !== true) {
+    throw fail('conflict', 'cannot replay delivery for a disabled endpoint', { reason: 'endpoint_disabled' });
+  }
+
+  const eventKey = String(original.event_key);
+  for (let tries = 0; tries < 8; tries += 1) {
+    const replayN = (await highestReplayNumber(ctx, endpointId, eventKey)) + 1;
+    const sequenceNumber = await nextSequence(ctx.sdk, endpointId);
+    const nowIso = new Date().toISOString();
+    try {
+      const created = await ctx.sdk.data.insert({
+        table: 'webhook_deliveries',
+        row: {
+          endpoint_id: endpointId,
+          event_key: eventKey,
+          replay_n: replayN,
+          event_type: String(original.event_type),
+          event_time: String(original.event_time),
+          payload: original.payload as Plain,
+          sequence_number: sequenceNumber,
+          status: 'pending',
+          attempt: 0,
+          next_attempt_at: nowIso,
+          last_status_code: null,
+          last_error: null,
+          finished_at: null,
+        },
+      });
+      await ctx.sdk.audit.record({
+        action: 'webhook.delivery_replayed',
+        target: created.id,
+        details: { source_delivery_id: original.id, replay_n: replayN },
+      });
+      return { status: 201, body: { delivery: deliveryView(created) } };
+    } catch (err) {
+      if ((err as { code?: string }).code === 'conflict') continue;
+      throw err;
+    }
+  }
+  throw fail('conflict', 'could not allocate a unique replay attempt', { reason: 'replay_conflict' });
 }

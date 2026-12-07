@@ -73,7 +73,7 @@ async function waitForMigrateDone(call, token) {
   return final;
 }
 
-function bootOptions({ dataDir, imageDir, masterKey, clock, fetchImpl }) {
+function bootOptions({ dataDir, imageDir, masterKey, clock, fetchImpl, network }) {
   return {
     dir: dataDir,
     env: {
@@ -87,8 +87,12 @@ function bootOptions({ dataDir, imageDir, masterKey, clock, fetchImpl }) {
     ...(typeof clock === 'function' ? { clock } : {}),
     createLoader: (context) =>
       createKernelLoader(context, {
-        // A test may answer plugin outbound calls with its own fake provider.
-        network: { allowLoopback: true, ...(typeof fetchImpl === 'function' ? { fetchImpl } : {}) },
+        // A test may answer plugin outbound calls with its own fake provider or custom egress seams.
+        network: {
+          allowLoopback: true,
+          ...(typeof fetchImpl === 'function' ? { fetchImpl } : {}),
+          ...(network && typeof network === 'object' ? network : {}),
+        },
         backend: context.backend,
         hostOptions: context.hostOptions,
         scope: context.scope,
@@ -164,7 +168,14 @@ export async function bootCommerce(t, options = {}) {
   const startKernel = async () => {
     const started = await boot(
       t,
-      bootOptions({ dataDir, imageDir, masterKey, clock: options.clock, fetchImpl: options.fetchImpl }),
+      bootOptions({
+        dataDir,
+        imageDir,
+        masterKey,
+        clock: options.clock,
+        fetchImpl: options.fetchImpl,
+        network: options.network,
+      }),
     );
     live = started;
     return started;
@@ -242,7 +253,15 @@ export async function bootCommerce(t, options = {}) {
   }
 
   async function runJob(plugin, service, input = null) {
-    return callService(plugin, service, input);
+    const manifest = live.kernel.loader.core.manifestOf(plugin);
+    if (manifest === null) throw new Error(`plugin ${plugin} is not attached`);
+    if ((manifest.services ?? []).some((item) => item.name === service)) {
+      return callService(plugin, service, input);
+    }
+    if ((manifest.jobs ?? []).some((item) => item.id === service)) {
+      return live.kernel.loader.host.jobs.runJob(plugin, service);
+    }
+    throw new Error(`service or job ${service} is not declared by ${plugin}`);
   }
 
   async function restart() {

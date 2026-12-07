@@ -1,6 +1,14 @@
 import type { Plain, PluginContext, PluginModule } from '#sdk';
-import { deliverDue, fanOut, handlerName, SUBSCRIBED_EVENTS } from './pipeline.ts';
-import { createEndpoint, deleteEndpoint, enableEndpoint, listEndpoints, updateEndpoint } from './routes.ts';
+import { deliverDue, fanOut, handlerName, purgeDeliveries, SUBSCRIBED_EVENTS } from './pipeline.ts';
+import {
+  createEndpoint,
+  deleteEndpoint,
+  enableEndpoint,
+  listDeliveries,
+  listEndpoints,
+  replayDelivery,
+  updateEndpoint,
+} from './routes.ts';
 
 function asRecord(input: Plain): Record<string, Plain> {
   if (input !== null && typeof input === 'object' && !Array.isArray(input)) {
@@ -32,12 +40,14 @@ export const handlers = {
   async deliverJob(_input: Plain, ctx: PluginContext): Promise<Plain> {
     return deliverDue(ctx.sdk);
   },
-  async purgeJob(_input: Plain, _ctx: PluginContext): Promise<Plain> {
-    return { purged: 0 };
+  async purgeJob(_input: Plain, ctx: PluginContext): Promise<Plain> {
+    return purgeDeliveries(ctx.sdk);
   },
   createEndpoint,
   listEndpoints,
   updateEndpoint,
   deleteEndpoint,
   enableEndpoint,
+  listDeliveries,
+  replayDelivery,
 };

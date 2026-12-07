@@ -127,6 +127,19 @@
       "handler": "enableEndpoint",
       "policy": "webhooks:write",
       "idempotency": "required"
+    },
+    {
+      "method": "GET",
+      "path": "/deliveries",
+      "handler": "listDeliveries",
+      "policy": "webhooks:read"
+    },
+    {
+      "method": "POST",
+      "path": "/deliveries/:id/replay",
+      "handler": "replayDelivery",
+      "policy": "webhooks:write",
+      "idempotency": "required"
     }
   ]
 }

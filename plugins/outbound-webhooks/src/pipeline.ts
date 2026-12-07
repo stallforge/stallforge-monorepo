@@ -17,6 +17,9 @@ export function handlerName(event: string): string {
 }
 
 const LEASE_MS = 60_000;
+export const RETRY_DELAYS_MINUTES = [1, 5, 15, 60, 180, 360, 720] as const;
+export const MAX_ATTEMPTS = RETRY_DELAYS_MINUTES.length + 1;
+const BLOCKING_CODES = new Set(['network_address_denied', 'network_domain_denied', 'bad_url']);
 
 export function canonicalJson(value: Plain): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -233,16 +236,7 @@ export async function attemptDelivery(sdk: Sdk, delivery: Row, now: Date): Promi
       response: 'text',
     });
   } catch (err) {
-    const code = (err as { code?: unknown } | null)?.code;
-    return recordFailure(
-      sdk,
-      endpoint,
-      delivery,
-      attempt,
-      now,
-      typeof code === 'string' ? code : 'network_failed',
-      null,
-    );
+    return recordFailure(sdk, endpoint, delivery, attempt, now, effectiveErrorCode(err), null);
   }
   if (res.status >= 200 && res.status < 300) {
     await sdk.data.adjust({
@@ -262,15 +256,114 @@ export async function attemptDelivery(sdk: Sdk, delivery: Row, now: Date): Promi
   return recordFailure(sdk, endpoint, delivery, attempt, now, `http_${res.status}`, res.status);
 }
 
-// Stub replaced once retry scheduling, blocking, and dead-letter handling are wired.
+function effectiveErrorCode(err: unknown): string {
+  const record = (err as { code?: unknown; details?: { reason?: unknown } | null } | null) ?? null;
+  const code = typeof record?.code === 'string' && /^[a-z0-9_]+$/.test(record.code) ? record.code : 'network_failed';
+  if (code === 'bad_input' && record?.details?.reason === 'bad_url') return 'bad_url';
+  return code;
+}
+
+function disableReasonFor(code: string): string {
+  if (code === 'network_address_denied') return 'address_denied';
+  if (code === 'network_domain_denied') return 'domain_denied';
+  return code;
+}
+
 async function recordFailure(
-  _sdk: Sdk,
-  _endpoint: Row,
-  _delivery: Row,
-  _attempt: number,
-  _now: Date,
+  sdk: Sdk,
+  endpoint: Row,
+  delivery: Row,
+  attempt: number,
+  now: Date,
   code: string,
-  _status: number | null,
+  status: number | null,
 ): Promise<boolean> {
-  throw new Error(`unmapped outcome: ${code}`);
+  const nowIso = now.toISOString();
+  if (BLOCKING_CODES.has(code)) {
+    await sdk.data.adjust({
+      table: 'webhook_deliveries',
+      id: delivery.id,
+      set: {
+        status: 'blocked',
+        attempt,
+        last_error: code,
+        last_status_code: null,
+        finished_at: nowIso,
+        next_attempt_at: null,
+      },
+    });
+    await disableEndpoint(sdk, endpoint, disableReasonFor(code));
+    return true;
+  }
+  if (attempt >= MAX_ATTEMPTS) {
+    await sdk.data.adjust({
+      table: 'webhook_deliveries',
+      id: delivery.id,
+      set: {
+        status: 'dead_letter',
+        attempt,
+        last_error: code,
+        last_status_code: status,
+        finished_at: nowIso,
+        next_attempt_at: null,
+      },
+    });
+    await disableEndpoint(sdk, endpoint, 'delivery_dead_lettered');
+    return true;
+  }
+  const delayMs = RETRY_DELAYS_MINUTES[attempt - 1] * 60_000;
+  await sdk.data.adjust({
+    table: 'webhook_deliveries',
+    id: delivery.id,
+    set: {
+      status: 'retry',
+      attempt,
+      last_error: code,
+      last_status_code: status,
+      next_attempt_at: new Date(now.getTime() + delayMs).toISOString(),
+    },
+  });
+  return true;
+}
+
+export async function disableEndpoint(sdk: Sdk, endpoint: Row, reason: string): Promise<void> {
+  for (let tries = 0; tries < 2; tries += 1) {
+    const fresh = await sdk.data.get({ table: 'webhook_endpoints', id: endpoint.id });
+    if (fresh.active !== true) return;
+    try {
+      await sdk.data.update({
+        table: 'webhook_endpoints',
+        id: fresh.id,
+        expected_version: fresh.version,
+        patch: { active: false, disabled_at: new Date().toISOString(), disabled_reason: reason },
+      });
+    } catch (err) {
+      if ((err as { code?: string }).code === 'version_conflict') continue;
+      throw err;
+    }
+    await sdk.events.emit('webhook.endpoint_disabled', { endpoint_id: fresh.id, reason });
+    await sdk.audit.record({ action: 'webhook.endpoint_disabled', target: fresh.id, details: { reason } });
+    return;
+  }
+}
+
+export async function purgeDeliveries(sdk: Sdk, now = new Date()): Promise<Record<string, number>> {
+  const configured = Number(await sdk.settings.get('retention_days'));
+  const days = Math.min(3650, Math.max(1, Number.isFinite(configured) && configured > 0 ? Math.floor(configured) : 30));
+  const cutoff = new Date(now.getTime() - days * 86_400_000).toISOString();
+  const counts: Record<string, number> = {};
+  for (const status of ['delivered', 'dead_letter', 'blocked', 'canceled']) {
+    const page = await sdk.data.list({
+      table: 'webhook_deliveries',
+      where: { status, finished_at: { lte: cutoff } },
+      limit: 50,
+    });
+    if (page.items.length > 0) {
+      await sdk.data.batch({
+        operations: page.items.map((row) => ({ op: 'delete' as const, table: 'webhook_deliveries', id: row.id })),
+      });
+    }
+    counts[status] = page.items.length;
+  }
+  return counts;
 }
