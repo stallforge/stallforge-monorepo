@@ -11,7 +11,7 @@
   "dependencies": [
     { "plugin": "catalog", "range": "^0.1.0" },
     { "plugin": "pricing", "range": "^0.1.0" },
-    { "plugin": "customers", "range": "^0.1.0" }
+    { "plugin": "customers", "range": "^0.2.0" }
   ],
   "settings": [
     {

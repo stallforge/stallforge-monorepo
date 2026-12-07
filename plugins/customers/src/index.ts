@@ -14,6 +14,16 @@ import {
   textOf,
 } from './common.ts';
 import { anonymizeCustomerRows, PLUGIN_NAME } from './erasure.ts';
+import {
+  anonymizeCustomerService,
+  createCustomerService,
+  deleteAddressService,
+  findByEmailService,
+  getCustomerService,
+  listAddressesService,
+  saveAddressService,
+  updateCustomerService,
+} from './services.ts';
 
 // biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
 export default {
@@ -228,4 +238,13 @@ export const handlers = {
     });
     return { completed: true };
   },
+
+  createCustomerService,
+  getCustomerService,
+  findByEmailService,
+  updateCustomerService,
+  listAddressesService,
+  saveAddressService,
+  deleteAddressService,
+  anonymizeCustomerService,
 };
