@@ -1,0 +1,35 @@
+{
+  "name": "customers",
+  "tables": [
+    {
+      "name": "customers",
+      "columns": [
+        { "name": "email", "type": "text" },
+        { "name": "first_name", "type": "text", "nullable": true },
+        { "name": "last_name", "type": "text", "nullable": true },
+        { "name": "phone", "type": "text", "nullable": true },
+        { "name": "status", "type": "text" }
+      ],
+      "unique": [["email"]],
+      "indexes": [{ "columns": ["status"] }]
+    },
+    {
+      "name": "addresses",
+      "columns": [
+        { "name": "customer_id", "type": "text" },
+        { "name": "first_name", "type": "text" },
+        { "name": "last_name", "type": "text" },
+        { "name": "company", "type": "text", "nullable": true },
+        { "name": "line1", "type": "text" },
+        { "name": "line2", "type": "text", "nullable": true },
+        { "name": "city", "type": "text" },
+        { "name": "region", "type": "text", "nullable": true },
+        { "name": "postal_code", "type": "text" },
+        { "name": "country", "type": "text" },
+        { "name": "phone", "type": "text", "nullable": true },
+        { "name": "formatted", "type": "text" }
+      ],
+      "indexes": [{ "columns": ["customer_id"] }]
+    }
+  ]
+}
