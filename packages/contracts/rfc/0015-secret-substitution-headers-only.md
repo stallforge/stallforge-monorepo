@@ -1,6 +1,6 @@
 # Secret placeholders are filled in request headers only
 
-- Status: draft
+- Status: accepted
 - Author: maintainers
 - Date: 2026-12-07
 - Affects: SDK surface (host network area), test kit
@@ -89,3 +89,9 @@ Draft, started 2026-12-07. Waiting for the owner decision. Open questions:
 1. **Silent pass-through.** A placeholder in a body or URL goes out as literal text with no error and no log line, so a plugin author who expected a fill sees only the provider's rejection. Accept, or log a warning line (without the value) when a body or URL contains placeholder text?
 2. **Customer text in header values.** A plugin that copies customer text into a header value (for example a reference or subject header) still gets that text filled, so the leak this RFC closes for bodies stays open for such headers. Accept and document "never put untrusted text in a header value", or limit filling to an allow-list of header names, or to header values that consist of nothing but one optional scheme word and the placeholder?
 3. **Providers that need the key in the body or URL.** After this change such a provider cannot be used with a host-held secret. Accept that limit for now?
+
+Accepted by the owner on 2026-12-07. Answers:
+
+1. A placeholder in a body or URL goes out as literal text with no error and no log line.
+2. Header filling stays as drafted, with no allow-list of header names and no rule on the shape of a value. The host network docs state that untrusted text must never go into a header value.
+3. A provider that needs the key in the body or URL cannot be used with a host-held secret for now.
