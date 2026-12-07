@@ -1,0 +1,143 @@
+{
+  "manifest_version": 0,
+  "name": "media",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "media",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": false,
+  "capabilities": ["data:own", "settings:read", "crypto:use", "slots:call", "audit:write", "jobs:register"],
+  "settings": [
+    {
+      "key": "allowed_types",
+      "type": "string",
+      "label": "Allowed MIME types, comma separated",
+      "default": "image/jpeg,image/png,image/webp,image/gif"
+    },
+    {
+      "key": "max_bytes",
+      "type": "number",
+      "label": "Maximum file size in bytes",
+      "default": 10485760
+    },
+    {
+      "key": "signing_key",
+      "type": "secret",
+      "label": "Key that signs private file links",
+      "required": true
+    },
+    {
+      "key": "signed_url_ttl_seconds",
+      "type": "number",
+      "label": "Default private link lifetime in seconds",
+      "default": 3600
+    },
+    {
+      "key": "upload_ttl_seconds",
+      "type": "number",
+      "label": "Seconds an unfinished upload stays open",
+      "default": 3600
+    },
+    {
+      "key": "variant_widths",
+      "type": "string",
+      "label": "Variant widths in pixels, comma separated",
+      "default": "320,640,1280"
+    },
+    {
+      "key": "variant_format",
+      "type": "enum",
+      "label": "Variant image format",
+      "values": ["webp", "jpeg", "png"],
+      "default": "webp"
+    }
+  ],
+  "policies": [{ "resource": "assets", "operations": ["read", "write"] }],
+  "jobs": [{ "id": "sweep-uploads", "handler": "sweepUploads", "every_ms": 3600000 }],
+  "tables": [
+    {
+      "name": "uploads",
+      "columns": [
+        { "name": "storage_upload_id", "type": "text", "nullable": true },
+        { "name": "is_private", "type": "boolean" },
+        { "name": "content_type", "type": "text", "nullable": true },
+        { "name": "received", "type": "integer" },
+        { "name": "status", "type": "text" }
+      ],
+      "indexes": [{ "columns": ["status"] }]
+    },
+    {
+      "name": "assets",
+      "columns": [
+        { "name": "storage_path", "type": "text" },
+        { "name": "content_type", "type": "text" },
+        { "name": "size", "type": "integer" },
+        { "name": "etag", "type": "text" },
+        { "name": "is_private", "type": "boolean" },
+        { "name": "alt_text", "type": "text", "nullable": true },
+        { "name": "width", "type": "integer", "nullable": true },
+        { "name": "height", "type": "integer", "nullable": true },
+        { "name": "variant_status", "type": "text", "nullable": true }
+      ],
+      "indexes": [{ "columns": ["is_private"] }]
+    },
+    {
+      "name": "variants",
+      "columns": [
+        { "name": "asset_id", "type": "text" },
+        { "name": "name", "type": "text" },
+        { "name": "storage_path", "type": "text" },
+        { "name": "content_type", "type": "text" },
+        { "name": "size", "type": "integer" },
+        { "name": "width", "type": "integer", "nullable": true },
+        { "name": "height", "type": "integer", "nullable": true }
+      ],
+      "unique": [["asset_id", "name"]],
+      "indexes": [{ "columns": ["asset_id"] }]
+    },
+    {
+      "name": "file_meta",
+      "columns": [
+        { "name": "file_id", "type": "text" },
+        { "name": "alt_text", "type": "text", "nullable": true },
+        { "name": "width", "type": "integer", "nullable": true },
+        { "name": "height", "type": "integer", "nullable": true }
+      ],
+      "unique": [["file_id"]]
+    }
+  ],
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/uploads",
+      "handler": "beginUpload",
+      "policy": "assets:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "POST",
+      "path": "/uploads/:id/chunks",
+      "handler": "writeChunk",
+      "policy": "assets:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "POST",
+      "path": "/uploads/:id/complete",
+      "handler": "completeUpload",
+      "policy": "assets:write",
+      "idempotency": "optional"
+    },
+    { "method": "DELETE", "path": "/uploads/:id", "handler": "abortUpload", "policy": "assets:write" },
+    { "method": "GET", "path": "/assets/:id/signed-url", "handler": "signedUrl", "policy": "assets:read" },
+    {
+      "method": "GET",
+      "path": "/content/:id",
+      "handler": "serveContent",
+      "policy": "publishable",
+      "embed": true,
+      "public_fields": "content-fields.json"
+    }
+  ]
+}

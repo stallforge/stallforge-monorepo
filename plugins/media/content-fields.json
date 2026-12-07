@@ -1,0 +1,3 @@
+{
+  "allow": ["content_base64", "content_type", "size", "etag", "offset", "next_offset"]
+}

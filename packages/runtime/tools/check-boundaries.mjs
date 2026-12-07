@@ -129,6 +129,16 @@ export function checkCorePlugins(root) {
   return { violations, files };
 }
 
+/**
+ * True when source quotes the plugin name as a value, or hard-codes /plugins/<name>.
+ * Path segments such as /media/uploads or ../media/media.routes.mjs do not count: those name a
+ * feature area or a module path, not the plugin folder.
+ */
+function namesPlugin(text, name) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`['"\`]${escaped}['"\`]`).test(text) || new RegExp(`/plugins/${escaped}(?:/|['"\`])`).test(text);
+}
+
 /** The core names no plugin: no string in src equals a plugin folder name, the fake payment plugin or a reference plugin. */
 export function checkNoPluginNames(root) {
   const names = new Set(['fake-payment']);
@@ -140,9 +150,7 @@ export function checkNoPluginNames(root) {
   for (const file of listSourceFiles(root, 'src')) {
     const text = readStripped(root, file);
     for (const name of names) {
-      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      if (name.length >= 3 && new RegExp(`['"\`/]${escaped}['"\`/]`).test(text))
-        violations.push(`${file}: names the plugin ${name}`);
+      if (name.length >= 3 && namesPlugin(text, name)) violations.push(`${file}: names the plugin ${name}`);
     }
     if (/['"`]ref-[a-z][a-z-]*['"`]/.test(text)) violations.push(`${file}: names a reference plugin`);
   }
@@ -170,8 +178,7 @@ export function checkNoPluginFolderLiterals(monorepoRoot) {
       const text = stripComments(fs.readFileSync(file, 'utf8'));
       const relative = path.relative(monorepoRoot, file).split(path.sep).join('/');
       for (const name of names) {
-        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        if (name.length >= 3 && new RegExp(`['"\`/]${escaped}['"\`/]`).test(text))
+        if (name.length >= 3 && namesPlugin(text, name))
           violations.push(`${relative}: names the plugin folder ${name}`);
       }
     }
