@@ -1,4 +1,5 @@
 import type { PluginModule } from '#sdk';
+import { deleteAsset, getAsset, getStoreFileMeta, listAssets, putFileMeta, updateAsset } from './assets.ts';
 import { serveContent, signedUrl } from './content.ts';
 import { abortUpload, beginUpload, completeUpload, sweepUploads, writeChunk } from './uploads.ts';
 
@@ -14,6 +15,12 @@ export const handlers = {
   completeUpload,
   abortUpload,
   sweepUploads,
+  listAssets,
+  getAsset,
+  updateAsset,
+  deleteAsset,
   signedUrl,
+  putFileMeta,
+  getStoreFileMeta,
   serveContent,
 };

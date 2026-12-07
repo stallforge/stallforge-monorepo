@@ -130,7 +130,31 @@
       "idempotency": "optional"
     },
     { "method": "DELETE", "path": "/uploads/:id", "handler": "abortUpload", "policy": "assets:write" },
+    { "method": "GET", "path": "/assets", "handler": "listAssets", "policy": "assets:read" },
+    { "method": "GET", "path": "/assets/:id", "handler": "getAsset", "policy": "assets:read" },
+    {
+      "method": "PUT",
+      "path": "/assets/:id",
+      "handler": "updateAsset",
+      "policy": "assets:write",
+      "idempotency": "optional"
+    },
+    { "method": "DELETE", "path": "/assets/:id", "handler": "deleteAsset", "policy": "assets:write" },
     { "method": "GET", "path": "/assets/:id/signed-url", "handler": "signedUrl", "policy": "assets:read" },
+    {
+      "method": "PUT",
+      "path": "/files/:file_id/meta",
+      "handler": "putFileMeta",
+      "policy": "assets:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/store/files/:file_id/meta",
+      "handler": "getStoreFileMeta",
+      "policy": "publishable",
+      "public_fields": "public-fields.json"
+    },
     {
       "method": "GET",
       "path": "/content/:id",

@@ -12,6 +12,7 @@
     "src",
     "plugin.json",
     "content-fields.json",
+    "public-fields.json",
     "README.md"
   ],
   "imports": {
