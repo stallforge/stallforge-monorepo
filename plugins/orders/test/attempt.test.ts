@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { afterEach, describe, test } from 'node:test';
 import { completeAttempt, startAttempt } from '../src/attempt.ts';
 import { setKillAfter } from '../src/checkout.ts';
@@ -359,6 +360,50 @@ describe('completeAttempt', () => {
     assert.equal(result.state === 'failed' && result.code, 'card_declined');
     assert.equal((await attemptRow(s)).state, 'failed');
     assert.equal(s.stock.holds.get('att-1'), 'released');
+  });
+
+  test('stores email_normalized, email_hash and discount columns on checkout, and empties when absent', async () => {
+    const withDiscount = stubCtx();
+    const originalSnapshot = withDiscount.sdk.plugins.call.bind(withDiscount.sdk.plugins);
+    withDiscount.sdk.plugins.call = async (request) => {
+      const answer = await originalSnapshot(request);
+      if (request.plugin === 'cart' && request.service === 'snapshot') {
+        return {
+          ...(answer as Record<string, unknown>),
+          email: '  Buyer@Example.TEST  ',
+          discount_total: '150',
+          discount_code: 'WELCOME',
+        };
+      }
+      return answer;
+    };
+    await startAttempt(withDiscount.sdk, start);
+    const placed = await completeAttempt(withDiscount.sdk, browser);
+    assert.equal(placed.state, 'placed');
+    const row = (await withDiscount.rows('orders'))[0];
+    const expectedHash = createHash('sha256').update('buyer@example.test').digest('hex');
+    assert.equal(row.email_normalized, 'buyer@example.test');
+    assert.equal(row.email_hash, expectedHash);
+    assert.equal(row.discount_total, '150');
+    assert.equal(row.discount_code, 'WELCOME');
+
+    const empty = stubCtx();
+    const originalEmpty = empty.sdk.plugins.call.bind(empty.sdk.plugins);
+    empty.sdk.plugins.call = async (request) => {
+      const answer = await originalEmpty(request);
+      if (request.plugin === 'cart' && request.service === 'snapshot') {
+        return { ...(answer as Record<string, unknown>), email: null };
+      }
+      return answer;
+    };
+    await startAttempt(empty.sdk, start);
+    const placedEmpty = await completeAttempt(empty.sdk, browser);
+    assert.equal(placedEmpty.state, 'placed');
+    const emptyRow = (await empty.rows('orders'))[0];
+    assert.equal(emptyRow.email_normalized, '');
+    assert.equal(emptyRow.email_hash, '');
+    assert.equal(emptyRow.discount_total, null);
+    assert.equal(emptyRow.discount_code, null);
   });
 });
 

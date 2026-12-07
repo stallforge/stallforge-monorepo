@@ -17,6 +17,7 @@ import { purgeTestOrders } from './numbering.ts';
 import { captureOnFulfillment, captureOrder, paymentEvent, refundOrder } from './payments.ts';
 import { onProviderEvent } from './provider-events.ts';
 import { reconcileCheckouts } from './reconcile.ts';
+import { getOrderForCustomer, listByCustomer } from './services.ts';
 import { actorOf, listAll, type OrdersSdk, parseTransitionBody, STATE_COLUMN, transitionOrder } from './transitions.ts';
 import type { CheckoutSdk } from './types.ts';
 
@@ -273,5 +274,13 @@ export const handlers = {
     const orderId = textOf(params.id, 'id');
     await deleteDraft(ctx.sdk as unknown as OrdersSdk, { id: orderId });
     return { status: 200, body: { deleted: true } };
+  },
+
+  async getOrderForCustomerService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return getOrderForCustomer(ctx.sdk as unknown as OrdersSdk, input);
+  },
+
+  async listByCustomerService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return listByCustomer(ctx.sdk as unknown as OrdersSdk, input);
   },
 };

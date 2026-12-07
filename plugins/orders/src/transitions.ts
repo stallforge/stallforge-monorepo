@@ -29,6 +29,7 @@ export type OrdersSdk = {
   states: { check(input: { dimension: string; from: string; to: string }): Promise<{ allowed: true }> };
   slots: { call(input: { slot: string; handler: string; input: Plain; provider?: string }): Promise<Plain> };
   plugins: { call(input: { plugin: string; service: string; input: Plain }): Promise<Plain> };
+  crypto: { sha256(input: { data_text: string }): Promise<string> };
 };
 
 export const DIMENSIONS = ['order', 'payment', 'fulfillment', 'return'] as const;

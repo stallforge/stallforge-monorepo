@@ -1,5 +1,6 @@
 // In-memory SDK double for orders unit tests. Data uses the contract reference store so
 // version_is preconditions and batches match the real host semantics.
+import { createHash } from 'node:crypto';
 import { createReferenceStore } from '#contracts/src/data-api/reference-store.mjs';
 import { createReferenceNumbers } from '#contracts/src/numbers/reference-series.mjs';
 import type { OrdersSdk, Row } from '../../src/transitions.ts';
@@ -7,7 +8,12 @@ import type { OrdersSdk, Row } from '../../src/transitions.ts';
 type Fn = (input: Record<string, unknown>) => unknown | Promise<unknown>;
 type Manifest = {
   name: string;
-  tables?: { name: string; columns: { name: string; type: string; nullable?: boolean }[]; unique?: string[][] }[];
+  tables?: {
+    name: string;
+    columns: { name: string; type: string; nullable?: boolean }[];
+    unique?: string[][];
+    indexes?: { columns: string[] }[];
+  }[];
   settings?: { key: string; default?: string | number | boolean }[];
   states?: Record<string, { add?: string[]; transitions?: { from: string; to: string }[] }>;
 };
@@ -40,6 +46,7 @@ export function memorySdk(options: {
   const numbers = createReferenceNumbers();
   for (const def of options.seriesDefs ?? []) numbers.define(SCOPE, def);
   const emitted: { name: string; payload: unknown }[] = [];
+  const subscriptions: { name: string; handler: string }[] = [];
   const audit: { action: string; target?: string; details?: unknown }[] = [];
   const calls: { kind: 'slot' | 'service'; target: string; name: string; input: unknown }[] = [];
   const orderWrites: { op: string; via?: string }[] = [];
@@ -90,6 +97,10 @@ export function memorySdk(options: {
         emitted.push({ name, payload });
         return { delivered: 0 };
       },
+      on: async (name: string, handler: string) => {
+        subscriptions.push({ name, handler });
+        return null;
+      },
     },
     audit: {
       record: async (input: { action: string; target?: string; details?: unknown }) => {
@@ -127,6 +138,17 @@ export function memorySdk(options: {
         return structuredClone(await handler(structuredClone(input.input) as Record<string, unknown>));
       },
     },
+    crypto: {
+      sha256: async (input: { data_text?: string; data_base64?: string }) => {
+        if (typeof input?.data_text === 'string' && input.data_base64 === undefined) {
+          return createHash('sha256').update(Buffer.from(input.data_text, 'utf8')).digest('hex');
+        }
+        if (typeof input?.data_base64 === 'string' && input.data_text === undefined) {
+          return createHash('sha256').update(Buffer.from(input.data_base64, 'base64')).digest('hex');
+        }
+        throw coded('bad_shape', 'crypto.sha256 requires data_text or data_base64');
+      },
+    },
   } as unknown as OrdersSdk;
 
   const defaults: Record<string, unknown> = {
@@ -144,6 +166,7 @@ export function memorySdk(options: {
     store,
     numbers,
     emitted,
+    subscriptions,
     audit,
     calls,
     orderWrites,

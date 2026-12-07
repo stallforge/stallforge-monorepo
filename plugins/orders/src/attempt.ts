@@ -3,6 +3,7 @@
 // later step, then checks the authorized amount and the hold and places the order. The browser, a provider event and
 // the reconciliation job all finish an attempt through completeAttempt; the attempt row is the only state.
 import type { Plain } from '#sdk';
+import { emailHashOf, normalizeEmail } from './email.ts';
 import { allocateOrderNumber, pickMode, readMode } from './numbering.ts';
 import {
   captureAfterPlacement,
@@ -85,6 +86,8 @@ type Snapshot = {
   email?: string | null;
   billing_address?: Plain | null;
   customer_id?: string | null;
+  discount_total?: string | null;
+  discount_code?: string | null;
 };
 
 /** The error a caller sees for a failed attempt. */
@@ -595,6 +598,8 @@ async function ensurePlaced(sdk: CheckoutSdk, attempt: Row, snap: Snapshot): Pro
   maybeKill('allocate');
 
   const placedAt = new Date().toISOString();
+  const emailNormalized = normalizeEmail(snap.email);
+  const emailHash = await emailHashOf(sdk, emailNormalized);
   // Host assigns order id on insert; child rows need that id. Insert order, then the first change, then children.
   const order = await sdk.data.insert({
     table: 'orders',
@@ -606,9 +611,13 @@ async function ensurePlaced(sdk: CheckoutSdk, attempt: Row, snap: Snapshot): Pro
       subtotal: snap.subtotal,
       shipping_total: snap.shipping,
       tax_total: snap.tax,
+      discount_total: snap.discount_total ?? null,
+      discount_code: snap.discount_code ?? null,
       total: snap.total,
       ship_to: snap.ship_to,
       email: snap.email ?? null,
+      email_normalized: emailNormalized,
+      email_hash: emailHash,
       billing_address: snap.billing_address ?? null,
       customer_id: snap.customer_id ?? null,
       exchange_rate: '1',

@@ -1,7 +1,7 @@
 {
   "manifest_version": 0,
   "name": "orders",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "Apache-2.0",
   "type": "orders",
   "sdk": "^0.4.0",
@@ -16,7 +16,8 @@
     "settings:read",
     "audit:write",
     "events:subscribe",
-    "inbound:use"
+    "inbound:use",
+    "crypto:use"
   ],
   "dependencies": [
     {
@@ -25,7 +26,7 @@
     },
     {
       "plugin": "inventory",
-      "range": "^0.1.0"
+      "range": "^0.1.1"
     },
     {
       "plugin": "customers",
@@ -149,14 +150,21 @@
         { "name": "snapshot_version", "type": "integer" },
         { "name": "attempt_id", "type": "text" },
         { "name": "placed_at", "type": "timestamp_iso", "nullable": true },
-        { "name": "is_test", "type": "boolean" }
+        { "name": "is_test", "type": "boolean" },
+        { "name": "email_normalized", "type": "text", "nullable": true },
+        { "name": "email_hash", "type": "text", "nullable": true },
+        { "name": "discount_total", "type": "money", "nullable": true },
+        { "name": "discount_code", "type": "text", "nullable": true }
       ],
       "unique": [["series", "number"], ["attempt_id"]],
       "indexes": [
         { "columns": ["state"] },
         { "columns": ["attempt_id"] },
         { "columns": ["is_test"] },
-        { "columns": ["number"] }
+        { "columns": ["number"] },
+        { "columns": ["customer_id"] },
+        { "columns": ["email_normalized"] },
+        { "columns": ["email_hash"] }
       ]
     },
     {
@@ -245,7 +253,9 @@
   ],
   "services": [
     { "name": "payment_event", "handler": "paymentEvent" },
-    { "name": "reconcile_checkouts", "handler": "reconcileCheckouts" }
+    { "name": "reconcile_checkouts", "handler": "reconcileCheckouts" },
+    { "name": "get_order_for_customer", "handler": "getOrderForCustomerService" },
+    { "name": "list_by_customer", "handler": "listByCustomerService" }
   ],
   "routes": [
     {

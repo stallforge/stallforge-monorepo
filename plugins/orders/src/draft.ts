@@ -1,6 +1,7 @@
 // Staff-created orders before payment. A draft holds the priced snapshot and nothing else: no number, no
 // reservation, no payment row. Converting runs the same steps as checkout (reserve, authorize, allocate,
 // write, commit, emit) and moves the order from draft to open through the transition check.
+import { emailHashOf, normalizeEmail } from './email.ts';
 import { allocateOrderNumber, pickMode, readMode, type StoreMode } from './numbering.ts';
 import { captureAfterPlacement, placementPlan, readCaptureMode, sessionInput, tenderKey } from './payments.ts';
 import {
@@ -81,15 +82,25 @@ type Snapshot = {
   email?: string | null;
   billing_address?: unknown;
   customer_id?: string | null;
+  discount_total?: string | null;
+  discount_code?: string | null;
 };
 
-function orderColumns(snap: Snapshot, attemptId: string, mode: StoreMode): Record<string, unknown> {
+async function orderColumns(
+  sdk: OrdersSdk,
+  snap: Snapshot,
+  attemptId: string,
+  mode: StoreMode,
+): Promise<Record<string, unknown>> {
+  const emailNormalized = normalizeEmail(snap.email);
   return {
     ...placementStates({ authorization: 'draft' }),
     currency: snap.currency,
     subtotal: snap.subtotal,
     shipping_total: snap.shipping_total ?? snap.shipping ?? '0',
     tax_total: snap.tax_total ?? snap.tax ?? '0',
+    discount_total: snap.discount_total ?? null,
+    discount_code: snap.discount_code ?? null,
     total: snap.total,
     ship_to: snap.ship_to,
     exchange_rate: '1',
@@ -100,6 +111,8 @@ function orderColumns(snap: Snapshot, attemptId: string, mode: StoreMode): Recor
     series: null,
     is_test: mode === 'test',
     email: snap.email ?? null,
+    email_normalized: emailNormalized,
+    email_hash: await emailHashOf(sdk, emailNormalized),
     billing_address: snap.billing_address ?? null,
     customer_id: snap.customer_id ?? null,
   };
@@ -133,7 +146,7 @@ export async function createDraft(
   const claim = await sdk.data.insert_if_absent({
     table: 'orders',
     key: ['attempt_id'],
-    row: orderColumns(snap, attemptId, await readMode(sdk)),
+    row: await orderColumns(sdk, snap, attemptId, await readMode(sdk)),
   });
   const order = claim.row;
   // Order first, then the draft_created change, then lines — child rows cannot join the order insert.

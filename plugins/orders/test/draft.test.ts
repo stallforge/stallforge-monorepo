@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { convertDraft, createDraft, defaultConvertSteps, deleteDraft } from '../src/draft.ts';
@@ -36,7 +37,14 @@ const snapshot = {
   customer_id: null,
 };
 
-function setup(options: { shortStock?: boolean; decline?: boolean; settings?: Record<string, string> } = {}) {
+function setup(
+  options: {
+    shortStock?: boolean;
+    decline?: boolean;
+    settings?: Record<string, string>;
+    snapshot?: Record<string, unknown>;
+  } = {},
+) {
   const calls: string[] = [];
   const h = memorySdk({
     plugin: 'orders',
@@ -44,7 +52,7 @@ function setup(options: { shortStock?: boolean; decline?: boolean; settings?: Re
     seriesDefs,
     settings: { capture_mode: 'manual', ...options.settings },
     services: {
-      cart: { snapshot: () => snapshot },
+      cart: { snapshot: () => options.snapshot ?? snapshot },
       inventory: {
         reserve: () => {
           calls.push('reserve');
@@ -104,6 +112,29 @@ describe('createDraft', () => {
     assert.equal(b.id, a.id);
     assert.equal(h.count('orders'), 1);
     assert.equal(h.count('order_lines'), 1);
+  });
+
+  test('stores email_normalized, email_hash and discount columns, and empties when email is absent', async () => {
+    const withDiscount = setup({
+      snapshot: {
+        ...snapshot,
+        email: '  Draft.User@Example.COM ',
+        discount_total: '250',
+        discount_code: 'STAFF25',
+      },
+    });
+    const draft = await createDraft(withDiscount.h.sdk, { cartId: 'c1', key: 'k-disc', actor: 'staff' });
+    assert.equal(draft.email_normalized, 'draft.user@example.com');
+    assert.equal(draft.email_hash, createHash('sha256').update('draft.user@example.com').digest('hex'));
+    assert.equal(draft.discount_total, '250');
+    assert.equal(draft.discount_code, 'STAFF25');
+
+    const noEmail = setup({ snapshot: { ...snapshot, email: null } });
+    const emptyDraft = await createDraft(noEmail.h.sdk, { cartId: 'c1', key: 'k-empty', actor: 'staff' });
+    assert.equal(emptyDraft.email_normalized, '');
+    assert.equal(emptyDraft.email_hash, '');
+    assert.equal(emptyDraft.discount_total, null);
+    assert.equal(emptyDraft.discount_code, null);
   });
 });
 
