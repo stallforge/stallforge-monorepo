@@ -1,0 +1,129 @@
+{
+  "manifest_version": 0,
+  "name": "invoicing",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "invoicing",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": false,
+  "capabilities": [
+    "data:own",
+    "numbers:use",
+    "plugins:call",
+    "settings:read",
+    "crypto:use",
+    "events:emit",
+    "events:subscribe",
+    "audit:write"
+  ],
+  "dependencies": [{ "plugin": "orders", "range": "^0.2.0" }],
+  "settings": [
+    {
+      "key": "invoice_series",
+      "type": "string",
+      "label": "Number series for invoices",
+      "default": "invoice"
+    },
+    {
+      "key": "credit_note_series",
+      "type": "string",
+      "label": "Number series for credit notes",
+      "default": "credit_note"
+    },
+    {
+      "key": "credit_note_requires_invoice",
+      "type": "boolean",
+      "label": "Require an issued invoice before a credit note",
+      "default": true
+    },
+    {
+      "key": "retain_on_erasure",
+      "type": "boolean",
+      "label": "Keep addresses and email on documents when a customer is erased",
+      "default": false
+    }
+  ],
+  "policies": [{ "resource": "invoices", "operations": ["read", "write", "void"] }],
+  "events": {
+    "subscribes": ["privacy.erasure_requested"],
+    "emits": [
+      "invoice.issued",
+      "invoice.voided",
+      "credit_note.issued",
+      "credit_note.voided",
+      "privacy.erasure_completed"
+    ]
+  },
+  "tables": [
+    {
+      "name": "documents",
+      "columns": [
+        { "name": "kind", "type": "text" },
+        { "name": "order_id", "type": "text" },
+        { "name": "revision", "type": "integer" },
+        { "name": "doc_key", "type": "text" },
+        { "name": "series", "type": "text" },
+        { "name": "number", "type": "text" },
+        { "name": "status", "type": "text" },
+        { "name": "currency", "type": "text" },
+        { "name": "order_number", "type": "text", "nullable": true },
+        { "name": "customer_id", "type": "text", "nullable": true },
+        { "name": "email", "type": "text", "nullable": true },
+        { "name": "subtotal", "type": "money", "nullable": true },
+        { "name": "shipping_total", "type": "money", "nullable": true },
+        { "name": "tax_total", "type": "money", "nullable": true },
+        { "name": "discount_total", "type": "money", "nullable": true },
+        { "name": "discount_code", "type": "text", "nullable": true },
+        { "name": "total", "type": "money" },
+        { "name": "buyer_hash", "type": "text", "nullable": true },
+        { "name": "ship_to", "type": "json", "nullable": true },
+        { "name": "billing_address", "type": "json", "nullable": true },
+        { "name": "lines", "type": "json" },
+        { "name": "issued_at", "type": "timestamp_iso" },
+        { "name": "voided_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "void_reason", "type": "text", "nullable": true },
+        { "name": "related_invoice_id", "type": "text", "nullable": true },
+        { "name": "related_invoice_number", "type": "text", "nullable": true },
+        { "name": "reason", "type": "text", "nullable": true },
+        { "name": "refund_ref", "type": "text", "nullable": true },
+        { "name": "anonymized", "type": "boolean" },
+        { "name": "actor", "type": "text" }
+      ],
+      "unique": [["doc_key"], ["series", "number"]],
+      "indexes": [
+        { "columns": ["order_id"] },
+        { "columns": ["number"] },
+        { "columns": ["customer_id"] },
+        { "columns": ["buyer_hash"] },
+        { "columns": ["kind"] }
+      ]
+    },
+    {
+      "name": "credit_totals",
+      "columns": [{ "name": "order_id", "type": "text" }, { "name": "credited", "type": "money" }],
+      "unique": [["order_id"]]
+    }
+  ],
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/orders/:order_id/invoice",
+      "handler": "issueInvoiceRoute",
+      "policy": "invoices:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "GET",
+      "path": "/documents/:id",
+      "handler": "getDocumentRoute",
+      "policy": "invoices:read"
+    },
+    {
+      "method": "GET",
+      "path": "/documents",
+      "handler": "listDocumentsRoute",
+      "policy": "invoices:read"
+    }
+  ]
+}
