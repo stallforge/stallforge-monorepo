@@ -10,6 +10,7 @@
   "capabilities": [
     "data:own",
     "events:subscribe",
+    "events:emit",
     "settings:read",
     "audit:write",
     "slots:call",
@@ -18,7 +19,15 @@
   ],
   "dependencies": [{ "plugin": "orders", "range": "^0.2.0" }, { "plugin": "customers", "range": "^0.2.0" }],
   "services": [{ "name": "queue_notification", "handler": "queueNotificationService" }],
-  "events": { "subscribes": ["order.placed", "order.shipped"] },
+  "events": {
+    "subscribes": ["order.placed", "order.shipped", "privacy.erasure_requested"],
+    "emits": ["privacy.erasure_completed"]
+  },
+  "jobs": [
+    { "id": "deliver-outbox", "handler": "deliverOutboxJob", "every_ms": 30000 },
+    { "id": "redact-outbox", "handler": "redactOutboxJob", "every_ms": 300000 },
+    { "id": "prune-outbox", "handler": "pruneOutboxJob", "every_ms": 86400000 }
+  ],
   "policies": [
     { "resource": "notification-templates", "operations": ["read", "write"] },
     { "resource": "notification-outbox", "operations": ["read"] }
@@ -106,6 +115,37 @@
       "path": "/notification-outbox/:id",
       "handler": "getOutboxRow",
       "policy": "notification-outbox:read"
+    },
+    {
+      "method": "GET",
+      "path": "/notification-templates",
+      "handler": "listTemplates",
+      "policy": "notification-templates:read"
+    },
+    {
+      "method": "GET",
+      "path": "/notification-templates/:event_name",
+      "handler": "getTemplate",
+      "policy": "notification-templates:read"
+    },
+    {
+      "method": "PUT",
+      "path": "/notification-templates/:event_name",
+      "handler": "upsertTemplate",
+      "policy": "notification-templates:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "DELETE",
+      "path": "/notification-templates/:event_name",
+      "handler": "deleteTemplate",
+      "policy": "notification-templates:write"
+    },
+    {
+      "method": "POST",
+      "path": "/notification-templates/:event_name/preview",
+      "handler": "previewTemplate",
+      "policy": "notification-templates:read"
     }
   ]
 }

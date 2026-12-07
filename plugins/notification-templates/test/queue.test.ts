@@ -8,7 +8,7 @@ import { baseManifest, makePluginDir } from '#sdk/testkit';
 
 const pluginDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pluginManifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'plugin.json'), 'utf8')) as {
-  events: { subscribes: string[] };
+  events: { subscribes: string[]; emits?: string[] };
 };
 
 type AuditEntry = { plugin: string; action: string; outcome: string; details: unknown };
@@ -398,7 +398,10 @@ describe('notification-templates queue path', () => {
     });
   });
 
-  test('manifest subscribes only to order.placed and order.shipped', () => {
-    assert.deepEqual(pluginManifest.events.subscribes, ['order.placed', 'order.shipped']);
+  test('manifest does not subscribe to customer mail events', () => {
+    assert.deepEqual(pluginManifest.events.subscribes, ['order.placed', 'order.shipped', 'privacy.erasure_requested']);
+    assert.equal(pluginManifest.events.subscribes.includes('customer.registered'), false);
+    assert.equal(pluginManifest.events.subscribes.includes('customer.email_verification_requested'), false);
+    assert.equal(pluginManifest.events.subscribes.includes('customer.password_reset_requested'), false);
   });
 });
