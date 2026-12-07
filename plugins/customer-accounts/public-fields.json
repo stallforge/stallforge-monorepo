@@ -1,0 +1,19 @@
+{
+  "allow": [
+    "customer",
+    "email_verification_required",
+    "cart",
+    "cart_merge",
+    "ok",
+    "verified",
+    "already_verified",
+    "email_verified",
+    "address",
+    "items",
+    "next_cursor",
+    "order",
+    "deleted",
+    "claimed_count",
+    "order_ids"
+  ]
+}

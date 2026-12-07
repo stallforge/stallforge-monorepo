@@ -1,0 +1,125 @@
+{
+  "manifest_version": 0,
+  "name": "customer-accounts",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "customer-accounts",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": [
+    "data:own",
+    "events:emit",
+    "settings:read",
+    "audit:write",
+    "crypto:use",
+    "plugins:call",
+    "sessions:customer"
+  ],
+  "dependencies": [
+    { "plugin": "customers", "range": "^0.2.0" },
+    { "plugin": "orders", "range": "^0.2.0" },
+    { "plugin": "cart", "range": "^0.2.0" },
+    { "plugin": "notification-templates", "range": "^0.1.0" }
+  ],
+  "events": {
+    "emits": ["customer.registered", "customer.email_verified", "customer.password_changed"]
+  },
+  "settings": [
+    {
+      "key": "email_verification_enabled",
+      "type": "boolean",
+      "default": false,
+      "label": "Require a verified email before sign-in"
+    },
+    {
+      "key": "storefront_base_url",
+      "type": "string",
+      "default": "",
+      "label": "Storefront base URL used in email links"
+    },
+    {
+      "key": "verify_link_path",
+      "type": "string",
+      "default": "/account/verify-email",
+      "label": "Path of the verification page"
+    },
+    {
+      "key": "reset_link_path",
+      "type": "string",
+      "default": "/account/reset-password",
+      "label": "Path of the password reset page"
+    },
+    {
+      "key": "reset_ttl_minutes",
+      "type": "number",
+      "default": 15,
+      "label": "Minutes a reset link stays valid"
+    },
+    {
+      "key": "verify_ttl_hours",
+      "type": "number",
+      "default": 24,
+      "label": "Hours a verification link stays valid"
+    },
+    {
+      "key": "max_failed_sign_ins",
+      "type": "number",
+      "default": 10,
+      "label": "Failed sign-ins before a lockout"
+    },
+    {
+      "key": "lockout_minutes",
+      "type": "number",
+      "default": 15,
+      "label": "Minutes a lockout lasts"
+    }
+  ],
+  "tables": [
+    {
+      "name": "customer_credentials",
+      "columns": [
+        { "name": "customer_id", "type": "text" },
+        { "name": "password_hash", "type": "text" },
+        { "name": "password_changed_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "failed_count", "type": "integer" },
+        { "name": "locked_until", "type": "timestamp_iso", "nullable": true }
+      ],
+      "unique": [["customer_id"]]
+    },
+    {
+      "name": "customer_tokens",
+      "columns": [
+        { "name": "customer_id", "type": "text" },
+        { "name": "purpose", "type": "text" },
+        { "name": "token_hash", "type": "text" },
+        { "name": "expires_at", "type": "timestamp_iso" },
+        { "name": "use_count", "type": "integer" },
+        { "name": "prune_after", "type": "timestamp_iso" }
+      ],
+      "unique": [["token_hash"]],
+      "indexes": [{ "columns": ["customer_id", "purpose"] }, { "columns": ["prune_after"] }]
+    }
+  ],
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/customers/register",
+      "handler": "register",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "rate_limit": 20,
+      "idempotency": "optional"
+    },
+    {
+      "method": "POST",
+      "path": "/customers/sign-in",
+      "handler": "signIn",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "rate_limit": 30,
+      "credentials": true,
+      "idempotency": "none"
+    }
+  ]
+}
