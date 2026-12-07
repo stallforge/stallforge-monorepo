@@ -1,7 +1,10 @@
 // Kernel data-plane services: outbox, relay, queue, locks, cache, idempotency, numbers, limits and scope.
 import { randomUUID } from 'node:crypto';
+import { createAudit } from '../audit/audit.mjs';
+import { createCustomerSessionStore } from '../auth/customer-sessions.mjs';
 import { createMemoryCache } from '../cache/memory-cache.mjs';
 import { createInboundArea } from '../host/inbound.mjs';
+import { createSessionsArea } from '../host/sessions.mjs';
 import { createClientIpResolver, createPublicLimiter } from '../http/public-limit.mjs';
 import { createResponseCache } from '../http/response-cache.mjs';
 import { createInboundEvents } from '../idempotency/inbound.mjs';
@@ -30,6 +33,7 @@ const INBOUND_KEEP_MS = 7 * 86_400_000;
  *   logger?: any,
  *   instanceId?: string,
  *   events?: any,
+ *   audit?: any,
  * }} options
  */
 export function createServices({
@@ -42,6 +46,7 @@ export function createServices({
   logger = null,
   instanceId = randomUUID(),
   events = null,
+  audit = null,
 }) {
   const resolver = scopeResolver ?? createScopeResolver({ store });
   const log = logger ?? { warn() {}, info() {}, error() {} };
@@ -113,6 +118,16 @@ export function createServices({
   };
   const requestScope = () => resolver.current();
   const allowRun = () => !gate.isHeld();
+  const sessionAudit = audit ?? createAudit({ store, clock });
+  const secureCustomerCookie = (() => {
+    if (typeof config?.publicUrl !== 'string' || config.publicUrl === '') return true;
+    try {
+      return new URL(config.publicUrl).protocol === 'https:';
+    } catch {
+      return true;
+    }
+  })();
+  const customerSessions = createCustomerSessionStore({ store, clock, secure: secureCustomerCookie });
 
   const hostOptions = {
     outbox,
@@ -120,6 +135,7 @@ export function createServices({
     areas: {
       numbers: createNumbersArea({ numbers, scope: scopeSupplier }),
       inbound: createInboundArea({ inbound }),
+      sessions: createSessionsArea({ sessions: customerSessions, audit: sessionAudit, scope: scopeSupplier }),
     },
     allowRun,
   };
@@ -150,6 +166,14 @@ export function createServices({
       ]);
       return result.changes;
     },
+    async customerSessionsPurge() {
+      const scopes = await listScopes(store).catch(() => [PLATFORM_SCOPE]);
+      let total = 0;
+      for (const scope of scopes) {
+        total += await customerSessions.purge(scope);
+      }
+      return total;
+    },
   };
 
   return {
@@ -163,6 +187,7 @@ export function createServices({
     idempotency,
     inbound,
     numbers,
+    customerSessions,
     publicLimiter,
     clientIp,
     hostOptions,

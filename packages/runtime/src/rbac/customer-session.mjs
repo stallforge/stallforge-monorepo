@@ -5,12 +5,24 @@ import { hashToken, tokenMatches } from '../crypto/tokens.mjs';
 
 export const CUSTOMER_ACTOR_TYPE = 'customer';
 export const CUSTOMER_SESSION_COOKIE = 'sf_sid';
+export const CUSTOMER_SESSION_DEFAULT_TTL_SECONDS = 2_592_000;
 
 const PREFIX = 'sfc_';
 const SAME_SITE = new Set(['Strict', 'Lax', 'None']);
 
 function nowIso(date) {
   return date.toISOString();
+}
+
+export function parseCustomerToken(token) {
+  if (typeof token !== 'string' || !token.startsWith(PREFIX)) return null;
+  const body = token.slice(PREFIX.length);
+  const dot = body.indexOf('.');
+  if (dot <= 0 || body.indexOf('.', dot + 1) !== -1) return null;
+  const id = body.slice(0, dot);
+  const secret = body.slice(dot + 1);
+  if (id === '' || secret === '') return null;
+  return { id, secret };
 }
 
 export function createCustomerSessions({ randomBytes = crypto.randomBytes, clock = () => new Date() } = {}) {
@@ -36,14 +48,10 @@ export function createCustomerSessions({ randomBytes = crypto.randomBytes, clock
   }
 
   function verify(token, record, now = clock()) {
-    if (typeof token !== 'string' || record === null || typeof record !== 'object') return null;
-    if (!token.startsWith(PREFIX)) return null;
-    const body = token.slice(PREFIX.length);
-    const dot = body.indexOf('.');
-    if (dot <= 0 || body.indexOf('.', dot + 1) !== -1) return null;
-    const id = body.slice(0, dot);
-    const secret = body.slice(dot + 1);
-    if (id === '' || secret === '') return null;
+    if (record === null || typeof record !== 'object') return null;
+    const parsed = parseCustomerToken(token);
+    if (parsed === null) return null;
+    const { id, secret } = parsed;
     if (typeof record.id !== 'string' || id !== record.id) return null;
     if (typeof record.secret_hash !== 'string' || !tokenMatches(secret, record.secret_hash)) return null;
     if (record.revoked_at !== null && record.revoked_at !== undefined) return null;
@@ -86,6 +94,17 @@ export function buildSessionCookie({ token, sameSite = 'Lax', secure = true, max
     `SameSite=${sameSite}`,
     `Max-Age=${maxAgeSeconds}`,
   ];
+  if (secure) parts.push('Secure');
+  return parts.join('; ');
+}
+
+export function buildClearCookie({ sameSite = 'Lax', secure = true } = {}) {
+  if (!SAME_SITE.has(sameSite)) throw new TypeError('sameSite must be Strict, Lax or None');
+  if (secure !== true && secure !== false) throw new TypeError('secure must be a boolean');
+  if (sameSite === 'None' && secure !== true) {
+    throw new TypeError('SameSite=None requires Secure');
+  }
+  const parts = [`${CUSTOMER_SESSION_COOKIE}=`, 'HttpOnly', 'Path=/', `SameSite=${sameSite}`, 'Max-Age=0'];
   if (secure) parts.push('Secure');
   return parts.join('; ');
 }

@@ -128,6 +128,16 @@ export interface StatesArea {
   check(input: StatesCheckInput): Promise<{ allowed: true }>;
 }
 
+export interface SessionsArea {
+  issue_customer(input: {
+    customer_id: string;
+    ttl_seconds?: number;
+  }): Promise<{ session_id: string; set_cookie: string; expires_at: string }>;
+  revoke_customer(
+    input: { session_id: string } | { customer_id: string; except_session_id?: string },
+  ): Promise<{ revoked: number; clear_cookie: string }>;
+}
+
 export interface Sdk {
   readonly data: DataArea;
   readonly numbers: NumbersArea;
@@ -142,6 +152,7 @@ export interface Sdk {
   readonly slots: SlotsArea;
   readonly plugins: PluginsArea;
   readonly states: StatesArea;
+  readonly sessions: SessionsArea;
 }
 
 export interface PluginContext {

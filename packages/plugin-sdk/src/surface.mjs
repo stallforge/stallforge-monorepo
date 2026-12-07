@@ -69,6 +69,14 @@ export const SDK_SURFACE = Object.freeze([
     'states.check',
     'states.check(input: { dimension: string; from: string; to: string }): Promise<{ allowed: true }>',
   ),
+  method(
+    'sessions.issue_customer',
+    'sessions.issue_customer(input: { customer_id: string; ttl_seconds?: number }): Promise<{ session_id: string; set_cookie: string; expires_at: string }>',
+  ),
+  method(
+    'sessions.revoke_customer',
+    'sessions.revoke_customer(input: { session_id: string } | { customer_id: string; except_session_id?: string }): Promise<{ revoked: number; clear_cookie: string }>',
+  ),
   rule('plugin.activate', 'default.activate(ctx: PluginContext): Promise<void>'),
   rule('plugin.dispose', 'default.dispose?(): Promise<void>'),
   rule(

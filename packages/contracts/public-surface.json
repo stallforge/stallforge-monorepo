@@ -40,7 +40,7 @@
       "id": "file:schemas/plugin-manifest.schema.json",
       "kind": "contract-file",
       "path": "schemas/plugin-manifest.schema.json",
-      "signature_hash": "f6d3c3a9d6eed0a8a3157a01eb7c9fa83b76ed080ae1d8dc4a661643fd708fdb",
+      "signature_hash": "1de2e71f23ab7525c6aa88078ef1d3e3019048983f421232fcd2032c2d94a973",
       "stability": "stable"
     },
     {
@@ -404,7 +404,7 @@
       "id": "file:types/manifest.d.ts",
       "kind": "contract-file",
       "path": "types/manifest.d.ts",
-      "signature_hash": "3d6075e2488e270df071817b61f705c3671ca914f4489f8e3c6f1106a8a47a93",
+      "signature_hash": "dbd39c9dbdb8c567cadb33e60f771ed7844eb4920ade3a013561e4ef05f81ff4",
       "stability": "experimental"
     },
     {
@@ -756,6 +756,20 @@
       "signature": "webhook handler(input: { headers: lowercase names; body_text: string; body_base64: string }): Promise<{ status: number; body_text: string }>",
       "stability": "stable",
       "signature_hash": "96e58f4530936d70efed475e8a74a987c9c2fccd192bcd35c7b96df6b253eb78"
+    },
+    {
+      "id": "sdk:sessions.issue_customer",
+      "kind": "method",
+      "signature": "sessions.issue_customer(input: { customer_id: string; ttl_seconds?: number }): Promise<{ session_id: string; set_cookie: string; expires_at: string }>",
+      "stability": "stable",
+      "signature_hash": "21689cf7ba33ae21704cad338d3a141d8a7d260d2e810d8802e921bfc8460260"
+    },
+    {
+      "id": "sdk:sessions.revoke_customer",
+      "kind": "method",
+      "signature": "sessions.revoke_customer(input: { session_id: string } | { customer_id: string; except_session_id?: string }): Promise<{ revoked: number; clear_cookie: string }>",
+      "stability": "stable",
+      "signature_hash": "cd1429ed6503ec2fe0ddd56fa454927d3140b6ddbfe6e9f963e77c4d09f507ca"
     },
     {
       "id": "sdk:settings.get",

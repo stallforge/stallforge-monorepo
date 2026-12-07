@@ -56,7 +56,8 @@
           "numbers:use",
           "inbound:use",
           "slots:call",
-          "plugins:call"
+          "plugins:call",
+          "sessions:customer"
         ]
       }
     },

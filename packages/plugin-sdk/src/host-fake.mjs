@@ -132,6 +132,7 @@ export function createHost({
   const numbers = createReferenceNumbers({ now });
   const seriesReady = new Set(); // scopes that already hold the series from numberSeries
   const inboundSeen = new Set(); // JSON [tenant, store, plugin, event_id] of claimed inbound events
+  const fakeSessions = []; // in-memory customer sessions scoped by tenant + store
   const plugins = new Map(); // name -> { manifest, handlers, ctx }
   const claims = new Map(); // slot key -> plugin name (exclusive slots only)
   const multiClaims = new Map(); // slot key -> Set of plugin names (multi and fan-out)
@@ -392,6 +393,99 @@ export function createHost({
     const derived = crypto.scryptSync(Buffer.from(text, 'utf8'), salt, tag.length, { N: 1024, r: 8, p: 1 });
     const ok = derived.length === tag.length && crypto.timingSafeEqual(derived, tag);
     return { ok, needs_rehash: false };
+  }
+
+  const CUSTOMER_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+  const SESSION_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
+  function requireStoreScope() {
+    const valid =
+      currentScope !== null &&
+      currentScope !== undefined &&
+      typeof currentScope.tenant === 'string' &&
+      currentScope.tenant !== '' &&
+      currentScope.tenant !== 'platform' &&
+      typeof currentScope.store === 'string' &&
+      currentScope.store !== '' &&
+      currentScope.store !== 'platform' &&
+      currentScope.store !== '-';
+    if (!valid) throw new HostError('precondition_failed', 'customer sessions need a store scope');
+    return currentScope;
+  }
+
+  function sessionsCall(plugin, method, args) {
+    if (method !== 'issue_customer' && method !== 'revoke_customer')
+      throw new HostError('unknown_method', `method sessions.${String(method)} does not exist`);
+    if (args.length !== 1) throw bad('sessions calls take one input object', 'bad_shape');
+    const [input] = args;
+    if (method === 'issue_customer') {
+      exactKeys(input, ['customer_id', 'ttl_seconds']);
+      if (typeof input.customer_id !== 'string' || !CUSTOMER_ID_RE.test(input.customer_id))
+        throw bad('customer_id is not valid', 'bad_customer_id');
+      const ttl = input.ttl_seconds ?? 2_592_000;
+      if (!Number.isInteger(ttl) || ttl < 300 || ttl > 2_592_000)
+        throw bad('ttl_seconds must be an integer from 300 to 2592000', 'bad_ttl');
+      const where = requireStoreScope();
+      const id = crypto.randomBytes(16).toString('base64url');
+      const secret = crypto.randomBytes(32).toString('base64url');
+      const expires_at = new Date(now().getTime() + ttl * 1000).toISOString();
+      fakeSessions.push({
+        id,
+        tenant: where.tenant,
+        store: where.store,
+        customer_id: input.customer_id,
+        expires_at,
+        revoked_at: null,
+      });
+      record(plugin, 'plugin', 'sessions.customer_issued', 'ok', { session_id: id, customer_id: input.customer_id });
+      return {
+        session_id: id,
+        set_cookie: `sf_sid=sfc_${id}.${secret}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${ttl}; Secure`,
+        expires_at,
+      };
+    }
+
+    exactKeys(input, ['session_id', 'customer_id', 'except_session_id']);
+    const hasSession = input.session_id !== undefined;
+    const hasCustomer = input.customer_id !== undefined;
+    if (hasSession === hasCustomer) throw bad('provide exactly one of session_id or customer_id', 'bad_shape');
+    if (hasSession) {
+      if (input.except_session_id !== undefined) throw bad('except_session_id requires customer_id', 'bad_shape');
+      if (typeof input.session_id !== 'string' || !SESSION_ID_RE.test(input.session_id))
+        throw bad('session_id is not valid', 'bad_shape');
+    } else {
+      if (typeof input.customer_id !== 'string' || !CUSTOMER_ID_RE.test(input.customer_id))
+        throw bad('customer_id is not valid', 'bad_customer_id');
+      if (
+        input.except_session_id !== undefined &&
+        (typeof input.except_session_id !== 'string' || !SESSION_ID_RE.test(input.except_session_id))
+      ) {
+        throw bad('except_session_id is not valid', 'bad_shape');
+      }
+    }
+    const where = requireStoreScope();
+    const at = now().toISOString();
+    let revoked = 0;
+    for (const row of fakeSessions) {
+      if (row.tenant !== where.tenant || row.store !== where.store || row.revoked_at !== null) continue;
+      if (hasSession) {
+        if (row.id === input.session_id) {
+          row.revoked_at = at;
+          revoked += 1;
+        }
+      } else if (row.customer_id === input.customer_id && row.id !== input.except_session_id) {
+        row.revoked_at = at;
+        revoked += 1;
+      }
+    }
+    record(plugin, 'plugin', 'sessions.customer_revoked', 'ok', {
+      session_id: hasSession ? input.session_id : (input.except_session_id ?? null),
+      revoked,
+    });
+    return {
+      revoked,
+      clear_cookie: 'sf_sid=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0; Secure',
+    };
   }
 
   function cryptoCall(plugin, method, args) {
@@ -666,6 +760,8 @@ export function createHost({
           return networkFetch(plugin, args);
         case 'crypto':
           return cryptoCall(plugin, method, args);
+        case 'sessions':
+          return sessionsCall(plugin, method, args);
         case 'audit': {
           const [input] = args;
           if (!input || typeof input.action !== 'string' || !ACTION_RE.test(input.action))

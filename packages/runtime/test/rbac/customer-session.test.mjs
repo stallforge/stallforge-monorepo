@@ -3,10 +3,13 @@ import crypto from 'node:crypto';
 import test from 'node:test';
 import { hashToken } from '../../src/crypto/tokens.mjs';
 import {
+  buildClearCookie,
   buildSessionCookie,
   CUSTOMER_ACTOR_TYPE,
   CUSTOMER_SESSION_COOKIE,
+  CUSTOMER_SESSION_DEFAULT_TTL_SECONDS,
   createCustomerSessions,
+  parseCustomerToken,
 } from '../../src/rbac/customer-session.mjs';
 
 function fixedBytes(chunks) {
@@ -124,4 +127,18 @@ test('buildSessionCookie never puts the token into a thrown message', () => {
     assert.equal(String(error.message).includes(token), false);
     assert.equal(String(error).includes(token), false);
   }
+});
+
+test('CUSTOMER_SESSION_DEFAULT_TTL_SECONDS, parseCustomerToken and buildClearCookie', () => {
+  assert.equal(CUSTOMER_SESSION_DEFAULT_TTL_SECONDS, 2_592_000);
+  assert.deepEqual(parseCustomerToken('sfc_abc123.sec_xyz'), { id: 'abc123', secret: 'sec_xyz' });
+  for (const bad of ['', 'abc.sec', 'sfc_only', 'sfc_.sec', 'sfc_id.', 'sfc_a.b.c', null, 42]) {
+    assert.equal(parseCustomerToken(bad), null, String(bad));
+  }
+  assert.equal(buildClearCookie(), `${CUSTOMER_SESSION_COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0; Secure`);
+  assert.equal(
+    buildClearCookie({ sameSite: 'Strict', secure: false }),
+    `${CUSTOMER_SESSION_COOKIE}=; HttpOnly; Path=/; SameSite=Strict; Max-Age=0`,
+  );
+  assert.throws(() => buildClearCookie({ sameSite: 'None', secure: false }), TypeError);
 });

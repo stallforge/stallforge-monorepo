@@ -496,3 +496,44 @@ test('crypto: password_hash and password_verify round-trip on fake host and enfo
     code('capability_denied'),
   );
 });
+
+test('sessions: issue_customer and revoke_customer on fake host enforce store scope, input rules and capability', async () => {
+  const { sdk, host } = await open({
+    capabilities: [...allCapabilities, 'sessions:customer'],
+  });
+  const issued = await sdk.sessions.issue_customer({ customer_id: 'cust_1', ttl_seconds: 600 });
+  assert.ok(issued.session_id.length > 0);
+  assert.ok(issued.set_cookie.startsWith('sf_sid=sfc_'));
+  assert.ok(issued.set_cookie.includes('SameSite=Lax; Max-Age=600; Secure'));
+
+  const revoked = await sdk.sessions.revoke_customer({ session_id: issued.session_id });
+  assert.equal(revoked.revoked, 1);
+  assert.equal(revoked.clear_cookie, 'sf_sid=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0; Secure');
+
+  const s2 = await sdk.sessions.issue_customer({ customer_id: 'cust_2' });
+  const s3 = await sdk.sessions.issue_customer({ customer_id: 'cust_2' });
+  const bulk = await sdk.sessions.revoke_customer({ customer_id: 'cust_2', except_session_id: s3.session_id });
+  assert.equal(bulk.revoked, 1);
+  assert.equal((await sdk.sessions.revoke_customer({ session_id: s2.session_id })).revoked, 0);
+
+  await assert.rejects(() => sdk.sessions.issue_customer({ customer_id: '' }), code('bad_input'));
+  await assert.rejects(
+    () => sdk.sessions.issue_customer({ customer_id: 'cust_1', ttl_seconds: 10 }),
+    code('bad_input'),
+  );
+  await assert.rejects(() => sdk.sessions.revoke_customer({}), code('bad_input'));
+  await assert.rejects(
+    () => sdk.sessions.revoke_customer({ session_id: s3.session_id, customer_id: 'cust_2' }),
+    code('bad_input'),
+  );
+
+  host.setScope({ tenant: null, store: null });
+  await assert.rejects(() => sdk.sessions.issue_customer({ customer_id: 'cust_1' }), code('precondition_failed'));
+
+  const denied = await open();
+  await assert.rejects(() => denied.sdk.sessions.issue_customer({ customer_id: 'cust_1' }), code('capability_denied'));
+  await assert.rejects(
+    () => denied.host.invoke('probe', 'sessions.revoke_customer', [{ session_id: 's1' }]),
+    code('capability_denied'),
+  );
+});

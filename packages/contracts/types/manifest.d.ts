@@ -11,7 +11,8 @@ export type Capability =
   | 'numbers:use'
   | 'inbound:use'
   | 'slots:call'
-  | 'plugins:call';
+  | 'plugins:call'
+  | 'sessions:customer';
 
 export type SlotMode = 'exclusive' | 'multi' | 'fan-out';
 export type ColumnType = 'text' | 'integer' | 'bigint_string' | 'boolean' | 'timestamp_iso' | 'json' | 'money';

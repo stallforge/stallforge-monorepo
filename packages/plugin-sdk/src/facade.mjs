@@ -28,6 +28,8 @@ export const METHODS = Object.freeze({
   'i18n.translate': 'i18n:read',
   'slots.call': 'slots:call',
   'plugins.call': 'plugins:call',
+  'sessions.issue_customer': 'sessions:customer',
+  'sessions.revoke_customer': 'sessions:customer',
   // null: no capability required (read-only names from active manifests).
   'states.list': null,
   'states.check': null,

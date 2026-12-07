@@ -319,7 +319,15 @@ export async function createKernel(options = {}) {
     };
 
     const backendControl = createActiveBackend(createSqliteDataBackend({ store, clock }));
-    const services = createServices({ store, backendControl: backendControl.control, config, gate, clock, logger });
+    const services = createServices({
+      store,
+      backendControl: backendControl.control,
+      config,
+      gate,
+      clock,
+      logger,
+      audit,
+    });
     const background = createBackground({ services, store, config, gate, logger });
     // Jobs and background ticks share one gate: worker mode stays off until force:true.
     services.hostOptions.allowRun = () => background.allowRun();

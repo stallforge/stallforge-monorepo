@@ -14,6 +14,7 @@ Plugins reach the kernel only through the SDK facade. Every call is checked agai
 | `jobs.register` / `jobs.cancel`                                                             | Jobs            |
 | `network.fetch`                                                                             | Network         |
 | `i18n.translate`                                                                            | i18n            |
+| `sessions.issue_customer` / `revoke_customer`                                               | Sessions        |
 
 ## Data API (SQLite)
 
