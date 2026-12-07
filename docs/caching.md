@@ -66,3 +66,15 @@ The route layer unions the handler's `Vary` with the gate's `Vary: Origin`, so a
 ### Declare No Cache When the Answer Varies on a Request Header
 
 The cache key ignores request headers other than `Authorization` and `Cookie`. A route whose answer varies on any other request header, for example `Accept-Language`, therefore declares no `cache`. The host enforces this: it refuses to store an answer whose `Vary` names a header other than `Origin` and `X-Publishable-Key`, and it answers `no-store` instead of marking that answer public.
+
+### Purge a CDN After an Event
+
+When an event that a cached route lists in `invalidated_by` was delivered without a failure, the host appends `cache.purge_requested` for the same store. The payload holds the sorted route tags and the source event name, and nothing else:
+
+```json
+{ "tags": ["catalog:listStoreProducts"], "source_event": "catalog.product_changed" }
+```
+
+The host announces after delivery, so the data behind the event is committed before a CDN refetches. It announces nothing for the purge event itself or for the platform scope. A CDN plugin lists `cache.purge_requested` under `events.subscribes`, subscribes with `events.on` (the `cdn` slot shape declares no events), and maps `tags` to the header names its provider uses.
+
+The local response cache still clears when the event is emitted, before the emitting transaction commits. A request in that window can refill the cache with old data until the time to live ends.

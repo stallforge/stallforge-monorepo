@@ -1,7 +1,7 @@
 // Relay: claims due events scope by scope and hands each to the subscribers that have not handled it yet.
 import { nowIso } from '../store/normalize.mjs';
 import { listScopes } from '../tenancy/default-scope.mjs';
-import { runScoped } from '../tenancy/scope.mjs';
+import { normalizeScope, runScoped } from '../tenancy/scope.mjs';
 
 export function createRelay({
   store,
@@ -48,7 +48,9 @@ export function createRelay({
     };
     let result;
     try {
-      result = await events.deliver(envelope, { skip, scope });
+      // SQLite has no row-level security, so the platform pass can claim a store row: the row says whose it is.
+      const rowScope = normalizeScope({ tenant: row.tenant_id, store: row.store_id });
+      result = await events.deliver(envelope, { skip, scope, rowScope });
       if (result.delivered.length > 0) await remember(scope, row.id, result.delivered);
     } catch (error) {
       const code =

@@ -79,16 +79,36 @@ export function createServices({
     clock: () => clock().getTime(),
   });
   const clientIp = createClientIpResolver({ trustedProxies: config.trustedProxies ?? [] });
+  // After an event was delivered (so its data is committed), tell CDN plugins which cached routes are stale.
+  async function announcePurge(name, scope) {
+    if (name === 'cache.purge_requested' || !scope || scope.tenant === PLATFORM_SCOPE.tenant) return;
+    const tags = responseCache.tagsFor(name);
+    if (tags.length === 0) return;
+    await outbox.append(null, {
+      name: 'cache.purge_requested',
+      payload: { tags: tags.slice(0, 50), source_event: name },
+      source: 'core',
+      scope,
+    });
+  }
   const relay = createRelay({
     store,
     outbox,
     events: {
-      deliver: (envelope, opts) => {
+      deliver: async (envelope, opts) => {
         const deliverScope = opts?.scope;
-        if (deliverScope && typeof resolver.run === 'function') {
-          return resolver.run(deliverScope, () => liveEvents.deliver(envelope, opts));
+        const run = () => liveEvents.deliver(envelope, opts);
+        const result =
+          deliverScope && typeof resolver.run === 'function' ? await resolver.run(deliverScope, run) : await run();
+        if (result.failed.length === 0) {
+          await announcePurge(envelope.name, opts?.rowScope ?? deliverScope).catch((error) => {
+            log.warn('cache_purge_announce_failed', {
+              event: envelope.name,
+              code: /** @type {{ code?: string }} */ (error)?.code ?? 'failed',
+            });
+          });
         }
-        return liveEvents.deliver(envelope, opts);
+        return result;
       },
     },
     runnerId: instanceId,
