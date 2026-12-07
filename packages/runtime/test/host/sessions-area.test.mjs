@@ -161,5 +161,7 @@ test('createServices exposes customerSessions, sessions area, and housekeeping.c
 
   await services.customerSessions.issue({ tenant: 't1', store: 's1', customerId: 'c1', ttlSeconds: 300 });
   now = new Date('2026-06-01T00:10:00.000Z');
+  assert.equal(await services.housekeeping.customerSessionsPurge(), 0);
+  now = new Date('2026-07-02T00:00:00.000Z');
   assert.equal(await services.housekeeping.customerSessionsPurge(), 1);
 });
