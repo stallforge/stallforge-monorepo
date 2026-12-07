@@ -1,4 +1,5 @@
 import type { Plain, PluginContext } from '#sdk';
+import { fail, mapHostError, mapStatus } from './errors.ts';
 
 const URL_SEND = 'https://api.resend.com/emails';
 const TIMEOUT_MS = 10_000;
@@ -13,9 +14,6 @@ type Row = {
   created_at: string;
   updated_at: string;
 } & Record<string, Plain>;
-
-export const fail = (code: string, message: string, details?: Plain) =>
-  Object.assign(new Error(message), { code, ...(details === undefined ? {} : { details }) });
 
 type Message = {
   to: string;
@@ -116,12 +114,20 @@ function parseProviderId(bodyText: string): string | null {
   return id;
 }
 
+async function idempotencyKey(ctx: PluginContext, from: string, message: Message): Promise<string> {
+  const hex = await ctx.sdk.crypto.sha256({
+    data_text: [from, message.to, message.subject, message.bodyText, message.bodyHtml ?? ''].join('\u0000'),
+  });
+  return `sf-${hex}`;
+}
+
 export async function sendMessage(ctx: PluginContext, input: unknown): Promise<Plain> {
   const message = validate(input);
   const from = readFromAddress(await ctx.sdk.settings.get('from_address'));
   const replyTo = readReplyTo(await ctx.sdk.settings.get('reply_to'));
   const retentionDays = readRetentionDays(await ctx.sdk.settings.get('delivery_retention_days'));
   const body = buildBody(from, replyTo, message);
+  const key = await idempotencyKey(ctx, from, message);
 
   let result: Awaited<ReturnType<PluginContext['sdk']['network']['fetch']>>;
   try {
@@ -131,22 +137,25 @@ export async function sendMessage(ctx: PluginContext, input: unknown): Promise<P
         Authorization: 'Bearer {{secret.api_key}}',
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        'Idempotency-Key': key,
       },
       body,
       timeout_ms: TIMEOUT_MS,
       response: 'text',
     });
-  } catch {
-    throw fail('unavailable', 'the email API did not accept the message');
+  } catch (error) {
+    const mapped = mapHostError(error);
+    if (mapped !== null) throw mapped;
+    throw error;
   }
 
   if (result.status < 200 || result.status >= 300) {
-    throw fail('unavailable', 'the email API did not accept the message');
+    throw mapStatus(result.status);
   }
 
   const providerId = parseProviderId(result.body_text);
   if (providerId === null) {
-    throw fail('unavailable', 'the email API did not accept the message');
+    throw fail('unavailable', 'the email API answer was not understood');
   }
 
   const now = Date.now();
@@ -163,3 +172,5 @@ export async function sendMessage(ctx: PluginContext, input: unknown): Promise<P
 
   return { message_id: String(row.id), status: 'sent' };
 }
+
+export { fail };
