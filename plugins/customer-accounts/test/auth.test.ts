@@ -19,6 +19,7 @@ async function withAccounts(run: (host: Host) => Promise<void>) {
       const loaded = await host.load(dir);
       assert.equal(loaded.state, 'active', `${dir}: ${loaded.errors.join('; ')}`);
     }
+    host.setSetting('customer-accounts', 'storefront_base_url', 'https://shop.example');
     await run(host);
   } finally {
     await host.close();

@@ -60,8 +60,19 @@ async function recordCall(ctx, service, input) {
 }
 
 async function listCalls(_input, ctx) {
-  const listed = await ctx.sdk.data.list({ table: 'calls', limit: 500 });
-  return { items: listed.items.map((row) => ({ service: row.service, payload: row.payload })) };
+  const items = [];
+  let cursor = null;
+  for (;;) {
+    const listed = await ctx.sdk.data.list({
+      table: 'calls',
+      limit: 200,
+      ...(cursor ? { cursor } : {}),
+    });
+    for (const row of listed.items) items.push({ service: row.service, payload: row.payload });
+    if (!listed.next_cursor) break;
+    cursor = listed.next_cursor;
+  }
+  return { items };
 }
 
 async function setAnswer(input) {

@@ -120,6 +120,39 @@
       "rate_limit": 30,
       "credentials": true,
       "idempotency": "none"
+    },
+    {
+      "method": "POST",
+      "path": "/customers/request-password-reset",
+      "handler": "requestPasswordReset",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "rate_limit": 10
+    },
+    {
+      "method": "POST",
+      "path": "/customers/reset-password",
+      "handler": "resetPassword",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "rate_limit": 10
+    },
+    {
+      "method": "POST",
+      "path": "/customers/verify-email",
+      "handler": "verifyEmail",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "rate_limit": 20
+    },
+    {
+      "method": "POST",
+      "path": "/customers/request-email-verification",
+      "handler": "requestEmailVerification",
+      "policy": "customer",
+      "public_fields": "public-fields.json"
     }
-  ]
+  ],
+  "jobs": [{ "id": "prune-tokens", "handler": "pruneTokensJob", "every_ms": 3600000 }],
+  "services": [{ "name": "prune_tokens", "handler": "pruneTokensService" }]
 }

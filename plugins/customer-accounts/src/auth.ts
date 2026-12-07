@@ -16,6 +16,7 @@ import {
   safeCustomer,
   sdkOf,
 } from './support.ts';
+import { queueVerificationMail, queueWelcomeMail } from './tokens.ts';
 
 const REGISTER_KEYS = ['email', 'password', 'first_name', 'last_name', 'phone', 'marketing_opt_in', 'locale'] as const;
 
@@ -114,6 +115,17 @@ export async function register(request: RouteRequest, ctx: PluginContext) {
   });
 
   await sdk.events.emit('customer.registered', { customer_id: customer.id });
+
+  const locale = typeof body.locale === 'string' ? body.locale : undefined;
+  await queueWelcomeMail(ctx, {
+    customer_id: customer.id,
+    email,
+    first_name: typeof body.first_name === 'string' ? body.first_name : '',
+    locale,
+  });
+  if (emailVerificationRequired) {
+    await queueVerificationMail(ctx, customer, locale);
+  }
 
   return reply(202, { ok: true, email_verification_required: emailVerificationRequired });
 }
