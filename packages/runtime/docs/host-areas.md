@@ -34,7 +34,18 @@ Secret settings are write-only for plugins: `settings.get` refuses them. Crypto 
 
 ## Outbound HTTP
 
-Calls go only to domains listed in the plugin manifest. Production uses https only; loopback http is allowed only when a test kernel passes `network: { allowLoopback: true }` to the loader adapter. Private addresses are refused on the literal host and on resolved addresses. Redirects are not followed. Bodies are capped at 1 MiB and calls at 30 seconds. A rebinding race remains between the address check and the platform fetch; the declared domain list is the control that carries the weight.
+Calls go only to domains listed in the plugin manifest. Production uses https only; loopback http is allowed only when a test kernel passes `network: { allowLoopback: true }` to the loader adapter. Private and reserved addresses are refused on the literal host and on resolved addresses, using the shared guard `isBlockedAddress` in `packages/contracts/src/net/blocked-address.mjs` (the test kit's fake host uses the same guard). Redirects are not followed. Bodies are capped at 1 MiB and calls at 30 seconds. For declared domains a rebinding race remains between the address check and the platform fetch; the declared domain list is the control that carries the weight.
+
+### Dynamic egress
+
+A plugin with capability `network:fetch_dynamic` (which needs `network:fetch`) may call any public https host, for example a webhook URL an operator typed in. Adding the capability changes the capabilities hash, so the operator approves the plugin again. For such a call the host:
+
+- refuses URLs with a user name or password (`bad_input`, reason `bad_url`), literal IP hosts and local names (`localhost`, `.local`, `.internal`) with `network_address_denied`, before any lookup;
+- resolves the name once per call and refuses the call when any answer is a blocked address;
+- connects to the first checked address through `node:https`, keeping the original name for the `Host` header and the certificate check, so a second lookup cannot move the connection;
+- returns a 3xx answer as a status and never follows it; the 1 MiB and 30 second caps hold.
+
+What it does not do: declared domains are not pinned, ports are not restricted, and only the first checked address is tried. A plugin with this capability can send data to any public host; the operator's approval is the control. The plugin child process is a guardrail, not a sandbox. The fake host refuses the same literals and names but does not resolve names, so rebinding is only tested against the real host. The design record is `packages/contracts/rfc/0012-dynamic-network-egress.md`.
 
 ## Events
 
