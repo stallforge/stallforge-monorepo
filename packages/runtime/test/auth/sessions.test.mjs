@@ -137,3 +137,51 @@ test('the rate limiter is a sliding window, bounded in keys, and refuses once pe
   assert.ok(limiter.size() <= 3);
   assert.throws(() => createRateLimiter({ max: 0, windowMs: 10 }), RangeError);
 });
+
+test('a keep window holds an expired session 30 days, then purges it', async () => {
+  const DAY = 86_400_000;
+  const t = await makeCore({ sessionAbsoluteMs: 5 * DAY, sessionIdleMs: 10 * DAY, sessionKeepMs: 30 * DAY });
+  try {
+    const { password } = await addUser(t);
+    const expired = await signIn(t, password);
+    t.clock.advance(5 * DAY + 29 * DAY);
+    assert.equal(await t.sessions.purgeExpired(), 0, 'inside the keep window nothing is deleted');
+    assert.equal(await t.sessions.resolve(expired.token), null, 'the session still ends at expiry');
+    t.clock.advance(2 * DAY);
+    assert.equal(await t.sessions.purgeExpired(), 1);
+  } finally {
+    await t.close();
+  }
+});
+
+test('a revoked session is held 30 days after the revoke, then purged', async () => {
+  const DAY = 86_400_000;
+  const t = await makeCore({ sessionAbsoluteMs: 365 * DAY, sessionIdleMs: 365 * DAY, sessionKeepMs: 30 * DAY });
+  try {
+    const { password } = await addUser(t);
+    const revoked = await signIn(t, password);
+    const found = await t.sessions.resolve(revoked.token);
+    await t.store.transaction((tx) => t.sessions.revoke(tx, found.session.id));
+    t.clock.advance(29 * DAY);
+    assert.equal(await t.sessions.purgeExpired(), 0);
+    t.clock.advance(2 * DAY);
+    assert.equal(await t.sessions.purgeExpired(), 1);
+  } finally {
+    await t.close();
+  }
+});
+
+test('a session that went idle is deleted 30 days after its idle limit', async () => {
+  const DAY = 86_400_000;
+  const t = await makeCore({ sessionAbsoluteMs: 365 * DAY, sessionIdleMs: 2 * DAY, sessionKeepMs: 30 * DAY });
+  try {
+    const { password } = await addUser(t);
+    await signIn(t, password);
+    t.clock.advance(2 * DAY + 29 * DAY);
+    assert.equal(await t.sessions.purgeExpired(), 0);
+    t.clock.advance(2 * DAY);
+    assert.equal(await t.sessions.purgeExpired(), 1);
+  } finally {
+    await t.close();
+  }
+});

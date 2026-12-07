@@ -44,6 +44,7 @@ export async function makeCore({
   lockout,
   sessionAbsoluteMs,
   sessionIdleMs,
+  sessionKeepMs,
   beforeDisable = async () => {},
 } = {}) {
   const base = await makeBase();
@@ -53,6 +54,7 @@ export async function makeCore({
     clock: base.clock.now,
     absoluteMs: sessionAbsoluteMs,
     idleMs: sessionIdleMs,
+    keepMs: sessionKeepMs,
   });
   const ipLimiter = createRateLimiter({ ...ipLimit, clock: () => base.clock.now().getTime() });
   const { verify, signIn } = createSignIn({

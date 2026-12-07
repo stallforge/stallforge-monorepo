@@ -126,3 +126,19 @@ test('revokeSession, revokeCustomer with exceptSessionId, and per-scope purge', 
   assert.equal(await sessions.purge({ tenant: 't1', store: 't1-s1' }), 2);
   assert.ok(await sessions.resolve({ tenant: 't1', store: 't1-s1', token: tokenFromCookie(s3.setCookie) }));
 });
+
+test('a keep window holds expired and revoked customer sessions before purging them', async (t) => {
+  const store = await openSqliteStore(t);
+  await seedScopes(store);
+  let now = new Date('2026-06-01T00:00:00.000Z');
+  const day = 86_400_000;
+  const sessions = createCustomerSessionStore({ store, clock: () => now, secure: false, keepMs: 30 * day });
+  const scope = { tenant: 't1', store: 't1-s1' };
+  await sessions.issue({ ...scope, customerId: 'cust_1', ttlSeconds: 3600 });
+  const revoked = await sessions.issue({ ...scope, customerId: 'cust_1', ttlSeconds: 86_400 * 90 });
+  await sessions.revokeSession({ ...scope, sessionId: revoked.id });
+  now = new Date(now.getTime() + 29 * day);
+  assert.equal(await sessions.purge(scope), 0, 'nothing is deleted inside the keep window');
+  now = new Date(now.getTime() + 2 * day);
+  assert.equal(await sessions.purge(scope), 2);
+});

@@ -15,6 +15,7 @@ export function createAuthService({
   publicUrl = null,
   sessionAbsoluteMs,
   sessionIdleMs,
+  sessionKeepMs,
   lockout,
   ipLimit = { max: 30, windowMs: 600_000 },
   resetLimit = { max: 10, windowMs: 3_600_000 },
@@ -26,7 +27,13 @@ export function createAuthService({
   const ipLimiter = createRateLimiter({ ...ipLimit, clock: now });
   const resetLimiter = createRateLimiter({ ...resetLimit, clock: now });
   const identities = createIdentities({ audit, clock, beforeDisable, afterCreate });
-  const sessions = createSessions({ store, clock, absoluteMs: sessionAbsoluteMs, idleMs: sessionIdleMs });
+  const sessions = createSessions({
+    store,
+    clock,
+    absoluteMs: sessionAbsoluteMs,
+    idleMs: sessionIdleMs,
+    keepMs: sessionKeepMs,
+  });
   const outbox = createOutbox({ clock });
   const links = createLinks({ store, audit, identities, outbox, resetLimiter, clock, linkBases });
   const { signIn } = createSignIn({ store, audit, sessions, ipLimiter, clock, lockout });

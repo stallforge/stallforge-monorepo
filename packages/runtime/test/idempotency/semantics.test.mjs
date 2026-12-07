@@ -96,3 +96,24 @@ test('postgres concurrent begin gives one proceed', { skip: skipPg }, async (t) 
   const replay = await idem.begin(base);
   assert.equal(replay.replay.body.ok, true);
 });
+
+test('a keep window keeps a completed row after the replay window without replaying it', async (t) => {
+  const store = await openSqliteStore(t);
+  let now = Date.UTC(2026, 0, 1);
+  const clock = () => new Date(now);
+  const idem = createIdempotency({ store, scope: () => scope, clock, keepMs: 7 * TTL_MS });
+  const rows = () => store.all('SELECT idem_key FROM idempotency_keys');
+  const held = await idem.begin(base);
+  await held.complete({ status: 201, body: { ok: true } });
+
+  now += 2 * TTL_MS;
+  assert.equal(await idem.purge(scope), 0, 'two days after completion the row is still kept');
+  assert.equal((await rows()).length, 1);
+  const again = await idem.begin(base);
+  assert.equal(again.replay, undefined, 'the 24 hour replay window has passed, so the call proceeds');
+  await again.complete({ status: 201, body: { ok: true } });
+
+  now += 8 * TTL_MS;
+  assert.equal(await idem.purge(scope), 1, 'eight days after completion the row is deleted');
+  assert.equal((await rows()).length, 0);
+});

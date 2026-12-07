@@ -22,6 +22,25 @@ When a plugin is activated or deactivated, the worker notices through a derived 
 
 The worker listens only on its health port (`worker health port` setting). Compose does not publish that port. The compose health check runs `node src/ops/healthcheck.mjs worker`.
 
+## Housekeeping
+
+The host prunes only its own operational tables: the event outbox, processed-event records, idempotency keys, staff and customer sessions, inbound events, job ticks and cache invalidations. It never reads or deletes a plugin table, the audit log, identities or settings. Every store scope is covered.
+
+| What                                                  | Default    | Setting                         |
+| ----------------------------------------------------- | ---------- | ------------------------------- |
+| Outbox rows with status done, processed-event records | 7 days     | `housekeeping outbox days`      |
+| Idempotency rows, counted from completion             | 7 days     | `housekeeping idempotency days` |
+| Sessions, counted from expiry, idle limit or revoke   | 30 days    | `housekeeping session days`     |
+| Interval of `housekeeping.run`                        | 60 minutes | `housekeeping run minutes`      |
+
+Pending and dead outbox rows are never pruned. The idempotency replay window stays 24 hours; the 7 days only decide when a finished row is deleted. The audit log has its own retention setting (`audit retention days`) and is not part of housekeeping. Plugins keep their own retention settings for their own tables, for example webhook delivery rows and notification outbox rows (30 days by default in those plugins).
+
+### Prune Plugin Tables From the Event
+
+Once per interval the host appends `housekeeping.run` for every active store (never the platform scope). With several processes on PostgreSQL only the process that wins the job tick sends it. The payload is `{ "at": "<ISO time>" }`.
+
+A plugin that owns operational tables lists `housekeeping.run` under `events.subscribes`, subscribes in `activate()` with `events.on('housekeeping.run', '<handler>')`, and deletes only its own old rows. The handler must be idempotent, because delivery can repeat.
+
 ## Queue consumers
 
 The worker provides the consumer registry and loop. The first real queue consumers ship with later core commerce plugins.

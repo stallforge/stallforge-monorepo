@@ -23,6 +23,7 @@ export function createIdempotency({
   scope = () => ({ tenant: null, store: null }),
   clock = () => new Date(),
   ttlMs = TTL_MS,
+  keepMs = ttlMs,
   staleMs = STALE_MS,
   retryAfterSeconds = 1,
 }) {
@@ -87,7 +88,10 @@ export function createIdempotency({
 
   async function purge(forScope = scope()) {
     return runScoped(store, normalizeScope(forScope), async (tx) => {
-      const done = await tx.run("DELETE FROM idempotency_keys WHERE state = 'completed' AND expires_at <= ?", [at()]);
+      // The replay window (ttlMs) is checked in decide(); keepMs only decides when a finished row is deleted.
+      const done = await tx.run("DELETE FROM idempotency_keys WHERE state = 'completed' AND completed_at <= ?", [
+        shifted(-Math.max(keepMs, ttlMs)),
+      ]);
       const stale = await tx.run("DELETE FROM idempotency_keys WHERE state = 'in_flight' AND started_at <= ?", [
         shifted(-staleMs),
       ]);

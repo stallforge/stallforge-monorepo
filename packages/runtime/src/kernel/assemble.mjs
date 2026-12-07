@@ -284,6 +284,7 @@ export async function createKernel(options = {}) {
       publicUrl: config.publicUrl,
       sessionAbsoluteMs: config.sessionAbsoluteDays * DAY,
       sessionIdleMs: config.sessionIdleHours * HOUR,
+      sessionKeepMs: config.housekeepingSessionDays * DAY,
       beforeDisable: rbac.assertIdentityNotLastSuperuser,
       afterCreate: (tx, identity) =>
         rbac.actors.create(tx, { type: identity.actorType, id: identity.id, displayName: identity.displayName }),

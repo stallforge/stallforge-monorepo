@@ -24,6 +24,7 @@ export function createSessions({
   absoluteMs = SESSION_DEFAULTS.absoluteMs,
   idleMs = SESSION_DEFAULTS.idleMs,
   touchMs = SESSION_DEFAULTS.touchMs,
+  keepMs = null,
 }) {
   async function create(tx, { identityId, authEpoch, ip, userAgent }) {
     const now = clock();
@@ -84,11 +85,15 @@ export function createSessions({
     ).changes > 0;
   const revokeAll = (tx, identityId) => revokeAllForIdentity(tx, identityId, nowIso(clock()));
 
+  // keepMs holds a dead session (expired, idle or revoked) for that long before it is deleted. Without it a session
+  // goes at expiry or idle limit, and a revoked one after a week.
   async function purgeExpired() {
     const now = clock().getTime();
+    const kept = keepMs ?? 0;
+    const revokedKept = keepMs ?? KEEP_REVOKED_MS;
     const done = await store.run(
       'DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ? OR (revoked_at IS NOT NULL AND revoked_at <= ?)',
-      [nowIso(new Date(now)), nowIso(new Date(now - idleMs)), nowIso(new Date(now - KEEP_REVOKED_MS))],
+      [nowIso(new Date(now - kept)), nowIso(new Date(now - idleMs - kept)), nowIso(new Date(now - revokedKept))],
     );
     return done.changes;
   }

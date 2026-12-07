@@ -13,7 +13,13 @@ import { readCookie } from './cookies.mjs';
 
 const KEEP_REVOKED_MS = 7 * 86_400_000;
 
-export function createCustomerSessionStore({ store: db, clock = () => new Date(), secure = true, sameSite = 'Lax' }) {
+export function createCustomerSessionStore({
+  store: db,
+  clock = () => new Date(),
+  secure = true,
+  sameSite = 'Lax',
+  keepMs = null,
+}) {
   const tokens = createCustomerSessions({ clock });
   const scoped = (tenant, store) => ({ tenant, store });
 
@@ -83,8 +89,9 @@ export function createCustomerSessionStore({ store: db, clock = () => new Date()
   async function purge(scope) {
     const target = normalizeScope(scope);
     const now = clock();
-    const expiredCutoff = nowIso(now);
-    const revokedCutoff = nowIso(new Date(now.getTime() - KEEP_REVOKED_MS));
+    // keepMs holds an expired or revoked session for that long; without it an expired one goes at once.
+    const expiredCutoff = nowIso(new Date(now.getTime() - (keepMs ?? 0)));
+    const revokedCutoff = nowIso(new Date(now.getTime() - (keepMs ?? KEEP_REVOKED_MS)));
     const done = await runScoped(db, target, (tx) =>
       tx.run(
         'DELETE FROM customer_sessions WHERE tenant_id = ? AND store_id = ? AND (expires_at <= ? OR (revoked_at IS NOT NULL AND revoked_at <= ?))',

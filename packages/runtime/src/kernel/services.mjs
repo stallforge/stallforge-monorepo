@@ -20,7 +20,10 @@ import { createDatabaseQueue } from '../providers/queue.mjs';
 import { createScopeResolver, listScopes } from '../tenancy/default-scope.mjs';
 import { PLATFORM_SCOPE, TENANT_WIDE_STORE } from '../tenancy/scope.mjs';
 
-const INBOUND_KEEP_MS = 7 * 86_400_000;
+const DAY_MS = 86_400_000;
+const INBOUND_KEEP_MS = 7 * DAY_MS;
+// A setting that is missing or not a whole number of days falls back to the default.
+const daysToMs = (value, fallback) => (Number.isInteger(value) && value > 0 ? value : fallback) * DAY_MS;
 
 /**
  * @param {{
@@ -52,7 +55,8 @@ export function createServices({
   const log = logger ?? { warn() {}, info() {}, error() {} };
   /** @type {any} */
   let liveEvents = events ?? { deliver: async () => ({ delivered: [], failed: [] }) };
-  const outbox = createOutbox({ store, clock });
+  const outboxKeepMs = daysToMs(config.housekeepingOutboxDays, 7);
+  const outbox = createOutbox({ store, clock, options: { keepDoneMs: outboxKeepMs, keepProcessedMs: outboxKeepMs } });
   const jobTicks = createJobTicks({ store, runnerId: instanceId, clock, log });
   const queue = createDatabaseQueue({ store, clock });
   const locks = createLeaseLocks({ store, clock, scope: () => resolver.current() });
@@ -70,7 +74,12 @@ export function createServices({
   });
   /** @type {null | (() => void)} */
   let unwatchEvents = null;
-  const idempotency = createIdempotency({ store, clock, scope: () => resolver.current() });
+  const idempotency = createIdempotency({
+    store,
+    clock,
+    scope: () => resolver.current(),
+    keepMs: daysToMs(config.housekeepingIdempotencyDays, 7),
+  });
   const inbound = createInboundEvents({ store, clock, scope: () => resolver.current() });
   const numbers = createNumbers({ store, clock });
   const publicLimiter = createPublicLimiter({
@@ -147,7 +156,12 @@ export function createServices({
       return true;
     }
   })();
-  const customerSessions = createCustomerSessionStore({ store, clock, secure: secureCustomerCookie });
+  const customerSessions = createCustomerSessionStore({
+    store,
+    clock,
+    secure: secureCustomerCookie,
+    keepMs: daysToMs(config.housekeepingSessionDays, 30),
+  });
 
   const hostOptions = {
     outbox,
@@ -160,7 +174,30 @@ export function createServices({
     allowRun,
   };
 
+  let lastRunAt = 0;
+  const runEveryMs = (Number.isInteger(config.housekeepingRunMinutes) ? config.housekeepingRunMinutes : 60) * 60_000;
+  // Only operational tables are named here. Plugins prune their own tables when they receive housekeeping.run.
   const housekeeping = {
+    // Sends housekeeping.run once per store per interval; on PostgreSQL only the process that wins the tick sends it.
+    async housekeepingRun() {
+      const nowMs = clock().getTime();
+      if (nowMs - lastRunAt < runEveryMs) return 0;
+      lastRunAt = nowMs;
+      const won = await jobTicks.claim({
+        job: 'core.housekeeping.run',
+        schedule: { every_ms: runEveryMs },
+        dueAt: nowMs,
+      });
+      if (!won) return 0;
+      const at = clock().toISOString();
+      let sent = 0;
+      for (const scope of await listScopes(store).catch(() => [])) {
+        if (scope.tenant === PLATFORM_SCOPE.tenant) continue;
+        await outbox.append(null, { name: 'housekeeping.run', payload: { at }, source: 'core', scope });
+        sent += 1;
+      }
+      return sent;
+    },
     async outboxPrune() {
       const scopes = await listScopes(store).catch(() => [PLATFORM_SCOPE]);
       let total = 0;
@@ -171,7 +208,10 @@ export function createServices({
       return total;
     },
     async idempotencyPurge() {
-      return idempotency.purge();
+      const scopes = await listScopes(store).catch(() => [PLATFORM_SCOPE]);
+      let total = 0;
+      for (const scope of scopes) total += await idempotency.purge(scope);
+      return total;
     },
     async inboundPurge() {
       return inbound.purge(INBOUND_KEEP_MS);

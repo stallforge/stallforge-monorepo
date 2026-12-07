@@ -48,6 +48,15 @@ test('defaults load, values are typed, paths derive from the data folder, names 
   assert.equal(config.jobs, 'inline');
   assert.equal(config.workerHealthPort, 8081);
   assert.equal(config.cachePollMs, 1000);
+  assert.deepEqual(
+    [
+      config.housekeepingOutboxDays,
+      config.housekeepingIdempotencyDays,
+      config.housekeepingSessionDays,
+      config.housekeepingRunMinutes,
+    ],
+    [7, 7, 30, 60],
+  );
   assert.equal(config.databaseConnectionPath, null);
   assert.equal(loadConfig({ [envName('GATE_DRAIN_MS')]: '2500' }).gateDrainMs, 2500);
   assert.equal(loadConfig({ [envName('ACTIVATION')]: 'restart' }).activation, 'restart');
