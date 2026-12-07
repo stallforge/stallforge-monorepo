@@ -13,6 +13,11 @@ const manifests = {
     network: { domains: ['127.0.0.1', 'localhost'], integer_amount_host: '127.0.0.1' },
     settings: [],
   },
+  dyn: {
+    name: 'dyn',
+    capabilities: ['network:fetch', 'network:fetch_dynamic'],
+    settings: [{ key: 'api_secret', type: 'secret' }],
+  },
 };
 const code = (fn) =>
   Promise.resolve()
@@ -238,4 +243,71 @@ test('private address ranges', () => {
     'example.test',
   ])
     assert.equal(isPrivateAddress(address), false, address);
+});
+
+function dynamicArea(t, answers) {
+  const resolved = [];
+  const sent = [];
+  const resolve = async (host) => {
+    resolved.push(host);
+    return typeof answers === 'function' ? answers(resolved.length) : answers;
+  };
+  const pinned = async (request) => {
+    sent.push(request);
+    return { status: 200, headers: { 'Content-Type': 'text/plain' }, bytes: Buffer.from('pinned') };
+  };
+  return area(t, { allowLoopback: false, resolve, pinned }).then((net) => ({ net, resolved, sent }));
+}
+
+test('a dynamic plugin reaches an undeclared public https host through the pinned request', async (t) => {
+  const { net, sent } = await dynamicArea(t, [{ address: '93.184.216.34', family: 4 }]);
+  const out = await net.call('dyn', 'fetch', ['https://hooks.example.test/in', { method: 'POST', body: '{"a":"b"}' }]);
+  assert.deepEqual([out.status, out.headers['content-type'], out.body_text], [200, 'text/plain', 'pinned']);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url.hostname, 'hooks.example.test');
+  assert.deepEqual([sent[0].method, sent[0].body], ['POST', '{"a":"b"}']);
+});
+
+test('a plugin without the dynamic capability still only reaches declared domains', async (t) => {
+  const { net, resolved, sent } = await dynamicArea(t, [{ address: '93.184.216.34', family: 4 }]);
+  assert.equal(
+    await code(() => net.call('alpha', 'fetch', ['https://hooks.example.test/', {}])),
+    'network_domain_denied',
+  );
+  assert.deepEqual([resolved.length, sent.length], [0, 0]);
+});
+
+test('a dynamic call resolves once and pins the first checked address with its family', async (t) => {
+  const { net, resolved, sent } = await dynamicArea(t, [
+    { address: '2606:4700:4700::1111', family: 6 },
+    { address: '93.184.216.34', family: 4 },
+  ]);
+  await net.call('dyn', 'fetch', ['https://hooks.example.test/a', {}]);
+  await net.call('dyn', 'fetch', ['https://hooks.example.test/b', {}]);
+  assert.deepEqual(resolved, ['hooks.example.test', 'hooks.example.test']);
+  assert.deepEqual(
+    sent.map((item) => [item.address, item.family]),
+    [
+      ['2606:4700:4700::1111', 6],
+      ['2606:4700:4700::1111', 6],
+    ],
+  );
+});
+
+test('a dynamic call fills secret placeholders and redacts a secret echoed by the pinned answer', async (t) => {
+  const resolve = async () => [{ address: '93.184.216.34', family: 4 }];
+  const pinned = async (request) => ({
+    status: 200,
+    headers: { 'x-echo': request.headers.Authorization },
+    bytes: Buffer.from(request.headers.Authorization),
+  });
+  const { parts, manifestOf } = await hostParts(t, manifests);
+  await putSecret(parts, 'dyn', 'api_secret');
+  const secrets = createSecrets({ vault: parts.vault, store: parts.store, manifestOf });
+  const net = createNetworkArea({ manifestOf, secrets, resolve, pinned });
+  const out = await net.call('dyn', 'fetch', [
+    'https://hooks.example.test/',
+    { headers: { Authorization: 'Bearer {{secret.api_secret}}' } },
+  ]);
+  assert.deepEqual([out.headers['x-echo'], out.body_text], ['Bearer [redacted]', 'Bearer [redacted]']);
 });

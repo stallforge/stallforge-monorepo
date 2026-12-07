@@ -1,39 +1,17 @@
-// Outbound http for plugins: only declared domains over https (loopback http only when a test kernel allows it), never a
-// private address, redirects are not followed, time and size are capped, secrets are substituted by the host and redacted
-// from the answer. A plugin never sees a secret value.
+// Outbound http for plugins: only declared domains over https, or any public https host for a plugin with dynamic egress
+// (loopback http only when a test kernel allows it), never a private address, redirects are not followed, time and size
+// are capped, secrets are substituted by the host and redacted from the answer. A plugin never sees a secret value.
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import { isBlockedAddress, isBlockedHostName } from '#contracts/src/net/blocked-address.mjs';
 import { bad, HostError } from './errors.mjs';
+import { pinnedRequest } from './pinned-request.mjs';
 import { checkShape, findShapeProblem, integerAmountsAsText } from './shape.mjs';
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const PLACEHOLDER = /\{\{secret\.([a-z][a-z0-9_]*)\}\}/g;
 
-export function isPrivateAddress(address) {
-  const kind = net.isIP(address);
-  if (kind === 4) {
-    const [a, b] = address.split('.').map(Number);
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      a >= 224 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 100 && b >= 64 && b <= 127)
-    );
-  }
-  if (kind === 6) {
-    const text = address.toLowerCase();
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(text);
-    if (mapped !== null) return isPrivateAddress(mapped[1]);
-    return text === '::' || text === '::1' || /^f[cd]/.test(text) || /^fe[89ab]/.test(text) || text.startsWith('ff');
-  }
-  return false;
-}
-const isPrivateName = (host) =>
-  host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal');
+export const isPrivateAddress = isBlockedAddress;
 
 async function readLimited(response, limit) {
   if (!response.body) return Buffer.alloc(0);
@@ -59,6 +37,7 @@ export function createNetworkArea({
   allowLoopback = false,
   fetchImpl = (...args) => fetch(...args),
   resolve = (host) => dns.lookup(host, { all: true }),
+  pinned = pinnedRequest,
 }) {
   async function substitute(plugin, text) {
     let out = text;
@@ -79,10 +58,17 @@ export function createNetworkArea({
       if (target.protocol !== 'https:' && !(allowLoopback && target.protocol === 'http:'))
         throw bad('only https urls are allowed', 'bad_url');
       const host = target.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-      if (!(manifestOf(plugin)?.network?.domains ?? []).includes(host))
+      const dynamic = (manifestOf(plugin)?.capabilities ?? []).includes('network:fetch_dynamic');
+      if (!dynamic && !(manifestOf(plugin)?.network?.domains ?? []).includes(host))
         throw new HostError('network_domain_denied', `domain ${host} is not declared`, { domain: host });
+      if (dynamic && (target.username !== '' || target.password !== ''))
+        throw bad('urls may not carry credentials', 'bad_url');
+      // A dynamic call connects to the one address checked here; a static call is checked and then resolved again.
+      let pin = null;
       if (!allowLoopback) {
-        if (isPrivateName(host) || isPrivateAddress(host))
+        if (dynamic && net.isIP(host) !== 0)
+          throw new HostError('network_address_denied', `address ${host} must be a name`, { domain: host });
+        if (isBlockedHostName(host) || isPrivateAddress(host))
           throw new HostError('network_address_denied', `address ${host} is private`, { domain: host });
         if (net.isIP(host) === 0) {
           let found;
@@ -91,10 +77,13 @@ export function createNetworkArea({
           } catch {
             throw new HostError('network_failed', 'the address could not be resolved');
           }
+          if (dynamic && (!Array.isArray(found) || found.length === 0))
+            throw new HostError('network_failed', 'the address could not be resolved');
           if (found.some((item) => isPrivateAddress(item.address)))
             throw new HostError('network_address_denied', `domain ${host} resolves to a private address`, {
               domain: host,
             });
+          if (dynamic) pin = { address: found[0].address, family: found[0].family };
         }
       }
       if (init === null || typeof init !== 'object') throw bad('init must be an object', 'bad_shape');
@@ -124,17 +113,25 @@ export function createNetworkArea({
         }
       }
       const body = init.body === undefined ? undefined : await substitute(plugin, init.body);
-      let response;
-      let bytes;
+      let answer;
       try {
-        response = await fetchImpl(target, {
-          method,
-          headers,
-          body,
-          redirect: 'manual',
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-        bytes = await readLimited(response, MAX_BODY_BYTES);
+        if (pin !== null) {
+          answer = await pinned({ url: target, ...pin, method, headers, body, timeoutMs, maxBytes: MAX_BODY_BYTES });
+        } else {
+          const response = await fetchImpl(target, {
+            method,
+            headers,
+            body,
+            redirect: 'manual',
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+          const bytes = await readLimited(response, MAX_BODY_BYTES);
+          const plain = {};
+          response.headers.forEach((value, key) => {
+            plain[key] = value;
+          });
+          answer = { status: response.status, headers: plain, bytes };
+        }
       } catch (error) {
         if (error instanceof HostError) throw error;
         if (error?.name === 'TimeoutError' || error?.name === 'AbortError')
@@ -144,11 +141,9 @@ export function createNetworkArea({
       const known = await secrets.all(plugin);
       const redact = (text) => known.reduce((acc, secret) => acc.split(secret).join('[redacted]'), text);
       const outHeaders = {};
-      response.headers.forEach((value, key) => {
-        outHeaders[key.toLowerCase()] = redact(value);
-      });
-      const bodyText = redact(bytes.toString('utf8'));
-      const result = { status: response.status, headers: outHeaders, body_text: bodyText };
+      for (const [key, value] of Object.entries(answer.headers)) outHeaders[key.toLowerCase()] = redact(String(value));
+      const bodyText = redact(answer.bytes.toString('utf8'));
+      const result = { status: answer.status, headers: outHeaders, body_text: bodyText };
       if (init.response === 'json') {
         let parsed;
         try {
