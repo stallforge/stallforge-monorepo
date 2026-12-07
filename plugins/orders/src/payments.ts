@@ -292,10 +292,18 @@ export async function extendPendingHold(sdk: Pick<OrdersSdk, 'plugins'>, attempt
 }
 
 /** The inventory key holding an order's stock: the attempt id, unless checkout took the hold again under a new key. */
-async function holdIdFor(sdk: OrdersSdk, attemptId: string): Promise<string> {
+export async function holdIdFor(sdk: OrdersSdk, attemptId: string): Promise<string> {
   const page = await sdk.data.list({ table: 'checkout_attempts', where: { attempt_id: attemptId }, limit: 1 });
   const holdId = page.items[0]?.hold_id;
   return typeof holdId === 'string' && holdId !== '' ? holdId : attemptId;
+}
+
+/** Resolve the tender index of a payment row belonging to an order. */
+export async function tenderFor(sdk: OrdersSdk, orderId: string, paymentId: string): Promise<number> {
+  const rows = await listAll(sdk, { table: 'payments', where: { order_id: orderId } });
+  const chosen = rows.find((row) => row.id === paymentId);
+  if (!chosen) throw fail('not_found', `payment ${paymentId} is not on order ${orderId}`);
+  return tenderOf(chosen);
 }
 
 const EVENT_STATUSES = new Set(['authorized', 'captured', 'failed']);

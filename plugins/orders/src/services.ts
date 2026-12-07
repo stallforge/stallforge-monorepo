@@ -1,5 +1,16 @@
 import type { Plain } from '#sdk';
-import { fail, listAll, type OrdersSdk, type Row } from './transitions.ts';
+import { emailHashOf, normalizeEmail } from './email.ts';
+import { type LedgerRow, tenderOf, totalsOf } from './ledger.ts';
+import { holdIdFor, refundOrder, tenderFor } from './payments.ts';
+import {
+  applyOrderChange,
+  type Dimension,
+  fail,
+  listAll,
+  type OrdersSdk,
+  type Row,
+  withFreshOrder,
+} from './transitions.ts';
 import { codeOf, text } from './types.ts';
 
 function bodyOf(input: unknown, allowed: string[]): Record<string, Plain> {
@@ -21,7 +32,42 @@ function requiredText(body: Record<string, Plain>, key: string): string {
   return value.trim();
 }
 
+function optionalId(body: Record<string, Plain>, key: string): string | null {
+  const value = body[key];
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw fail('bad_input', `${key} must be a non-empty string`);
+  }
+  return value.trim();
+}
+
+function optionalReason(body: Record<string, Plain>, key = 'reason'): string | null {
+  const value = body[key];
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || value.length > 500) {
+    throw fail('bad_input', `${key} must be text up to 500 characters`);
+  }
+  return value;
+}
+
+const EMAIL_RE = /^[^@]+@[^@]+$/;
+
+function validEmail(value: unknown, key = 'email'): string {
+  const normalized = normalizeEmail(requiredText({ [key]: value as Plain }, key));
+  if (normalized.length < 3 || normalized.length > 254 || !EMAIL_RE.test(normalized)) {
+    throw fail('bad_input', `${key} must be a valid email`);
+  }
+  return normalized;
+}
+
 const money = (value: unknown): string => String(value ?? 0);
+
+async function loadOrder(sdk: OrdersSdk, orderId: string): Promise<Row | null> {
+  return sdk.data.get({ table: 'orders', id: orderId }).catch((error: unknown) => {
+    if (codeOf(error) === 'not_found') return null;
+    throw error;
+  });
+}
 
 function summaryOf(row: Row): Record<string, Plain> {
   return {
@@ -76,10 +122,7 @@ export async function getOrderForCustomer(sdk: OrdersSdk, input: Record<string, 
   const body = bodyOf(input, ['customer_id', 'order_id']);
   const customerId = requiredText(body, 'customer_id');
   const orderId = requiredText(body, 'order_id');
-  const order = await sdk.data.get({ table: 'orders', id: orderId }).catch((error: unknown) => {
-    if (codeOf(error) === 'not_found') return null;
-    throw error;
-  });
+  const order = await loadOrder(sdk, orderId);
   // Return the same error for missing, draft and foreign orders so ids cannot be probed.
   if (order === null || text(order, 'state') === 'draft' || order.customer_id !== customerId) {
     throw fail('not_found', 'order not found');
@@ -101,4 +144,348 @@ export async function getOrderForCustomer(sdk: OrdersSdk, input: Record<string, 
       })),
     },
   };
+}
+
+export async function claimGuestOrders(sdk: OrdersSdk, input: Record<string, Plain>): Promise<Plain> {
+  const body = bodyOf(input, ['customer_id', 'email']);
+  const customerId = requiredText(body, 'customer_id');
+  const normalized = validEmail(body.email);
+
+  const response = (await sdk.plugins.call({
+    plugin: 'customers',
+    service: 'get_customer',
+    input: { customer_id: customerId },
+  })) as { customer?: Record<string, unknown> };
+  const customer = response?.customer;
+  if (customer?.status !== 'active' || !customer.email_verified_at) {
+    throw fail('forbidden', 'verified active customer required', { reason: 'email_not_verified' });
+  }
+  if (normalizeEmail(String(customer.email ?? '')) !== normalized) {
+    throw fail('forbidden', 'customer email does not match', { reason: 'email_mismatch' });
+  }
+
+  const emailHash = await emailHashOf(sdk, normalized);
+  const candidates = await listAll(sdk, { table: 'orders', where: { email_hash: emailHash } });
+  const matching = candidates.filter((row) => {
+    if (row.customer_id !== null || text(row, 'state') === 'draft') return false;
+    if (row.email_normalized === normalized) return true;
+    return typeof row.email === 'string' && normalizeEmail(row.email) === normalized;
+  });
+
+  const orderIds: string[] = [];
+  for (const row of matching) {
+    const claimed = await withFreshOrder(sdk, row.id, async (fresh) => {
+      if (fresh.customer_id !== null || text(fresh, 'state') === 'draft') return false;
+      await applyOrderChange(sdk, {
+        order: fresh,
+        patch: { customer_id: customerId },
+        kind: 'claimed',
+        summary: {},
+        actor: `customer:${customerId}`,
+      });
+      return true;
+    });
+    if (claimed) orderIds.push(row.id);
+  }
+  return { claimed_count: orderIds.length, order_ids: orderIds };
+}
+
+export async function updateOrderContact(sdk: OrdersSdk, input: Record<string, Plain>): Promise<Plain> {
+  const body = bodyOf(input, ['order_id', 'customer_id', 'actor', 'email', 'ship_to']);
+  const orderId = requiredText(body, 'order_id');
+  const customerId = optionalId(body, 'customer_id');
+  const actor = requiredText(body, 'actor');
+
+  let nextEmail: string | undefined;
+  let nextEmailHash: string | undefined;
+  if (body.email !== undefined) {
+    nextEmail = validEmail(body.email);
+    nextEmailHash = await emailHashOf(sdk, nextEmail);
+  }
+
+  let nextShipTo: Plain | undefined;
+  if (body.ship_to !== undefined) {
+    if (body.ship_to === null || typeof body.ship_to !== 'object' || Array.isArray(body.ship_to)) {
+      throw fail('bad_input', 'ship_to must be an object');
+    }
+    const validated = (await sdk.plugins.call({
+      plugin: 'customers',
+      service: 'validate_address',
+      input: { address: body.ship_to },
+    })) as { address?: Plain };
+    if (!validated || typeof validated.address !== 'object' || validated.address === null) {
+      throw fail('bad_input', 'ship_to could not be validated');
+    }
+    nextShipTo = validated.address;
+  }
+
+  const updated = await withFreshOrder(sdk, orderId, async (order) => {
+    if (customerId !== null && (text(order, 'state') === 'draft' || order.customer_id !== customerId)) {
+      throw fail('not_found', 'order not found');
+    }
+    if (
+      text(order, 'state') === 'draft' ||
+      text(order, 'state') === 'canceled' ||
+      text(order, 'fulfillment_state') !== 'unfulfilled'
+    ) {
+      throw fail('conflict', 'order contact details cannot be edited', { reason: 'order_not_editable' });
+    }
+
+    const patch: Record<string, unknown> = {};
+    const fields: string[] = [];
+
+    if (nextEmail !== undefined && nextEmailHash !== undefined) {
+      if (order.email !== nextEmail || order.email_normalized !== nextEmail || order.email_hash !== nextEmailHash) {
+        patch.email = nextEmail;
+        patch.email_normalized = nextEmail;
+        patch.email_hash = nextEmailHash;
+        fields.push('email');
+      }
+    }
+
+    if (nextShipTo !== undefined) {
+      const currentShip =
+        order.ship_to !== null && typeof order.ship_to === 'object' ? (order.ship_to as Record<string, unknown>) : null;
+      const incomingShip = nextShipTo as Record<string, unknown>;
+      const prevCountry = typeof currentShip?.country === 'string' ? currentShip.country.toUpperCase() : null;
+      const nextCountry = typeof incomingShip.country === 'string' ? incomingShip.country.toUpperCase() : null;
+      if (prevCountry !== null && nextCountry !== prevCountry) {
+        throw fail('conflict', 'shipping country cannot be changed after checkout', {
+          reason: 'country_change_not_supported',
+        });
+      }
+      if (JSON.stringify(currentShip) !== JSON.stringify(incomingShip)) {
+        patch.ship_to = nextShipTo;
+        fields.push('ship_to');
+      }
+    }
+
+    if (fields.length === 0) return false;
+    await applyOrderChange(sdk, {
+      order,
+      patch,
+      kind: 'contact_updated',
+      summary: { fields },
+      actor,
+    });
+    return true;
+  });
+
+  return { updated };
+}
+
+export async function refundOrderService(sdk: OrdersSdk, input: Record<string, Plain>): Promise<Plain> {
+  const body = bodyOf(input, ['order_id', 'amount', 'refund_key', 'payment_id', 'actor']);
+  const orderId = requiredText(body, 'order_id');
+  const amount = requiredText(body, 'amount');
+  const refundKey = requiredText(body, 'refund_key');
+  const actor = requiredText(body, 'actor');
+  const paymentId = optionalId(body, 'payment_id');
+  const tender = paymentId === null ? undefined : await tenderFor(sdk, orderId, paymentId);
+  const result = await refundOrder(sdk, {
+    orderId,
+    amount,
+    refundKey,
+    ...(tender === undefined ? {} : { tender }),
+    actor,
+  });
+  return {
+    refunded: result.refunded,
+    replayed: result.replayed === true,
+    parts: result.parts,
+  };
+}
+
+async function voidAuthorizedTenders(sdk: OrdersSdk, order: Row, rows: LedgerRow[]): Promise<void> {
+  const auths = rows
+    .filter((row) => row.kind === 'authorization' && row.status === 'succeeded')
+    .sort((a, b) => tenderOf(a) - tenderOf(b));
+  for (const auth of auths) {
+    const tender = tenderOf(auth);
+    if (rows.some((row) => row.kind === 'void' && tenderOf(row) === tender && row.status === 'succeeded')) {
+      continue;
+    }
+    const opKey = `void:cancel:${order.id}:${tender}`;
+    const claimed = await sdk.data.insert_if_absent({
+      table: 'payments',
+      key: ['op_key'],
+      row: {
+        order_id: order.id,
+        tender,
+        kind: 'void',
+        provider: auth.provider,
+        amount: String(auth.amount),
+        status: 'pending',
+        provider_ref: auth.provider_ref,
+        op_key: opKey,
+      },
+    });
+    let target = claimed.row;
+    if (!claimed.inserted) {
+      if (target.status === 'succeeded') continue;
+      if (target.status === 'failed') {
+        target = await sdk.data.update({
+          table: 'payments',
+          id: target.id,
+          patch: { status: 'pending', error_code: null },
+          expected_version: target.version,
+        });
+      }
+    }
+    try {
+      await sdk.slots.call({
+        slot: 'payment',
+        provider: String(auth.provider),
+        handler: 'voidPayment',
+        input: { session_id: String(auth.provider_ref) },
+      });
+      await sdk.data.update({
+        table: 'payments',
+        id: target.id,
+        patch: { status: 'succeeded', error_code: null },
+        expected_version: target.version,
+      });
+    } catch (error) {
+      const code = codeOf(error) ?? 'internal_error';
+      await sdk.data
+        .update({
+          table: 'payments',
+          id: target.id,
+          patch: { status: 'failed', error_code: code },
+          expected_version: target.version,
+        })
+        .catch(() => null);
+      throw fail('conflict', 'payment void failed', { reason: 'void_failed' });
+    }
+  }
+}
+
+async function settlePaymentForCancel(sdk: OrdersSdk, order: Row, actor: string): Promise<{ voided: boolean }> {
+  const rows = (await listAll(sdk, { table: 'payments', where: { order_id: order.id } })) as LedgerRow[];
+  const t = totalsOf(rows);
+  if (t.captured > 0n && t.authorized > t.captured) {
+    throw fail('conflict', 'partially captured orders cannot be canceled', { reason: 'partially_captured' });
+  }
+  if (t.captured > t.refunded) {
+    await refundOrder(sdk, {
+      orderId: order.id,
+      amount: String(t.captured - t.refunded),
+      refundKey: `cancel:${order.id}`,
+      actor,
+    });
+    return { voided: false };
+  }
+  if (t.captured === 0n && t.authorized > 0n) {
+    await voidAuthorizedTenders(sdk, order, rows);
+    return { voided: text(order, 'payment_state') !== 'voided' };
+  }
+  return { voided: false };
+}
+
+type HoldLine = { variant_id?: unknown; location_id?: unknown; quantity?: unknown; backorder?: unknown };
+
+async function returnStock(sdk: OrdersSdk, order: Row) {
+  const attemptId = text(order, 'attempt_id');
+  const holdId = await holdIdFor(sdk, attemptId);
+  const release = (await sdk.plugins.call({
+    plugin: 'inventory',
+    service: 'release',
+    input: { attempt_id: holdId },
+  })) as { state?: unknown; lines?: unknown };
+  const holdLines = Array.isArray(release?.lines) ? (release.lines as HoldLine[]) : [];
+  const restocked: Array<{ variant_id: string; location_id: string; quantity: number; ref: string }> = [];
+
+  if (release?.state === 'committed') {
+    const orderLines = await listAll(sdk, { table: 'order_lines', where: { order_id: order.id } });
+    const lineByVariant = new Map<string, Row>();
+    for (const line of orderLines) {
+      const variantId = typeof line.variant_id === 'string' ? line.variant_id : '';
+      if (variantId && !lineByVariant.has(variantId)) lineByVariant.set(variantId, line);
+    }
+    const nonBackorder = holdLines.filter((part) => part.backorder !== true);
+    for (const part of nonBackorder) {
+      const variantId = String(part.variant_id ?? '');
+      const locationId = String(part.location_id ?? '');
+      const quantity = Number(part.quantity ?? 0);
+      if (!variantId || !locationId || !Number.isInteger(quantity) || quantity <= 0) continue;
+      const lineId = lineByVariant.get(variantId)?.id ?? variantId;
+      const splitAcrossLocations =
+        nonBackorder.filter((item) => String(item.variant_id ?? '') === variantId).length > 1;
+      const ref = splitAcrossLocations ? `cancel:${order.id}:${lineId}:${locationId}` : `cancel:${order.id}:${lineId}`;
+      await sdk.plugins.call({
+        plugin: 'inventory',
+        service: 'restock',
+        input: { variant_id: variantId, location_id: locationId, quantity, ref, reason: 'cancel' },
+      });
+      restocked.push({ variant_id: variantId, location_id: locationId, quantity, ref });
+    }
+  }
+
+  return {
+    released: release?.state === 'released',
+    restocked,
+  };
+}
+
+export async function cancelOrder(sdk: OrdersSdk, input: Record<string, Plain>): Promise<Plain> {
+  const body = bodyOf(input, ['order_id', 'customer_id', 'actor', 'reason']);
+  const orderId = requiredText(body, 'order_id');
+  const customerId = optionalId(body, 'customer_id');
+  const actor = requiredText(body, 'actor');
+  const reason = optionalReason(body, 'reason');
+
+  const initial = await loadOrder(sdk, orderId);
+  if (
+    initial === null ||
+    (customerId !== null && (text(initial, 'state') === 'draft' || initial.customer_id !== customerId))
+  ) {
+    throw fail('not_found', 'order not found');
+  }
+  if (text(initial, 'state') === 'canceled') {
+    return { canceled: true, replayed: true, inventory: null };
+  }
+
+  const initialState = text(initial, 'state');
+  const initialFulfillment = text(initial, 'fulfillment_state');
+  if (
+    (initialState !== 'open' && initialState !== 'pending') ||
+    (initialFulfillment !== 'unfulfilled' && initialFulfillment !== 'partially_fulfilled')
+  ) {
+    throw fail('conflict', 'order cannot be canceled in its current state', { reason: 'not_cancelable' });
+  }
+
+  const { voided } = await settlePaymentForCancel(sdk, initial, actor);
+  // Restock before marking canceled so an inventory error keeps the order open for safe retry.
+  const inventory = await returnStock(sdk, initial);
+
+  const result = await withFreshOrder(sdk, orderId, async (fresh) => {
+    if (text(fresh, 'state') === 'canceled') {
+      return { canceled: true, replayed: true, inventory: null };
+    }
+    const transitions: { dimension: Dimension; to: string }[] = [
+      { dimension: 'order', to: 'canceled' },
+      { dimension: 'fulfillment', to: 'canceled' },
+    ];
+    if (voided && text(fresh, 'payment_state') === 'authorized') {
+      transitions.push({ dimension: 'payment', to: 'voided' });
+    }
+    await applyOrderChange(sdk, {
+      order: fresh,
+      transitions,
+      kind: 'canceled',
+      summary: { inventory, ...(reason === null ? {} : { reason }) },
+      actor,
+      reason,
+    });
+    return { canceled: true, replayed: false, inventory };
+  });
+
+  if (result.replayed === false) {
+    await sdk.audit.record({
+      action: 'orders.cancel',
+      target: orderId,
+      details: { reason, inventory } as Plain,
+    });
+  }
+  return result;
 }

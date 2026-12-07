@@ -11,13 +11,20 @@ import {
   textOf,
 } from './checkout.ts';
 import { convertDraft, createDraft, defaultConvertSteps, deleteDraft } from './draft.ts';
-import { summarize, tenderOf } from './ledger.ts';
+import { summarize } from './ledger.ts';
 import { lookupOrder } from './lookup.ts';
 import { purgeTestOrders } from './numbering.ts';
-import { captureOnFulfillment, captureOrder, paymentEvent, refundOrder } from './payments.ts';
+import { captureOnFulfillment, captureOrder, paymentEvent, refundOrder, tenderFor } from './payments.ts';
 import { onProviderEvent } from './provider-events.ts';
 import { reconcileCheckouts } from './reconcile.ts';
-import { getOrderForCustomer, listByCustomer } from './services.ts';
+import {
+  cancelOrder,
+  claimGuestOrders,
+  getOrderForCustomer,
+  listByCustomer,
+  refundOrderService,
+  updateOrderContact,
+} from './services.ts';
 import { actorOf, listAll, type OrdersSdk, parseTransitionBody, STATE_COLUMN, transitionOrder } from './transitions.ts';
 import type { CheckoutSdk } from './types.ts';
 
@@ -161,14 +168,8 @@ export const handlers = {
     if (!refundKey) throw fail('idempotency_key_missing', 'This route needs an Idempotency-Key header.');
     const amount = textOf(body.amount, 'amount');
     const sdk = ctx.sdk as unknown as OrdersSdk;
-    let tender: number | undefined;
-    if (body.payment_id !== undefined) {
-      const paymentId = textOf(body.payment_id, 'payment_id');
-      const rows = await listAll(sdk, { table: 'payments', where: { order_id: orderId } });
-      const chosen = rows.find((row) => row.id === paymentId);
-      if (!chosen) throw fail('not_found', `payment ${paymentId} is not on order ${orderId}`);
-      tender = tenderOf(chosen);
-    }
+    const tender =
+      body.payment_id === undefined ? undefined : await tenderFor(sdk, orderId, textOf(body.payment_id, 'payment_id'));
     const result = await refundOrder(sdk, {
       orderId,
       amount,
@@ -282,5 +283,21 @@ export const handlers = {
 
   async listByCustomerService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     return listByCustomer(ctx.sdk as unknown as OrdersSdk, input);
+  },
+
+  async claimGuestOrdersService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return claimGuestOrders(ctx.sdk as unknown as OrdersSdk, input);
+  },
+
+  async updateOrderContactService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return updateOrderContact(ctx.sdk as unknown as OrdersSdk, input);
+  },
+
+  async refundOrderService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return refundOrderService(ctx.sdk as unknown as OrdersSdk, input);
+  },
+
+  async cancelOrderService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return cancelOrder(ctx.sdk as unknown as OrdersSdk, input);
   },
 };
