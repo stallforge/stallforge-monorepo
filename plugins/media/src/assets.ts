@@ -1,5 +1,155 @@
 import type { Plain, PluginContext } from '#sdk';
-import { asRecord, fail, idOf, onlyKeys, type Row, storage } from './common.ts';
+import { asRecord, base64url, CHUNK_BYTES, fail, idOf, onlyKeys, type Row, storage } from './common.ts';
+
+const MAX_TRANSFORM_BYTES = 700_000;
+const MAX_WIDTHS = 6;
+const DEFAULT_WIDTHS = [320, 640, 1280];
+
+type MadeVariant = {
+  name: string;
+  path: string;
+  type: string;
+  size: number;
+  width: number | null;
+  height: number | null;
+};
+
+async function widthsOf(ctx: PluginContext): Promise<number[]> {
+  const raw = await ctx.sdk.settings.get('variant_widths');
+  const parsed =
+    typeof raw === 'string'
+      ? [
+          ...new Set(
+            raw
+              .split(',')
+              .map((item) => Number(item.trim()))
+              .filter((n) => Number.isInteger(n) && n >= 1 && n <= 10_000),
+          ),
+        ].slice(0, MAX_WIDTHS)
+      : [];
+  return parsed.length > 0 ? parsed : DEFAULT_WIDTHS;
+}
+
+async function readAll(ctx: PluginContext, path: string, size: number): Promise<string> {
+  const parts: Buffer[] = [];
+  for (let offset = 0; offset < size; offset += CHUNK_BYTES) {
+    const chunk = (await storage(ctx, 'readChunk', { path, offset, length: CHUNK_BYTES })) as {
+      content_base64: string;
+    };
+    parts.push(Buffer.from(chunk.content_base64, 'base64'));
+  }
+  return Buffer.concat(parts).toString('base64');
+}
+
+async function markVariantStatus(ctx: PluginContext, asset: Row, status: string): Promise<void> {
+  await ctx.sdk.data.update({
+    table: 'assets',
+    id: String(asset.id),
+    patch: { variant_status: status },
+    expected_version: asset.version,
+  });
+}
+
+async function cleanup(ctx: PluginContext, made: MadeVariant[]): Promise<void> {
+  for (const item of made) {
+    await storage(ctx, 'delete', { path: item.path }).catch(() => undefined);
+  }
+}
+
+async function replaceVariants(ctx: PluginContext, asset: Row, made: MadeVariant[]): Promise<void> {
+  const old = await listVariants(ctx, String(asset.id));
+  await ctx.sdk.data.batch({
+    operations: [
+      ...old.map((row) => ({ op: 'delete' as const, table: 'variants', id: String(row.id) })),
+      ...made.map((item) => ({
+        op: 'insert' as const,
+        table: 'variants',
+        row: {
+          asset_id: String(asset.id),
+          name: item.name,
+          storage_path: item.path,
+          content_type: item.type,
+          size: item.size,
+          width: item.width,
+          height: item.height,
+        },
+      })),
+      {
+        op: 'update',
+        table: 'assets',
+        id: String(asset.id),
+        patch: { variant_status: 'ready' },
+        expected_version: asset.version,
+      },
+    ],
+  });
+  for (const row of old) {
+    await storage(ctx, 'delete', { path: String(row.storage_path) }).catch(() => undefined);
+  }
+}
+
+export async function generateVariants(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+  const id = idOf(asRecord(request?.params)?.id, 'id');
+  const asset = await loadAsset(ctx, id);
+  if (!String(asset.content_type).startsWith('image/')) {
+    throw fail('bad_input', 'only images have variants', { reason: 'not_an_image' });
+  }
+  if (Number(asset.size) > MAX_TRANSFORM_BYTES) {
+    await markVariantStatus(ctx, asset, 'too_large');
+    return { status: 200, body: { status: 'skipped', reason: 'too_large', limit: MAX_TRANSFORM_BYTES } };
+  }
+  const widths = await widthsOf(ctx);
+  const format = (await ctx.sdk.settings.get('variant_format')) ?? 'webp';
+  const source = await readAll(ctx, String(asset.storage_path), Number(asset.size));
+  const made: MadeVariant[] = [];
+  try {
+    for (const width of widths) {
+      let out: { content_base64: string; content_type: string; width: number | null; height: number | null };
+      try {
+        out = (await ctx.sdk.slots.call({
+          slot: 'media-transform',
+          handler: 'transform',
+          input: {
+            content_base64: source,
+            content_type: String(asset.content_type),
+            operations: [
+              { op: 'resize', width, fit: 'contain' },
+              { op: 'convert', format },
+            ],
+          },
+        })) as typeof out;
+      } catch (error) {
+        const code = (error as { code?: string })?.code;
+        const slot = (error as { details?: { slot?: string } })?.details?.slot;
+        if (code === 'not_found' && slot === 'media-transform') {
+          await cleanup(ctx, made);
+          await markVariantStatus(ctx, asset, 'no_provider');
+          return { status: 200, body: { status: 'skipped', reason: 'no_media_transform_provider' } };
+        }
+        throw error;
+      }
+      const path = `variants/${base64url(await ctx.sdk.crypto.random_bytes({ length: 24 }))}`;
+      const stored = (await storage(ctx, 'put', {
+        path,
+        content_base64: out.content_base64,
+        content_type: out.content_type,
+      })) as { size: number };
+      made.push({
+        name: `w${width}`,
+        path,
+        type: out.content_type,
+        size: stored.size,
+        width: out.width,
+        height: out.height,
+      });
+    }
+    await replaceVariants(ctx, asset, made);
+  } catch (error) {
+    await cleanup(ctx, made);
+    throw error;
+  }
+  return { status: 200, body: { status: 'ready', variants: made.map((item) => item.name) } };
+}
 
 const ALT_MAX = 500;
 const SIDE_MAX = 100_000;

@@ -42,4 +42,8 @@ The route also enforces the runtime provider ceiling (`104857600` bytes). Exceed
 
 Uploads run in stream body mode with chunks of at most 256 KiB. When the storage provider is slow, the reader pauses so the source never moves more than two chunks ahead, and a client disconnect aborts the open upload. File serving reads through the provider in 256 KiB chunks and stops if the client cancels the download. The runtime passes only the stored `storage_ref` to the provider and never constructs filesystem paths from request input.
 
+## Add Private Files And Variants
+
+Core media keeps public uploads and embed serving. Private files with signed expiring links, alt text and dimensions beside every file id, and image variants need the optional [Media plugin](plugins/media.md).
+
 See [Public API](api.md) for embed host resolution and [Local File Storage](plugins/file-local.md) for the built-in storage provider.

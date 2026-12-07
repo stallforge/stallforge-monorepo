@@ -42,6 +42,8 @@ export type MediaHost = {
     body?: unknown,
     query?: Record<string, string | number | boolean | null>,
   ) => Promise<{ status: number; headers: Record<string, string>; body: unknown }>;
+  loadExtra: (dir: string, options?: { scanProfile?: string }) => Promise<LoadResult>;
+  unload: (name: string) => Promise<void>;
   close: () => Promise<void>;
 };
 
@@ -119,6 +121,26 @@ export async function mediaHost(options: { setSigningKey?: boolean } = {}): Prom
   return {
     host,
     call,
+    async loadExtra(dir, options = {}) {
+      const result = await loadPlugin({
+        dir,
+        host,
+        transport,
+        allowRelative: true,
+        ...(options.scanProfile !== undefined ? { scanProfile: options.scanProfile } : {}),
+      });
+      if (result.state !== 'active') {
+        throw new Error(`extra plugin failed to load: ${result.errors.join('; ')}`);
+      }
+      loaded.push(result);
+      return result;
+    },
+    async unload(name) {
+      const index = loaded.findIndex((item) => item.plugin?.name === name);
+      if (index < 0) return;
+      const [entry] = loaded.splice(index, 1);
+      await unloadPlugin(entry, host);
+    },
     async close() {
       for (const item of [...loaded].reverse()) {
         await unloadPlugin(item, host).catch(() => undefined);

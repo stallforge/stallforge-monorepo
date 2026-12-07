@@ -140,6 +140,13 @@
       "idempotency": "optional"
     },
     { "method": "DELETE", "path": "/assets/:id", "handler": "deleteAsset", "policy": "assets:write" },
+    {
+      "method": "POST",
+      "path": "/assets/:id/variants",
+      "handler": "generateVariants",
+      "policy": "assets:write",
+      "idempotency": "optional"
+    },
     { "method": "GET", "path": "/assets/:id/signed-url", "handler": "signedUrl", "policy": "assets:read" },
     {
       "method": "PUT",
