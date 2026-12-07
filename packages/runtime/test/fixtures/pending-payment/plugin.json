@@ -7,7 +7,7 @@
   "sdk": "^0.4.0",
   "entry": "src/index.ts",
   "capabilities": ["data:own", "events:emit", "plugins:call"],
-  "dependencies": [{ "plugin": "orders", "range": "^0.1.0" }],
+  "dependencies": [{ "plugin": "orders", "range": "^0.2.0" }],
   "slots": [{ "slot": "payment", "mode": "multi" }],
   "policies": [{ "resource": "pending-payment", "operations": ["write"] }],
   "tables": [
