@@ -229,3 +229,150 @@ test('complete with nothing received is bad_input; complete twice answers confli
     await close();
   }
 });
+
+test('GET /assets lists managed assets without storage_path', async () => {
+  const { call, close } = await mediaHost();
+  try {
+    const priv = await uploadPng(call, { isPrivate: true });
+    const pub = await uploadPng(call, { isPrivate: false, bytes: pngBytes(2, 2) });
+    const all = await call('GET', '/assets', {}, null, { limit: 50 });
+    assert.equal(all.status, 200);
+    const allBody = all.body as { items: Array<Record<string, unknown>>; next_cursor: string | null };
+    assert.ok(allBody.items.some((item) => item.id === priv.asset.id));
+    assert.ok(allBody.items.some((item) => item.id === pub.asset.id));
+    assert.equal(JSON.stringify(allBody).includes('storage_path'), false);
+
+    const onlyPrivate = await call('GET', '/assets', {}, null, { is_private: 'true' });
+    assert.equal(onlyPrivate.status, 200);
+    const privateItems = (onlyPrivate.body as { items: Array<{ id: string; is_private: boolean }> }).items;
+    assert.ok(privateItems.every((item) => item.is_private === true));
+    assert.ok(privateItems.some((item) => item.id === priv.asset.id));
+    assert.equal(
+      privateItems.some((item) => item.id === pub.asset.id),
+      false,
+    );
+  } finally {
+    await close();
+  }
+});
+
+test('GET /assets/:id returns the asset with variants and no storage_path', async () => {
+  const { call, close } = await mediaHost();
+  try {
+    const { asset } = await uploadPng(call, { isPrivate: false });
+    const id = String(asset.id);
+    const got = await call('GET', `/assets/${id}`, { id });
+    assert.equal(got.status, 200);
+    const body = got.body as Record<string, unknown>;
+    assert.equal(body.id, id);
+    assert.ok(Array.isArray(body.variants));
+    assert.equal((body.variants as unknown[]).length, 0);
+    assert.equal(JSON.stringify(body).includes('storage_path'), false);
+
+    const missing = await call('GET', '/assets/no-such-asset', { id: 'no-such-asset' });
+    assert.equal(missing.status, 404);
+  } finally {
+    await close();
+  }
+});
+
+test('PUT /assets/:id sets alt_text, width and height', async () => {
+  const { call, close } = await mediaHost();
+  try {
+    const { asset } = await uploadPng(call, { isPrivate: false });
+    const id = String(asset.id);
+    const ok = await call('PUT', `/assets/${id}`, { id }, { alt_text: 'Mug', width: 10, height: 12 });
+    assert.equal(ok.status, 200);
+    const body = ok.body as { alt_text: string; width: number; height: number };
+    assert.equal(body.alt_text, 'Mug');
+    assert.equal(body.width, 10);
+    assert.equal(body.height, 12);
+
+    const badKey = await call('PUT', `/assets/${id}`, { id }, { alt_text: 'x', path: 'nope' });
+    assert.equal(badKey.status, 400);
+    const badAlt = await call('PUT', `/assets/${id}`, { id }, { alt_text: 'x'.repeat(501) });
+    assert.equal(badAlt.status, 400);
+    const badSide = await call('PUT', `/assets/${id}`, { id }, { width: 0 });
+    assert.equal(badSide.status, 400);
+  } finally {
+    await close();
+  }
+});
+
+test('DELETE /assets/:id removes the file and content becomes not_found', async () => {
+  const { call, close } = await mediaHost();
+  try {
+    const { asset } = await uploadPng(call, { isPrivate: false });
+    const id = String(asset.id);
+    const deleted = await call('DELETE', `/assets/${id}`, { id });
+    assert.equal(deleted.status, 200);
+    const again = await call('DELETE', `/assets/${id}`, { id });
+    assert.equal(again.status, 404);
+    const content = await call('GET', `/content/${id}`, { id });
+    assert.equal(content.status, 404);
+  } finally {
+    await close();
+  }
+});
+
+test('PUT /files/:file_id/meta upserts one row per file id', async () => {
+  const { call, close } = await mediaHost();
+  try {
+    const first = await call(
+      'PUT',
+      '/files/core-file-1/meta',
+      { file_id: 'core-file-1' },
+      {
+        alt_text: 'One',
+        width: 3,
+        height: 4,
+      },
+    );
+    assert.equal(first.status, 201);
+    const second = await call(
+      'PUT',
+      '/files/core-file-1/meta',
+      { file_id: 'core-file-1' },
+      {
+        alt_text: 'Two',
+        width: 5,
+        height: null,
+      },
+    );
+    assert.equal(second.status, 200);
+    assert.deepEqual(second.body, { file_id: 'core-file-1', alt_text: 'Two', width: 5, height: null });
+
+    const bad = await call('PUT', '/files/bad id!/meta', { file_id: 'bad id!' }, { alt_text: 'x' });
+    assert.equal(bad.status, 400);
+  } finally {
+    await close();
+  }
+});
+
+test('GET /store/files/:file_id/meta returns only public fields', async () => {
+  const { call, close } = await mediaHost();
+  try {
+    await call(
+      'PUT',
+      '/files/core-file-2/meta',
+      { file_id: 'core-file-2' },
+      {
+        alt_text: 'Store',
+        width: 8,
+        height: 9,
+      },
+    );
+    const got = await call('GET', '/store/files/core-file-2/meta', { file_id: 'core-file-2' });
+    assert.equal(got.status, 200);
+    assert.deepEqual(got.body, {
+      file_id: 'core-file-2',
+      alt_text: 'Store',
+      width: 8,
+      height: 9,
+    });
+    const missing = await call('GET', '/store/files/missing-file/meta', { file_id: 'missing-file' });
+    assert.equal(missing.status, 404);
+  } finally {
+    await close();
+  }
+});
