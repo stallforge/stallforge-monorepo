@@ -1,0 +1,173 @@
+{
+  "manifest_version": 0,
+  "name": "returns",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "returns",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": false,
+  "capabilities": [
+    "data:own",
+    "plugins:call",
+    "settings:read",
+    "crypto:use",
+    "events:emit",
+    "events:subscribe",
+    "audit:write"
+  ],
+  "dependencies": [
+    { "plugin": "orders", "range": "^0.2.0" },
+    { "plugin": "inventory", "range": "^0.1.0" },
+    { "plugin": "invoicing", "range": "^0.1.0" }
+  ],
+  "settings": [
+    {
+      "key": "return_window_days",
+      "type": "number",
+      "label": "Days after the order was placed that a customer can request a return",
+      "default": 30
+    },
+    {
+      "key": "issue_credit_notes",
+      "type": "boolean",
+      "label": "Issue a credit note when a return is refunded",
+      "default": true
+    },
+    {
+      "key": "restock_location",
+      "type": "string",
+      "label": "Inventory location name for restocked items (empty means the operator names it on each receipt)",
+      "default": ""
+    },
+    {
+      "key": "allow_customer_requests",
+      "type": "boolean",
+      "label": "Let signed-in customers request returns",
+      "default": true
+    }
+  ],
+  "policies": [{ "resource": "returns", "operations": ["read", "write", "approve", "refund"] }],
+  "states": {
+    "return": {
+      "add": ["requested", "approved", "received", "refunded", "rejected", "canceled", "closed"],
+      "transitions": [
+        { "from": "none", "to": "requested" },
+        { "from": "requested", "to": "approved" },
+        { "from": "requested", "to": "rejected" },
+        { "from": "requested", "to": "canceled" },
+        { "from": "requested", "to": "received" },
+        { "from": "requested", "to": "refunded" },
+        { "from": "approved", "to": "received" },
+        { "from": "approved", "to": "refunded" },
+        { "from": "approved", "to": "canceled" },
+        { "from": "received", "to": "refunded" },
+        { "from": "received", "to": "closed" },
+        { "from": "rejected", "to": "requested" },
+        { "from": "canceled", "to": "requested" },
+        { "from": "refunded", "to": "requested" },
+        { "from": "closed", "to": "requested" }
+      ]
+    }
+  },
+  "events": {
+    "subscribes": ["privacy.erasure_requested"],
+    "emits": [
+      "return.requested",
+      "return.approved",
+      "return.rejected",
+      "return.canceled",
+      "return.received",
+      "return.refunded",
+      "return.closed",
+      "privacy.erasure_completed"
+    ]
+  },
+  "tables": [
+    {
+      "name": "returns",
+      "columns": [
+        { "name": "order_id", "type": "text" },
+        { "name": "op_key", "type": "text" },
+        { "name": "customer_id", "type": "text", "nullable": true },
+        { "name": "requested_by", "type": "text" },
+        { "name": "status", "type": "text" },
+        { "name": "currency", "type": "text" },
+        { "name": "lines", "type": "json" },
+        { "name": "note", "type": "text", "nullable": true },
+        { "name": "staff_note", "type": "text", "nullable": true },
+        { "name": "suggested_amount", "type": "money", "nullable": true },
+        { "name": "suggested_net_amount", "type": "money", "nullable": true },
+        { "name": "discount_total", "type": "money", "nullable": true },
+        { "name": "discount_code", "type": "text", "nullable": true },
+        { "name": "buyer_hash", "type": "text", "nullable": true },
+        { "name": "refund_amount", "type": "money", "nullable": true },
+        { "name": "refund_key", "type": "text", "nullable": true },
+        { "name": "credit_note_status", "type": "text", "nullable": true },
+        { "name": "credit_note_id", "type": "text", "nullable": true },
+        { "name": "credit_note_number", "type": "text", "nullable": true },
+        { "name": "credit_note_error", "type": "text", "nullable": true },
+        { "name": "requested_at", "type": "timestamp_iso" },
+        { "name": "approved_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "received_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "refunded_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "closed_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "actor", "type": "text" },
+        { "name": "anonymized", "type": "boolean" }
+      ],
+      "unique": [["order_id", "op_key"]],
+      "indexes": [
+        { "columns": ["order_id"] },
+        { "columns": ["customer_id"] },
+        { "columns": ["buyer_hash"] },
+        { "columns": ["status"] }
+      ]
+    },
+    {
+      "name": "open_returns",
+      "columns": [{ "name": "order_id", "type": "text" }, { "name": "op_key", "type": "text" }],
+      "unique": [["order_id"]]
+    },
+    {
+      "name": "returned_lines",
+      "columns": [
+        { "name": "order_id", "type": "text" },
+        { "name": "order_line_id", "type": "text" },
+        { "name": "ordered_qty", "type": "integer" },
+        { "name": "returned_qty", "type": "integer" }
+      ],
+      "unique": [["order_id", "order_line_id"]],
+      "indexes": [{ "columns": ["order_id"] }]
+    }
+  ],
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/orders/:order_id/returns",
+      "handler": "createReturnRoute",
+      "policy": "returns:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/returns/:id/approve",
+      "handler": "approveReturnRoute",
+      "policy": "returns:approve",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/returns/:id/receive",
+      "handler": "receiveReturnRoute",
+      "policy": "returns:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/returns/:id/refund",
+      "handler": "refundReturnRoute",
+      "policy": "returns:refund",
+      "idempotency": "required"
+    }
+  ]
+}

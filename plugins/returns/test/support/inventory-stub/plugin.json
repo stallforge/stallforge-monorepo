@@ -1,0 +1,19 @@
+{
+  "manifest_version": 0,
+  "name": "inventory",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "inventory",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": false,
+  "capabilities": ["data:own"],
+  "tables": [
+    {
+      "name": "stub_restocks",
+      "columns": [{ "name": "ref", "type": "text" }, { "name": "payload", "type": "json" }],
+      "unique": [["ref"]]
+    }
+  ],
+  "services": [{ "name": "restock", "handler": "restock" }]
+}

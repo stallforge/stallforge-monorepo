@@ -1,0 +1,26 @@
+{
+  "manifest_version": 0,
+  "name": "orders",
+  "version": "0.2.0",
+  "license": "Apache-2.0",
+  "type": "orders",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": false,
+  "capabilities": ["data:own"],
+  "tables": [
+    {
+      "name": "stub_orders",
+      "columns": [
+        { "name": "payload", "type": "json" },
+        { "name": "calls", "type": "json" },
+        { "name": "return_state", "type": "text" }
+      ]
+    }
+  ],
+  "services": [
+    { "name": "get_order_document_view", "handler": "getOrderDocumentView" },
+    { "name": "refund_order", "handler": "refundOrder" },
+    { "name": "set_return_state", "handler": "setReturnState" }
+  ]
+}
