@@ -7,10 +7,11 @@ Versions follow semantic versioning. Before 1.0 a minor version may break an int
 ### Added
 
 - Event catalog entries `privacy.erasure_requested`, `privacy.erasure_completed`, `customer.deletion_requested` and `order.shipped` with strict payload schemas.
+- Event catalog entries `cache.purge_requested` (route tags and the source event, for CDN plugins) and `housekeeping.run` (the host interval elapsed, for plugins that prune their own tables).
 
 ### Migration notes
 
-Existing plugins need no change. Plugins that participate in erasure declare `privacy.erasure_requested` under `events.subscribes` and `privacy.erasure_completed` under `events.emits`.
+Existing plugins need no change. Plugins that participate in erasure declare `privacy.erasure_requested` under `events.subscribes` and `privacy.erasure_completed` under `events.emits`. A CDN plugin lists `cache.purge_requested`, and a plugin with its own operational tables lists `housekeeping.run`, under `events.subscribes`.
 
 ## 0.4.0
 
