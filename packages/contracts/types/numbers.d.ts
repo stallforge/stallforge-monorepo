@@ -25,8 +25,10 @@ export interface AllocateResult {
 
 export interface VoidInput {
   series: string;
+  document_type: string;
+  document_id: string;
   number: string;
-  reason: string;
+  reason?: string;
 }
 
 export interface VoidResult {

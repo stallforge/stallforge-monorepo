@@ -452,3 +452,47 @@ test('webhooks: lowercase headers, the body byte for byte, signature check throu
   await assert.rejects(() => host.deliverWebhook('probe', 'broken', { body: 'x' }), code('bad_webhook_response'));
   await assert.rejects(() => host.deliverWebhook('probe', 'unknown', { body: 'x' }), code('not_found'));
 });
+
+test('crypto: password_hash and password_verify round-trip on fake host and enforce capability, shape and bounds', async () => {
+  const { sdk, host } = await open();
+  const password = 'correct horse battery staple';
+  const { hash } = await sdk.crypto.password_hash({ password });
+  assert.ok(hash.startsWith('$fake-scrypt$'));
+
+  assert.deepEqual(await sdk.crypto.password_verify({ password, hash }), { ok: true, needs_rehash: false });
+  assert.deepEqual(await sdk.crypto.password_verify({ password: 'wrong password', hash }), {
+    ok: false,
+    needs_rehash: false,
+  });
+  assert.deepEqual(await sdk.crypto.password_verify({ password, hash: '' }), { ok: false, needs_rehash: false });
+  assert.deepEqual(await sdk.crypto.password_verify({ password, hash: 'garbage' }), {
+    ok: false,
+    needs_rehash: false,
+  });
+
+  await assert.rejects(
+    () => sdk.crypto.password_hash({ password: 'short' }),
+    (err) => err.code === 'bad_input' && err.details?.reason === 'password_policy',
+  );
+  await assert.rejects(
+    () => sdk.crypto.password_hash({ password: 'a'.repeat(129) }),
+    (err) => err.code === 'bad_input' && err.details?.reason === 'password_policy',
+  );
+  await assert.rejects(() => sdk.crypto.password_hash({ password, extra: 1 }), code('bad_input'));
+  await assert.rejects(() => sdk.crypto.password_hash({}), code('bad_input'));
+  await assert.rejects(() => sdk.crypto.password_verify({ password, hash, extra: 1 }), code('bad_input'));
+  await assert.rejects(() => sdk.crypto.password_verify({ password, hash: 123 }), code('bad_input'));
+  await assert.rejects(() => host.invoke('probe', 'crypto.nope', [{}]), code('unknown_method'));
+
+  const restricted = await open({ capabilities: allCapabilities.filter((cap) => cap !== 'crypto:use') });
+  await assert.rejects(() => restricted.sdk.crypto.password_hash({ password }), code('capability_denied'));
+  await assert.rejects(() => restricted.sdk.crypto.password_verify({ password, hash }), code('capability_denied'));
+  await assert.rejects(
+    () => restricted.host.invoke('probe', 'crypto.password_hash', [{ password }]),
+    code('capability_denied'),
+  );
+  await assert.rejects(
+    () => restricted.host.invoke('probe', 'crypto.password_verify', [{ password, hash }]),
+    code('capability_denied'),
+  );
+});

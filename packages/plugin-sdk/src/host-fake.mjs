@@ -345,6 +345,55 @@ export function createHost({
     return result;
   }
 
+  const FAKE_HASH_PREFIX = '$fake-scrypt$';
+  const FAKE_HASH_RE = /^\$fake-scrypt\$([A-Za-z0-9+/]+={0,2})\$([A-Za-z0-9+/]+={0,2})$/;
+
+  function exactKeys(input, allowed) {
+    if (input === null || typeof input !== 'object' || Array.isArray(input))
+      throw bad('crypto input must be a plain object', 'bad_shape');
+    for (const key of Object.keys(input)) {
+      if (!allowed.includes(key)) throw bad('unexpected field', 'bad_shape');
+    }
+  }
+
+  function fakePasswordHash(password) {
+    const text = password.normalize('NFKC');
+    const len = Array.from(text).length;
+    if (len < 12 || len > 128) throw bad('the password must have 12 to 128 characters', 'password_policy');
+    const salt = crypto.randomBytes(16);
+    const tag = crypto.scryptSync(Buffer.from(text, 'utf8'), salt, 32, { N: 1024, r: 8, p: 1 });
+    // The fake host never produces a hash a real host accepts.
+    return `${FAKE_HASH_PREFIX}${salt.toString('base64')}$${tag.toString('base64')}`;
+  }
+
+  function fakePasswordVerify(password, stored) {
+    const text = password.normalize('NFKC');
+    const len = Array.from(text).length;
+    const match =
+      len >= 1 && len <= 1024 && typeof stored === 'string' && stored.length <= 512 ? FAKE_HASH_RE.exec(stored) : null;
+    if (!match) {
+      crypto.scryptSync(Buffer.from('dummy password for equal cost', 'utf8'), Buffer.alloc(16, 1), 32, {
+        N: 1024,
+        r: 8,
+        p: 1,
+      });
+      return { ok: false, needs_rehash: false };
+    }
+    const salt = Buffer.from(match[1], 'base64');
+    const tag = Buffer.from(match[2], 'base64');
+    if (salt.length < 8 || tag.length < 16 || tag.length > 64) {
+      crypto.scryptSync(Buffer.from('dummy password for equal cost', 'utf8'), Buffer.alloc(16, 1), 32, {
+        N: 1024,
+        r: 8,
+        p: 1,
+      });
+      return { ok: false, needs_rehash: false };
+    }
+    const derived = crypto.scryptSync(Buffer.from(text, 'utf8'), salt, tag.length, { N: 1024, r: 8, p: 1 });
+    const ok = derived.length === tag.length && crypto.timingSafeEqual(derived, tag);
+    return { ok, needs_rehash: false };
+  }
+
   function cryptoCall(plugin, method, args) {
     if (args.length !== 1) throw bad('crypto calls take one input object', 'bad_shape');
     const [input] = args;
@@ -364,6 +413,18 @@ export function createHost({
         throw bad('length must be 1 to 1024', 'bad_shape');
       return crypto.randomBytes(input.length).toString('base64');
     }
+    if (method === 'password_hash') {
+      exactKeys(input, ['password']);
+      if (typeof input.password !== 'string') throw bad('password must be a string', 'bad_shape');
+      return { hash: fakePasswordHash(input.password) };
+    }
+    if (method === 'password_verify') {
+      exactKeys(input, ['password', 'hash']);
+      if (typeof input.password !== 'string' || typeof input.hash !== 'string')
+        throw bad('password and hash must be strings', 'bad_shape');
+      return fakePasswordVerify(input.password, input.hash);
+    }
+    if (method !== 'compare') throw new HostError('unknown_method', `method crypto.${String(method)} does not exist`);
     if (typeof input?.a !== 'string' || typeof input?.b !== 'string') throw bad('a and b must be strings', 'bad_shape');
     return crypto.timingSafeEqual(sha256(Buffer.from(input.a, 'utf8')), sha256(Buffer.from(input.b, 'utf8')));
   }

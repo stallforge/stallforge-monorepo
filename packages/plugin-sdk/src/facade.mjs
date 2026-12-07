@@ -22,6 +22,8 @@ export const METHODS = Object.freeze({
   'crypto.random_bytes': 'crypto:use',
   'crypto.sha256': 'crypto:use',
   'crypto.compare': 'crypto:use',
+  'crypto.password_hash': 'crypto:use',
+  'crypto.password_verify': 'crypto:use',
   'audit.record': 'audit:write',
   'i18n.translate': 'i18n:read',
   'slots.call': 'slots:call',

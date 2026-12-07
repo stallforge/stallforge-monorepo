@@ -79,6 +79,8 @@ export interface CryptoArea {
   random_bytes(input: { length: number }): Promise<string>;
   sha256(input: DataBytes): Promise<string>;
   compare(input: { a: string; b: string }): Promise<boolean>;
+  password_hash(input: { password: string }): Promise<{ hash: string }>;
+  password_verify(input: { password: string; hash: string }): Promise<{ ok: boolean; needs_rehash: boolean }>;
 }
 
 export interface AuditArea {

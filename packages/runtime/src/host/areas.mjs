@@ -2,6 +2,7 @@
 // only the host uses. A plugin can never read a secret setting; the host substitutes it into calls.
 import crypto from 'node:crypto';
 import { DataError } from '#contracts/src/data-api/reference-store.mjs';
+import { argon2Available, hashPassword, PasswordPolicyError, verifyPassword } from '../crypto/password.mjs';
 import { normalizeScope, PLATFORM_SCOPE } from '../tenancy/scope.mjs';
 import { bad, HostError } from './errors.mjs';
 import { checkShape } from './shape.mjs';
@@ -106,7 +107,18 @@ function bytesOf(input) {
   return Buffer.from(base64, 'base64');
 }
 
-export function createCryptoArea({ secrets }) {
+function exactKeys(input, allowed) {
+  if (input === null || typeof input !== 'object' || Array.isArray(input))
+    throw bad('crypto input must be a plain object', 'bad_shape');
+  for (const key of Object.keys(input)) {
+    if (!allowed.includes(key)) throw bad('unexpected field', 'bad_shape');
+  }
+}
+
+export function createCryptoArea({
+  secrets,
+  passwords = { hash: hashPassword, verify: verifyPassword, argon2Available },
+}) {
   return {
     async call(plugin, method, args) {
       if (args.length !== 1) throw bad('crypto calls take one input object', 'bad_shape');
@@ -127,6 +139,29 @@ export function createCryptoArea({ secrets }) {
           throw bad('length must be 1 to 1024', 'bad_shape');
         return crypto.randomBytes(input.length).toString('base64');
       }
+      if (method === 'password_hash') {
+        exactKeys(input, ['password']);
+        if (typeof input.password !== 'string') throw bad('password must be a string', 'bad_shape');
+        if (!passwords.argon2Available())
+          throw new HostError(
+            'unavailable',
+            'argon2id is not available on this runtime, so no password hash is written',
+          );
+        try {
+          return { hash: await passwords.hash(input.password, { algorithm: 'argon2id' }) };
+        } catch (error) {
+          if (error instanceof PasswordPolicyError) throw bad(error.message, 'password_policy');
+          throw error;
+        }
+      }
+      if (method === 'password_verify') {
+        exactKeys(input, ['password', 'hash']);
+        if (typeof input.password !== 'string' || typeof input.hash !== 'string')
+          throw bad('password and hash must be strings', 'bad_shape');
+        const verdict = await passwords.verify(input.password, input.hash);
+        return { ok: verdict.ok, needs_rehash: verdict.needsRehash };
+      }
+      if (method !== 'compare') throw new HostError('unknown_method', `method crypto.${String(method)} does not exist`);
       if (typeof input?.a !== 'string' || typeof input?.b !== 'string')
         throw bad('a and b must be strings', 'bad_shape');
       return crypto.timingSafeEqual(digest(Buffer.from(input.a, 'utf8')), digest(Buffer.from(input.b, 'utf8')));

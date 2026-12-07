@@ -43,6 +43,11 @@ export const SDK_SURFACE = Object.freeze([
   method('crypto.random_bytes', 'crypto.random_bytes(input: { length: number }): Promise<string>'),
   method('crypto.sha256', 'crypto.sha256(input: DataBytes): Promise<string>'),
   method('crypto.compare', 'crypto.compare(input: { a: string; b: string }): Promise<boolean>'),
+  method('crypto.password_hash', 'crypto.password_hash(input: { password: string }): Promise<{ hash: string }>'),
+  method(
+    'crypto.password_verify',
+    'crypto.password_verify(input: { password: string; hash: string }): Promise<{ ok: boolean; needs_rehash: boolean }>',
+  ),
   method(
     'audit.record',
     'audit.record(input: { action: string; target?: string; details?: Plain }): Promise<{ recorded: true }>',

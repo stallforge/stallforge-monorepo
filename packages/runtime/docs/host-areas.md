@@ -4,16 +4,16 @@ Plugins reach the kernel only through the SDK facade. Every call is checked agai
 
 ## The nineteen methods
 
-| SDK method                                                                          | Host area       |
-| ----------------------------------------------------------------------------------- | --------------- |
-| `data.get` / `list` / `insert` / `insert_if_absent` / `update` / `delete` / `batch` | Data backend    |
-| `settings.get`                                                                      | Settings (read) |
-| `crypto.hmac` / `sha256` / `randomBytes` / `compare`                                | Crypto          |
-| `audit.record`                                                                      | Audit           |
-| `events.emit` / `events.on`                                                         | Events          |
-| `jobs.register` / `jobs.cancel`                                                     | Jobs            |
-| `network.fetch`                                                                     | Network         |
-| `i18n.translate`                                                                    | i18n            |
+| SDK method                                                                                  | Host area       |
+| ------------------------------------------------------------------------------------------- | --------------- |
+| `data.get` / `list` / `insert` / `insert_if_absent` / `update` / `delete` / `batch`         | Data backend    |
+| `settings.get`                                                                              | Settings (read) |
+| `crypto.hmac` / `sha256` / `random_bytes` / `compare` / `password_hash` / `password_verify` | Crypto          |
+| `audit.record`                                                                              | Audit           |
+| `events.emit` / `events.on`                                                                 | Events          |
+| `jobs.register` / `jobs.cancel`                                                             | Jobs            |
+| `network.fetch`                                                                             | Network         |
+| `i18n.translate`                                                                            | i18n            |
 
 ## Data API (SQLite)
 
@@ -26,6 +26,10 @@ A second backend implements the same seam (`declare`, `execute`, `rowCount`, `cl
 ## Secrets and settings
 
 Secret settings are write-only for plugins: `settings.get` refuses them. Crypto and network placeholders read secrets from the vault inside the host. Outbound answers that echo a secret come back with `[redacted]`. Secret values are never written to logs or audit details by these areas.
+
+## Passwords
+
+`crypto.password_hash` and `crypto.password_verify` require capability `crypto:use` and wrap the runtime password module with exact-key validation. New hashes always use Argon2id (`19456` KiB, `2` passes, `1` lane) and refuse with `unavailable` when `crypto.argon2` is absent instead of writing a weaker hash. Passwords are NFKC-normalized and bounded to `12..128` code points when hashing (`bad_input`, reason `password_policy`) and `1..1024` code points when verifying. Parallel derivations are capped at `4` in process. `crypto.password_verify` accepts imported scrypt hashes (setting `needs_rehash: true` when Argon2id is available) and returns `{ ok: false, needs_rehash: false }` for unreadable or malformed hashes without throwing. The host never stores hashes, logs password attempts, or echoes passwords or hashes in error messages.
 
 ## Outbound HTTP
 

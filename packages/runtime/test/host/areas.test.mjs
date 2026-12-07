@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
+import { hashPassword } from '../../src/crypto/password.mjs';
+import { createSqliteDataBackend } from '../../src/data/sqlite-backend.mjs';
 import {
   createAuditArea,
   createCryptoArea,
@@ -9,7 +11,9 @@ import {
   createSettingsArea,
 } from '../../src/host/areas.mjs';
 import { HostError, toHostError } from '../../src/host/errors.mjs';
+import { createHostAreas } from '../../src/host/index.mjs';
 import { findShapeProblem } from '../../src/host/shape.mjs';
+import { silentLogger } from '../../src/obs/log.mjs';
 import { hostParts, putSecret, SECRET } from './helpers.mjs';
 
 const manifests = {
@@ -144,4 +148,134 @@ test('shape rules and error mapping', () => {
     'unavailable',
   );
   assert.ok(!toHostError(new Error('secret path /etc')).message.includes('/etc'));
+});
+
+test('crypto: password_hash uses argon2id only, password_verify verifies argon2id and scrypt, and neither leaks secrets', async (t) => {
+  const { parts, secrets } = await world(t);
+  const area = createCryptoArea({ secrets });
+  const secretPassword = 'correct horse battery staple';
+
+  const { hash } = await area.call('alpha', 'password_hash', [{ password: secretPassword }]);
+  assert.ok(hash.startsWith('$argon2id$v=19$m=19456,t=2,p=1$'));
+
+  assert.deepEqual(await area.call('alpha', 'password_verify', [{ password: secretPassword, hash }]), {
+    ok: true,
+    needs_rehash: false,
+  });
+  assert.deepEqual(await area.call('alpha', 'password_verify', [{ password: 'wrong password here', hash }]), {
+    ok: false,
+    needs_rehash: false,
+  });
+  assert.deepEqual(await area.call('alpha', 'password_verify', [{ password: secretPassword, hash: '' }]), {
+    ok: false,
+    needs_rehash: false,
+  });
+  assert.deepEqual(await area.call('alpha', 'password_verify', [{ password: secretPassword, hash: 'garbage' }]), {
+    ok: false,
+    needs_rehash: false,
+  });
+
+  const legacyScrypt = await hashPassword(secretPassword, { algorithm: 'scrypt' });
+  assert.deepEqual(await area.call('alpha', 'password_verify', [{ password: secretPassword, hash: legacyScrypt }]), {
+    ok: true,
+    needs_rehash: true,
+  });
+
+  for (const badPassword of ['short123456', 'a'.repeat(129)]) {
+    await assert.rejects(
+      () => area.call('alpha', 'password_hash', [{ password: badPassword }]),
+      (err) =>
+        err.code === 'bad_input' && err.details?.reason === 'password_policy' && !err.message.includes(badPassword),
+    );
+  }
+
+  for (const [method, input] of [
+    ['password_hash', {}],
+    ['password_hash', { password: 123 }],
+    ['password_hash', { password: secretPassword, extra: true }],
+    ['password_hash', null],
+    ['password_verify', {}],
+    ['password_verify', { password: secretPassword }],
+    ['password_verify', { password: secretPassword, hash: 42 }],
+    ['password_verify', { password: 42, hash }],
+    ['password_verify', { password: secretPassword, hash, extra: 1 }],
+  ]) {
+    await assert.rejects(
+      () => area.call('alpha', method, [input]),
+      (err) =>
+        err.code === 'bad_input' &&
+        err.details?.reason === 'bad_shape' &&
+        !err.message.includes(secretPassword) &&
+        !err.message.includes(hash),
+      `${method} ${JSON.stringify(input)}`,
+    );
+  }
+
+  assert.equal(await code(() => area.call('alpha', 'nope', [{}])), 'unknown_method');
+
+  let hashCalled = false;
+  const noArgon = createCryptoArea({
+    secrets,
+    passwords: {
+      argon2Available: () => false,
+      hash: async () => {
+        hashCalled = true;
+        return 'should-not-happen';
+      },
+      verify: async () => ({ ok: false, needsRehash: false }),
+    },
+  });
+  assert.equal(await code(() => noArgon.call('alpha', 'password_hash', [{ password: secretPassword }])), 'unavailable');
+  assert.equal(hashCalled, false);
+
+  const auditRows = await parts.audit.list({});
+  for (const row of auditRows) {
+    const text = JSON.stringify(row);
+    assert.ok(!text.includes(secretPassword));
+    assert.ok(!text.includes(hash));
+  }
+});
+
+test('crypto: password methods require crypto:use capability on createHostAreas', async (t) => {
+  const { parts } = await hostParts(t, {
+    alpha: { name: 'alpha', capabilities: ['crypto:use'], settings: [] },
+    plain: { name: 'plain', capabilities: [], settings: [] },
+  });
+  const backend = createSqliteDataBackend({ store: parts.store });
+  const host = createHostAreas({
+    store: parts.store,
+    audit: parts.audit,
+    vault: parts.vault,
+    settings: parts.settings,
+    backend,
+    loader: {
+      call: async () => null,
+      manifestOf: (name) =>
+        name === 'alpha'
+          ? { capabilities: ['crypto:use'], settings: [] }
+          : name === 'plain'
+            ? { capabilities: [], settings: [] }
+            : null,
+      isActive: () => true,
+      claimants: () => [],
+    },
+    log: silentLogger,
+  });
+  t.after(() => host.close());
+
+  const { hash } = await host.invoke('alpha', 'crypto.password_hash', [{ password: 'correct horse battery' }]);
+  assert.ok(hash.startsWith('$argon2id$'));
+  assert.deepEqual(
+    await host.invoke('alpha', 'crypto.password_verify', [{ password: 'correct horse battery', hash }]),
+    { ok: true, needs_rehash: false },
+  );
+
+  await assert.rejects(
+    () => host.invoke('plain', 'crypto.password_hash', [{ password: 'correct horse battery' }]),
+    (err) => err.code === 'capability_denied',
+  );
+  await assert.rejects(
+    () => host.invoke('plain', 'crypto.password_verify', [{ password: 'correct horse battery', hash }]),
+    (err) => err.code === 'capability_denied',
+  );
 });

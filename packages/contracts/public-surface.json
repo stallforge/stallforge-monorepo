@@ -411,7 +411,7 @@
       "id": "file:types/numbers.d.ts",
       "kind": "contract-file",
       "path": "types/numbers.d.ts",
-      "signature_hash": "5744b8adff217c50873eebefe810c78fcbd3cb1421fe0f7d01ec4ea5554a0571",
+      "signature_hash": "db925b7ab2e567fe3ec24f2b8a988b4daedb0b4940d163b576a98967b49c83ac",
       "stability": "experimental"
     },
     {
@@ -441,6 +441,20 @@
       "signature": "crypto.hmac(input: DataBytes & { secret: string; encoding?: \"hex\" | \"base64\" }): Promise<string>",
       "stability": "stable",
       "signature_hash": "f9431c464b3c7ac2c0ce263995be85ae7f0582e1b65a7e5c65d03f3e0558f6db"
+    },
+    {
+      "id": "sdk:crypto.password_hash",
+      "kind": "method",
+      "signature": "crypto.password_hash(input: { password: string }): Promise<{ hash: string }>",
+      "stability": "stable",
+      "signature_hash": "bdd2736270ac757d9bd81e31ae51ca22128724af37067550782a4a834c96bf5d"
+    },
+    {
+      "id": "sdk:crypto.password_verify",
+      "kind": "method",
+      "signature": "crypto.password_verify(input: { password: string; hash: string }): Promise<{ ok: boolean; needs_rehash: boolean }>",
+      "stability": "stable",
+      "signature_hash": "33508222e30341987bc065badbd1e3bf6c20648b4dc73af590b8fcafa299c992"
     },
     {
       "id": "sdk:crypto.random_bytes",
