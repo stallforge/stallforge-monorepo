@@ -8,9 +8,17 @@ import {
   replaceOptionValues,
   setProductLinks,
 } from './entities.ts';
-import { deleteHandleRedirect, getStoreProductByHandle, listHandleRedirects, renameOperations } from './handles.ts';
+import {
+  deleteHandleRedirect,
+  getStoreCollectionByHandle,
+  getStoreProductByHandle,
+  listHandleRedirects,
+  renameOperations,
+  updateCollection,
+} from './handles.ts';
 import { listProducts, onPriceChanged, onStockChanged } from './listing.ts';
 import { matchProducts } from './membership.ts';
+import { searchStoreProducts } from './search.ts';
 import {
   announceChanged,
   asRecord,
@@ -230,8 +238,11 @@ export const handlers = {
   listStoreProducts,
   getStoreProduct,
   getStoreProductByHandle,
+  getStoreCollectionByHandle,
+  searchStoreProducts,
   listHandleRedirects,
   deleteHandleRedirect,
+  updateCollection,
   listStoreCategories,
   listStoreCollections,
 

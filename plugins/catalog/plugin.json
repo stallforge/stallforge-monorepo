@@ -15,6 +15,12 @@
       "type": "string",
       "label": "Default product status",
       "default": "draft"
+    },
+    {
+      "key": "search_scan_limit",
+      "type": "number",
+      "label": "Rows scanned per table by keyword search",
+      "default": 5000
     }
   ],
   "policies": [{ "resource": "catalog", "operations": ["read", "write"] }],
@@ -220,6 +226,21 @@
       }
     },
     {
+      "method": "GET",
+      "path": "/store/collections/by-handle/:handle",
+      "handler": "getStoreCollectionByHandle",
+      "policy": "publishable",
+      "public_fields": "public-fields.json"
+    },
+    {
+      "method": "GET",
+      "path": "/store/catalog/search",
+      "handler": "searchStoreProducts",
+      "policy": "publishable",
+      "public_fields": "public-fields.json",
+      "rate_limit": 5
+    },
+    {
       "method": "PUT",
       "path": "/products/:id",
       "handler": "updateProduct",
@@ -284,6 +305,13 @@
       "path": "/collections/:id",
       "handler": "getCollection",
       "policy": "catalog:read"
+    },
+    {
+      "method": "PUT",
+      "path": "/collections/:id",
+      "handler": "updateCollection",
+      "policy": "catalog:write",
+      "idempotency": "optional"
     },
     {
       "method": "DELETE",

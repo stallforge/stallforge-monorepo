@@ -25,6 +25,8 @@
     "items[].name",
     "items[].parent_id",
     "next_cursor",
-    "redirect"
+    "redirect",
+    "name",
+    "truncated"
   ]
 }

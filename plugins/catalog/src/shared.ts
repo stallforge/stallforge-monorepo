@@ -75,7 +75,12 @@ export function imagesOf(value: unknown): string[] {
 
 export function descriptionOf(value: unknown): string | null {
   if (value === undefined || value === null) return null;
-  if (typeof value !== 'string') throw fail('bad_input', 'description must be plain text');
+  if (typeof value !== 'string') throw fail('bad_input', 'description must be plain text or Markdown');
+  if (value.includes('<')) {
+    throw fail('bad_input', 'description must be plain text or Markdown, without HTML tags', {
+      reason: 'description_format_invalid',
+    });
+  }
   return value;
 }
 

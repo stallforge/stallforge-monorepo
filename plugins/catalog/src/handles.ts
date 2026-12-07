@@ -1,5 +1,5 @@
 import type { Plain, PluginContext } from '#sdk';
-import { asRecord, fail, handleOf, type Row } from './shared.ts';
+import { announceChanged, asRecord, fail, handleOf, mapDataError, type Row, textOf } from './shared.ts';
 import { storeProductView } from './store.ts';
 
 export type HandleKind = 'product' | 'collection';
@@ -112,4 +112,64 @@ export async function deleteHandleRedirect(request: Record<string, Plain>, ctx: 
   if (id === '') throw fail('bad_input', 'id is required');
   await ctx.sdk.data.delete({ table: 'handle_redirects', id });
   return { status: 200, body: { deleted: true } };
+}
+
+export async function updateCollection(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+  const params = asRecord(request?.params) ?? {};
+  const id = String(params.id ?? '');
+  if (id === '') throw fail('bad_input', 'id is required');
+  const body = asRecord(request?.body);
+  if (body === null) throw fail('bad_input', 'a JSON object body is required');
+  const patch: Record<string, Plain> = {};
+  if (body.name !== undefined) patch.name = textOf(body.name, 'name');
+  if (body.handle !== undefined) patch.handle = handleOf(body.handle);
+  if (Object.keys(patch).length === 0) throw fail('bad_input', 'send name, handle or both');
+  let current: Row;
+  try {
+    current = (await ctx.sdk.data.get({ table: 'collections', id })) as Row;
+  } catch (error) {
+    mapDataError(error);
+  }
+  const renamed = patch.handle !== undefined && patch.handle !== current.handle;
+  try {
+    let updated: Row;
+    if (renamed) {
+      const written = await ctx.sdk.data.batch({
+        operations: [
+          { op: 'update', table: 'collections', id, patch, expected_version: current.version },
+          ...(await renameOperations(ctx, 'collection', id, String(current.handle), String(patch.handle))),
+        ],
+      });
+      updated = written.results[0] as Row;
+    } else {
+      updated = (await ctx.sdk.data.update({
+        table: 'collections',
+        id,
+        patch,
+        expected_version: current.version,
+      })) as Row;
+    }
+    await announceChanged(ctx, 'collection', id);
+    return { status: 200, body: updated };
+  } catch (error) {
+    mapDataError(error);
+  }
+}
+
+export async function getStoreCollectionByHandle(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+  const params = asRecord(request?.params) ?? {};
+  const handle = handleOf(params.handle);
+  const live = await liveByHandle(ctx, 'collections', handle);
+  if (live !== null) {
+    return { status: 200, body: { id: String(live.id), name: String(live.name ?? ''), handle: String(live.handle) } };
+  }
+  const moved = await redirectFor(ctx, 'collection', handle);
+  if (moved === null) throw fail('not_found', 'collection was not found');
+  try {
+    const target = (await ctx.sdk.data.get({ table: 'collections', id: String(moved.entity_id) })) as Row;
+    return redirectAnswer('collection', handle, { id: String(target.id), handle: String(target.handle) });
+  } catch (error) {
+    if ((error as { code?: string })?.code === 'not_found') throw fail('not_found', 'collection was not found');
+    throw error;
+  }
 }
