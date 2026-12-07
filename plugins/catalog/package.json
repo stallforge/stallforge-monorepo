@@ -1,6 +1,6 @@
 {
   "name": "@stallforge/catalog",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Core catalog plugin (products and variants)",
   "license": "Apache-2.0",

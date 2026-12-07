@@ -9,6 +9,7 @@ import {
   setProductLinks,
 } from './entities.ts';
 import { listProducts, onPriceChanged, onStockChanged } from './listing.ts';
+import { matchProducts } from './membership.ts';
 import {
   announceChanged,
   asRecord,
@@ -292,6 +293,7 @@ export const handlers = {
   deleteProductType: (request: Record<string, Plain>, ctx: PluginContext) =>
     deleteEntity('product-types', request, ctx),
 
+  matchProducts,
   onPriceChanged,
   onStockChanged,
 };

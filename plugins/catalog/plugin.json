@@ -1,7 +1,7 @@
 {
   "manifest_version": 0,
   "name": "catalog",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "Apache-2.0",
   "type": "catalog",
   "sdk": "^0.4.0",
@@ -316,5 +316,8 @@
       "idempotency": "optional"
     }
   ],
-  "services": [{ "name": "get_variants", "handler": "getVariants" }]
+  "services": [
+    { "name": "get_variants", "handler": "getVariants" },
+    { "name": "match_products", "handler": "matchProducts" }
+  ]
 }

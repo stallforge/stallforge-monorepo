@@ -50,3 +50,12 @@ Catalog subscribes to two domain events idempotently:
 | `stock.changed` | `onStockChanged` | Receives `{ variant_id, available }` and updates `products.available` |
 
 [Pricing Plugin](./pricing.md) emits `price.changed` on price writes and deletes, and [Inventory Plugin](./inventory.md) emits `stock.changed` after stock changes.
+
+## Services for Other Plugins
+
+| Service | Input | Output |
+| --- | --- | --- |
+| `get_variants` | `{ ids }` | `{ items }` with each variant's product, SKU, shipping and tax fields |
+| `match_products` | `{ product_ids, category_ids?, collection_ids? }` | `{ product_ids }`: the input ids directly linked to any listed category or collection |
+
+`match_products` accepts at most 100 product ids and 50 category or collection ids. Membership is direct, so a product in a child category does not match its parent category.
