@@ -93,5 +93,40 @@
     { "id": "deliver-webhooks", "handler": "deliverJob", "every_ms": 10000 },
     { "id": "purge-deliveries", "handler": "purgeJob", "every_ms": 86400000 }
   ],
-  "routes": []
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/endpoints",
+      "handler": "createEndpoint",
+      "policy": "webhooks:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "GET",
+      "path": "/endpoints",
+      "handler": "listEndpoints",
+      "policy": "webhooks:read"
+    },
+    {
+      "method": "PUT",
+      "path": "/endpoints/:id",
+      "handler": "updateEndpoint",
+      "policy": "webhooks:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "DELETE",
+      "path": "/endpoints/:id",
+      "handler": "deleteEndpoint",
+      "policy": "webhooks:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/endpoints/:id/enable",
+      "handler": "enableEndpoint",
+      "policy": "webhooks:write",
+      "idempotency": "required"
+    }
+  ]
 }

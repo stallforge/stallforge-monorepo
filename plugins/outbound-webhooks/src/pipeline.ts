@@ -2,6 +2,8 @@ import type { Plain, Sdk } from '#sdk';
 
 export type Row = Awaited<ReturnType<Sdk['data']['get']>>;
 
+export const WEBHOOK_API_VERSION = '1';
+
 export const ALLOW_LISTS: Record<string, readonly string[]> = {
   'order.placed': ['order_id'],
   'payment.refunded': ['session_id', 'refund_key', 'amount'],
