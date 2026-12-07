@@ -11,6 +11,7 @@ type AuditEntry = { plugin: string; action: string; outcome: string; details: un
 
 export type Host = Awaited<ReturnType<ReturnType<typeof createTestkitAdapter>['create']>> & {
   audit: () => AuditEntry[];
+  emitExternal: (name: string, payload?: unknown) => Promise<{ delivered: number }>;
 };
 
 export async function withHost(run: (host: Host) => Promise<void>) {
@@ -42,6 +43,7 @@ export async function seedOrder(
       { id: lineId, variant_id: 'var_1', sku: 'SKU-1', title: 'Widget', quantity: overrides.quantity ?? 5 },
     ],
     changes: overrides.changes ?? [],
+    change_count: overrides.change_count ?? 0,
     errors: overrides.errors ?? null,
     cancel_result: overrides.cancel_result ?? null,
     refund_result: overrides.refund_result ?? null,

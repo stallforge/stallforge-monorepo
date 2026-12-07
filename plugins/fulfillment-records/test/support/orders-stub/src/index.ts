@@ -22,7 +22,7 @@ const FULFILLMENT_MOVES: Record<string, string[]> = {
 /** Side-channel call log so concurrent service calls do not race on stub_orders.version.
  * Stored on globalThis so the host-loaded plugin and the test import share one map. */
 type CallLog = Map<string, Array<Record<string, Plain>>>;
-const CALL_LOG_KEY = '__stallforge_orders_stub_calls';
+const CALL_LOG_KEY = '__fulfillment_records_orders_stub_calls';
 
 function getCallLog(): CallLog {
   const g = globalThis as unknown as Record<string, CallLog | undefined>;
@@ -112,6 +112,7 @@ export const handlers = {
       customer_id: body.customer_id ?? null,
       lines: body.lines ?? [],
       changes: body.changes ?? [],
+      change_count: typeof body.change_count === 'number' ? body.change_count : 0,
       cancel_result: body.cancel_result ?? null,
       refund_result: body.refund_result ?? null,
       contact_result: body.contact_result ?? null,
@@ -150,7 +151,21 @@ export const handlers = {
     const row = await requireStub(ctx.sdk, orderId);
     recordCall(orderId, 'list_order_changes', input);
     const payload = payloadOf(row);
-    const all = (Array.isArray(payload.changes) ? payload.changes : []) as Array<Record<string, Plain>>;
+    const stored = (Array.isArray(payload.changes) ? payload.changes : []) as Array<Record<string, Plain>>;
+    const changeCount = typeof payload.change_count === 'number' ? payload.change_count : 0;
+    const synthesized =
+      changeCount > 0
+        ? Array.from({ length: changeCount }, (_, index) => ({
+            id: `syn_${index}`,
+            seq: index + 1,
+            kind: 'transition',
+            summary: { n: index },
+            actor: 'staff',
+            at: `2026-03-01T00:00:${String(index % 60).padStart(2, '0')}.000Z`,
+            created_at: `2026-03-01T00:00:${String(index % 60).padStart(2, '0')}.000Z`,
+          }))
+        : [];
+    const all = [...stored, ...synthesized];
     const filtered = all.filter((item) => item.kind !== 'contact_index');
     const limit = typeof input.limit === 'number' ? input.limit : 50;
     let start = 0;
@@ -169,6 +184,9 @@ export const handlers = {
     const matching = rows
       .map((row) => payloadOf(row))
       .filter((payload) => String(payload.customer_id ?? '') === customerId);
+    for (const payload of matching) {
+      serviceError(payload, 'list_by_customer');
+    }
     for (const row of rows) {
       if (String(payloadOf(row).customer_id ?? '') === customerId) {
         recordCall(customerId, 'list_by_customer', input);

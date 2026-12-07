@@ -165,6 +165,12 @@
       "path": "/orders/:order_id/notes",
       "handler": "listNotes",
       "policy": "order-notes:read"
+    },
+    {
+      "method": "GET",
+      "path": "/orders/:order_id/timeline",
+      "handler": "getTimeline",
+      "policy": "fulfillments:read"
     }
   ]
 }
