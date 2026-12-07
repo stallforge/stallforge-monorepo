@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAudit } from '../../src/audit/audit.mjs';
 import { createNumbersRoutes } from '../../src/http/numbers.routes.mjs';
+import { createIdempotency } from '../../src/idempotency/store.mjs';
 import { createNumbers } from '../../src/numbers/series.mjs';
 import { addSuperuser, makeRbac, seedRows } from '../rbac/helpers.mjs';
 import { call, makeLayer } from './helpers.mjs';
@@ -31,7 +32,11 @@ async function openNumbers(t) {
 
   const authenticate = harness.rbac.withPermissions(async (input) => staff.get(input.headers['x-actor']) ?? null);
   const routes = createNumbersRoutes(() => ({ store: harness.store, numbers, audit }));
-  const { layer } = makeLayer(routes, { authorize: harness.rbac.authorize, authenticate });
+  const idempotency = createIdempotency({
+    store: harness.store,
+    scope: () => ({ tenant: 't1', store: 's1' }),
+  });
+  const { layer } = makeLayer(routes, { authorize: harness.rbac.authorize, authenticate, idempotency });
   const asRoot = (suffix = '') => ({
     'x-actor': 'root',
     'idempotency-key': `ik-series-${suffix || Math.random().toString(36).slice(2)}`,

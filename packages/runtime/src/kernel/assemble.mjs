@@ -46,6 +46,7 @@ import { openConnection, readConnection } from '../store/boot-connection.mjs';
 import { prepareSystemStore, readBootRecord } from '../store/index.mjs';
 import { createAnchorStore } from '../store/retired-store.mjs';
 import { ensureDefaultScope } from '../tenancy/default-scope.mjs';
+import { createTenancy } from '../tenancy/mode.mjs';
 import { createStoreScopeResolver } from '../tenancy/request-scope.mjs';
 import { createConsumers } from '../worker/consumers.mjs';
 import { createBackground } from './background.mjs';
@@ -387,6 +388,9 @@ export async function createKernel(options = {}) {
           host: loader?.host ?? null,
           manifestOf: (name) => loader?.manifestOf(name) ?? null,
           vault,
+          tenancy,
+          numbers: services.numbers,
+          audit,
           slots: loader?.host?.slots ?? null,
           gate: mediaGate,
           scope: () => services.scopeSupplier('core'),
@@ -444,6 +448,7 @@ export async function createKernel(options = {}) {
     readiness.add('write-gate', async () => ({ ok: true, detail: gate.status() }));
 
     const settings = createSettings({ audit, vault });
+    const tenancy = createTenancy({ store, settings, audit, env });
     maintenance = createMaintenance({ gate, settings, store, logger });
     await maintenance.load();
 

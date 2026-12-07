@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAudit } from '../../src/audit/audit.mjs';
 import { createTenancyRoutes } from '../../src/http/tenancy.routes.mjs';
+import { createIdempotency } from '../../src/idempotency/store.mjs';
 import { createSettings } from '../../src/settings/settings.mjs';
 import { createTenancy } from '../../src/tenancy/mode.mjs';
 import { addSuperuser, makeRbac, SYSTEM, seedRows } from '../rbac/helpers.mjs';
@@ -51,7 +52,11 @@ async function openTenancy(t, { unlock = false } = {}) {
     return harness.rbac.authenticateApiKey(input);
   });
   const routes = createTenancyRoutes(() => ({ store: harness.store, settings, tenancy }));
-  const { layer } = makeLayer(routes, { authorize: harness.rbac.authorize, authenticate });
+  const idempotency = createIdempotency({
+    store: harness.store,
+    scope: () => ({ tenant: 'platform', store: 'platform' }),
+  });
+  const { layer } = makeLayer(routes, { authorize: harness.rbac.authorize, authenticate, idempotency });
   const asRoot = (suffix = '') => ({
     'x-actor': 'root',
     'idempotency-key': `ik-tenancy-${suffix || Math.random().toString(36).slice(2)}`,

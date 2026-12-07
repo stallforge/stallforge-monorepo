@@ -2,8 +2,10 @@
 import { createMediaRoutes } from '../media/media.routes.mjs';
 import { createBulkRoutes } from './bulk.routes.mjs';
 import { createKeyRoutes } from './keys.routes.mjs';
+import { createNumbersRoutes } from './numbers.routes.mjs';
 import { defineRoute, STAGES } from './route.mjs';
 import { createSettingsRoutes } from './settings.routes.mjs';
+import { createTenancyRoutes } from './tenancy.routes.mjs';
 
 // A scraper may present a bearer token that matches the token file; anything else falls back to the normal sign-in.
 async function metricsAuthenticate(input) {
@@ -49,7 +51,7 @@ export const healthRoutes = [
   }),
 ];
 
-/** Health probes plus staff key, media, batch and settings routes bound to the kernel services. */
+/** Health probes plus staff key, media, batch, settings, tenancy and series routes. */
 export function createCoreRoutes(get) {
   return [
     ...healthRoutes,
@@ -57,6 +59,8 @@ export function createCoreRoutes(get) {
     ...createMediaRoutes(get),
     ...createBulkRoutes(get),
     ...createSettingsRoutes(get),
+    ...createTenancyRoutes(get),
+    ...createNumbersRoutes(get),
   ];
 }
 
