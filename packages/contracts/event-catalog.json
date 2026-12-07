@@ -77,6 +77,71 @@
       }
     },
     {
+      "name": "privacy.erasure_requested",
+      "slot": null,
+      "status": "experimental",
+      "description": "A customer's personal data must be anonymized by every plugin that holds it.",
+      "payload_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["request_id", "customer_id"],
+        "properties": {
+          "request_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "customer_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "email_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    {
+      "name": "privacy.erasure_completed",
+      "slot": null,
+      "status": "experimental",
+      "description": "A plugin finished anonymizing a customer's personal data for an erasure request.",
+      "payload_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["request_id", "plugin"],
+        "properties": {
+          "request_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "plugin": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$" }
+        }
+      }
+    },
+    {
+      "name": "customer.deletion_requested",
+      "slot": null,
+      "status": "experimental",
+      "description": "A customer requested account deletion and erasure of personal data.",
+      "payload_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["customer_id", "requested_at"],
+        "properties": {
+          "customer_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "requested_at": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]{8,16}Z$" },
+          "email_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    {
+      "name": "order.shipped",
+      "slot": null,
+      "status": "experimental",
+      "description": "An order fulfillment was shipped with optional carrier and tracking references.",
+      "payload_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["order_id"],
+        "properties": {
+          "order_id": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "fulfillment_id": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "tracking_number": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "carrier": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "tracking_url": { "type": "string", "minLength": 1, "maxLength": 500 }
+        }
+      }
+    },
+    {
       "name": "webhook.endpoint_disabled",
       "slot": null,
       "status": "experimental",

@@ -4,7 +4,13 @@ Versions follow semantic versioning. Before 1.0 a minor version may break an int
 
 ## Unreleased
 
-Nothing yet.
+### Added
+
+- Event catalog entries `privacy.erasure_requested`, `privacy.erasure_completed`, `customer.deletion_requested` and `order.shipped` with strict payload schemas.
+
+### Migration notes
+
+Existing plugins need no change. Plugins that participate in erasure declare `privacy.erasure_requested` under `events.subscribes` and `privacy.erasure_completed` under `events.emits`.
 
 ## 0.4.0
 
