@@ -113,3 +113,39 @@ export function mapDataError(error: unknown): never {
   if (code === 'not_found') throw fail('not_found', (error as Error).message ?? 'not found');
   throw error;
 }
+
+export const MAX_DIMENSION_MM = 100_000;
+const COUNTRY = /^[A-Z]{2}$/;
+const CUSTOMS = /^[0-9]{6,10}$/;
+
+export function countryOf(value: unknown, label: string): string | null {
+  if (value === undefined || value === null) return null;
+  const text = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  if (!COUNTRY.test(text)) throw fail('bad_input', `${label} must be two letters`);
+  return text;
+}
+
+export function customsOf(value: unknown, label: string): string | null {
+  if (value === undefined || value === null) return null;
+  const text = typeof value === 'string' ? value.replace(/[.\s]/g, '') : '';
+  if (!CUSTOMS.test(text)) throw fail('bad_input', `${label} must be 6 to 10 digits`);
+  return text;
+}
+
+export function dimensionOf(value: unknown, label: string): number | null {
+  if (value === undefined || value === null) return null;
+  const mm = strictInt(value, label);
+  if (mm > MAX_DIMENSION_MM) throw fail('bad_input', `${label} must be at most ${MAX_DIMENSION_MM}`);
+  return mm;
+}
+
+/** Whole grams; length times width times height stays under 2**53 because each side is capped. */
+export function volumetricGrams(
+  length: number | null,
+  width: number | null,
+  height: number | null,
+  divisor: number,
+): number | null {
+  if (length === null || width === null || height === null) return null;
+  return Math.floor((length * width * height + divisor - 1) / divisor);
+}

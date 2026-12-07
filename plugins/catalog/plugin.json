@@ -21,6 +21,19 @@
       "type": "number",
       "label": "Rows scanned per table by keyword search",
       "default": 5000
+    },
+    {
+      "key": "unit_system",
+      "type": "enum",
+      "label": "Display unit system",
+      "values": ["metric", "imperial"],
+      "default": "metric"
+    },
+    {
+      "key": "volumetric_divisor",
+      "type": "number",
+      "label": "Cubic millimeters per gram for volumetric weight",
+      "default": 5000
     }
   ],
   "policies": [{ "resource": "catalog", "operations": ["read", "write"] }],
@@ -60,7 +73,10 @@
         { "name": "weight_grams", "type": "integer" },
         { "name": "length_mm", "type": "integer", "nullable": true },
         { "name": "width_mm", "type": "integer", "nullable": true },
-        { "name": "height_mm", "type": "integer", "nullable": true }
+        { "name": "height_mm", "type": "integer", "nullable": true },
+        { "name": "origin_country", "type": "text", "nullable": true },
+        { "name": "customs_code", "type": "text", "nullable": true },
+        { "name": "volumetric_weight_grams", "type": "integer", "nullable": true }
       ],
       "unique": [["sku"]],
       "indexes": [{ "columns": ["product_id"] }]
@@ -244,6 +260,13 @@
       "method": "PUT",
       "path": "/products/:id",
       "handler": "updateProduct",
+      "policy": "catalog:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "PUT",
+      "path": "/products/:id/variants/:variant_id",
+      "handler": "updateVariant",
       "policy": "catalog:write",
       "idempotency": "optional"
     },

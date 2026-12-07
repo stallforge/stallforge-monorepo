@@ -256,6 +256,21 @@ function variantRequiresShipping(variant: Record<string, Plain> | undefined): bo
   return variant.requires_shipping !== false;
 }
 
+function parcelWeightGrams(variant: Record<string, Plain> | undefined): number {
+  if (variant === undefined) return 0;
+  return Number(variant.chargeable_weight_grams ?? variant.weight_grams ?? 0);
+}
+
+async function parcelsFor(ctx: PluginContext, cart: Row): Promise<Array<{ weight_grams: number }>> {
+  const priced = await pricedLines(ctx, cart);
+  let total = 0;
+  for (const line of priced.lines) {
+    const variant = priced.variants.get(line.variant_id);
+    if (variantRequiresShipping(variant)) total += parcelWeightGrams(variant) * line.quantity;
+  }
+  return [{ weight_grams: total }];
+}
+
 async function priceOneLine(ctx: PluginContext, currency: string, variantId: string, quantity: number): Promise<void> {
   await ctx.sdk.plugins.call({
     plugin: 'pricing',
@@ -749,7 +764,7 @@ export const handlers = {
     onlyKeys(body, ['option_id'], 'body');
     const optionId = textOf(body.option_id, 'option_id');
     const provider = 'shipping-manual';
-    const rates = await listShippingRates(ctx, cart, provider, [{ weight_grams: 500 }], shippingDestination(cart));
+    const rates = await listShippingRates(ctx, cart, provider, await parcelsFor(ctx, cart), shippingDestination(cart));
     if (!rates.some((rate) => rate.rate_id === optionId)) {
       throw fail('bad_input', `shipping option ${optionId} is not offered for this destination`, {
         option_id: optionId,
@@ -846,7 +861,7 @@ export const handlers = {
         tax_class: line.tax_class,
       });
       if (variantRequiresShipping(variant)) {
-        shippingWeight += Number(variant.weight_grams ?? 0) * line.quantity;
+        shippingWeight += parcelWeightGrams(variant) * line.quantity;
       }
     }
 
@@ -1296,7 +1311,7 @@ export const handlers = {
       ctx,
       cart,
       'shipping-manual',
-      [{ weight_grams: 500 }],
+      await parcelsFor(ctx, cart),
       shippingDestination(cart),
     );
     return {

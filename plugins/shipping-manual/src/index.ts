@@ -1,6 +1,7 @@
 import type { Plain, PluginContext, PluginModule } from '#sdk';
 import { parseMinor } from '#sdk/money';
-import { type CartMoney, listRatesFor, type OptionRow, type OptionType, type ZoneRow } from './zones.ts';
+import { listTiers, putTiers, toTierRow } from './tiers.ts';
+import { type CartMoney, listRatesFor, type OptionRow, type OptionType, type TierRow, type ZoneRow } from './zones.ts';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
 
@@ -8,7 +9,7 @@ const fail = (code: string, message: string, details?: Record<string, Plain>) =>
   Object.assign(new Error(message), { code, details });
 
 const COUNTRY = /^[A-Z]{2}$/;
-const OPTION_TYPES = new Set<OptionType>(['flat', 'free_over', 'pickup']);
+const OPTION_TYPES = new Set<OptionType>(['flat', 'free_over', 'pickup', 'weight_tier']);
 const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
 
 async function announceZonesChanged(ctx: PluginContext, kind: string, id: string) {
@@ -172,7 +173,7 @@ function parseOptionBody(body: Record<string, Plain>): {
   const zoneId = textOf(body.zone_id, 'zone_id');
   const typeRaw = textOf(body.type, 'type');
   if (!OPTION_TYPES.has(typeRaw as OptionType)) {
-    throw fail('bad_input', 'type must be flat, free_over or pickup');
+    throw fail('bad_input', 'type must be flat, free_over, pickup or weight_tier');
   }
   const type = typeRaw as OptionType;
   const label = textOf(body.label, 'label');
@@ -197,6 +198,12 @@ function parseOptionBody(body: Record<string, Plain>): {
     locationId = textOf(body.location_id, 'location_id');
     amount = body.amount === undefined || body.amount === null ? '0' : amountOf(body.amount);
     if (amount !== '0') throw fail('bad_input', 'pickup amount must be 0');
+  } else if (type === 'weight_tier') {
+    if (body.location_id !== undefined && body.location_id !== null) {
+      throw fail('bad_input', 'location_id is only valid on pickup options');
+    }
+    amount = body.amount === undefined || body.amount === null ? '0' : amountOf(body.amount);
+    if (amount !== '0') throw fail('bad_input', 'weight_tier amount must be 0; prices live in the tiers');
   } else if (type === 'free_over') {
     amount = amountOf(body.amount);
     threshold = amountOf(body.threshold, 'threshold');
@@ -267,7 +274,14 @@ export const handlers = {
     if (id === '') throw fail('bad_input', 'id is required');
     await ctx.sdk.data.get({ table: 'zones', id });
     const options = await listAll(ctx, 'options', { zone_id: id });
+    const tierDeletes: Array<{ op: 'delete'; table: string; id: string }> = [];
+    for (const option of options) {
+      for (const tier of await listAll(ctx, 'weight_tiers', { option_id: String(option.id) })) {
+        tierDeletes.push({ op: 'delete', table: 'weight_tiers', id: tier.id });
+      }
+    }
     const operations = [
+      ...tierDeletes,
       ...options.map((row) => ({ op: 'delete' as const, table: 'options', id: row.id })),
       { op: 'delete' as const, table: 'zones', id },
     ];
@@ -310,10 +324,22 @@ export const handlers = {
     const params = asRecord(request?.params);
     const id = params && typeof params.id === 'string' ? params.id : '';
     if (id === '') throw fail('bad_input', 'id is required');
-    await ctx.sdk.data.delete({ table: 'options', id });
+    const tiers = await listAll(ctx, 'weight_tiers', { option_id: id });
+    const operations = [
+      ...tiers.map((row) => ({ op: 'delete' as const, table: 'weight_tiers', id: row.id })),
+      { op: 'delete' as const, table: 'options', id },
+    ];
+    if (operations.length === 1) {
+      await ctx.sdk.data.delete({ table: 'options', id });
+    } else {
+      await ctx.sdk.data.batch({ operations });
+    }
     await announceZonesChanged(ctx, 'option', id);
     return { status: 200, body: { deleted: true } };
   },
+
+  putTiers,
+  listTiers,
 
   async listStoreRegions(_request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     const codes = new Set<string>();
@@ -344,9 +370,25 @@ export const handlers = {
     const orderId = typeof input.order_id === 'string' ? input.order_id : '';
     const cart = orderId === '' ? null : await readCartMoney(ctx, orderId);
 
+    let weight = 0;
+    if (Array.isArray(input.parcels)) {
+      for (const [index, parcel] of input.parcels.entries()) {
+        const row = asRecord(parcel);
+        if (row === null) throw fail('bad_input', `parcels[${index}] must be an object`);
+        weight += nonNegInt(row.weight_grams, `parcels[${index}].weight_grams`);
+      }
+    }
+
     const zones = (await listAll(ctx, 'zones', { active: true })).map(toZone);
     const options = (await listAll(ctx, 'options', { active: true })).map(toOption);
-    const rates = listRatesFor(zones, options, { country, region }, cart);
+    const tiersByOption = new Map<string, TierRow[]>();
+    for (const row of await listAll(ctx, 'weight_tiers', {})) {
+      const tier = toTierRow(row);
+      const bucket = tiersByOption.get(tier.option_id) ?? [];
+      bucket.push(tier);
+      tiersByOption.set(tier.option_id, bucket);
+    }
+    const rates = listRatesFor(zones, options, { country, region }, cart, weight, tiersByOption);
     return { rates };
   },
 

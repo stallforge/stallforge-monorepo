@@ -347,16 +347,25 @@ test('store product routes return only published fields and hide drafts', async 
       'options',
       'tags',
       'title',
+      'unit_system',
       'variants',
     ]);
     assert.equal(storeItem.status, undefined);
     assert.equal(storeItem.available, undefined);
     assert.equal(storeItem.price_min_minor, undefined);
+    assert.equal(storeItem.unit_system, 'metric');
     assert.deepEqual(storeItem.tags, [{ id: (tag.body as { id: string }).id, handle: 'outdoor', name: 'Outdoor' }]);
     assert.deepEqual(storeItem.options, [{ name: 'Size', values: ['M'] }]);
     const variants = storeItem.variants as Array<Record<string, unknown>>;
     assert.equal(variants.length, 1);
-    assert.deepEqual(Object.keys(variants[0]).sort(), ['id', 'options', 'requires_shipping', 'sku']);
+    assert.deepEqual(Object.keys(variants[0]).sort(), [
+      'dimensions_display',
+      'id',
+      'options',
+      'requires_shipping',
+      'sku',
+      'weight_display',
+    ]);
     assert.equal(variants[0].tax_class, undefined);
     assert.equal(variants[0].weight_grams, undefined);
 

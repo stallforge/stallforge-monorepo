@@ -1,7 +1,7 @@
 {
   "manifest_version": 0,
   "name": "shipping-manual",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "Apache-2.0",
   "type": "fulfillment",
   "sdk": "^0.4.0",
@@ -57,6 +57,17 @@
         { "name": "label_url", "type": "text", "nullable": true }
       ],
       "indexes": [{ "columns": ["order_id"] }, { "columns": ["status"] }]
+    },
+    {
+      "name": "weight_tiers",
+      "columns": [
+        { "name": "option_id", "type": "text" },
+        { "name": "min_weight_grams", "type": "integer" },
+        { "name": "max_weight_grams", "type": "integer", "nullable": true },
+        { "name": "amount", "type": "money" }
+      ],
+      "unique": [["option_id", "min_weight_grams"]],
+      "indexes": [{ "columns": ["option_id"] }]
     }
   ],
   "routes": [
@@ -97,6 +108,19 @@
       "path": "/options/:id",
       "handler": "deleteOption",
       "policy": "shipping:write"
+    },
+    {
+      "method": "PUT",
+      "path": "/options/:id/tiers",
+      "handler": "putTiers",
+      "policy": "shipping:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/options/:id/tiers",
+      "handler": "listTiers",
+      "policy": "shipping:read"
     },
     {
       "method": "GET",

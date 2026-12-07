@@ -1,6 +1,7 @@
 import type { Plain, PluginContext } from '#sdk';
 import { listProducts } from './listing.ts';
 import { asRecord, fail, mapDataError, type Row, textOf } from './shared.ts';
+import { lengthDisplay, type UnitSystem, unitSystemOf, weightDisplay } from './units.ts';
 
 type Where = Record<string, string | number | boolean | null>;
 
@@ -21,8 +22,27 @@ async function listAll(ctx: PluginContext, table: string, where: Where): Promise
   return items;
 }
 
+function dimensionsDisplay(
+  variant: Row,
+  system: UnitSystem,
+): { unit: string; length: number | null; width: number | null; height: number | null } | null {
+  const length = variant.length_mm === null || variant.length_mm === undefined ? null : Number(variant.length_mm);
+  const width = variant.width_mm === null || variant.width_mm === undefined ? null : Number(variant.width_mm);
+  const height = variant.height_mm === null || variant.height_mm === undefined ? null : Number(variant.height_mm);
+  if (length === null && width === null && height === null) return null;
+  const sample = length ?? width ?? height ?? 0;
+  const unit = lengthDisplay(sample, system).unit;
+  return {
+    unit,
+    length: length === null ? null : lengthDisplay(length, system).value,
+    width: width === null ? null : lengthDisplay(width, system).value,
+    height: height === null ? null : lengthDisplay(height, system).value,
+  };
+}
+
 /** Public product shape: only the fields the storefront allow-list names. */
-export async function storeProductView(ctx: PluginContext, product: Row): Promise<Plain> {
+export async function storeProductView(ctx: PluginContext, product: Row, system?: UnitSystem): Promise<Plain> {
+  const unitSystem = system ?? unitSystemOf(await ctx.sdk.settings.get('unit_system'));
   const variants = await ctx.sdk.data.list({
     table: 'variants',
     where: { product_id: String(product.id) },
@@ -55,6 +75,7 @@ export async function storeProductView(ctx: PluginContext, product: Row): Promis
     handle: String(product.handle ?? ''),
     description: product.description ?? null,
     images: product.images ?? null,
+    unit_system: unitSystem,
     tags,
     options: [...optionsByName.entries()].map(([name, values]) => ({ name, values })),
     variants: (variants.items as Row[]).map((variant) => ({
@@ -62,17 +83,20 @@ export async function storeProductView(ctx: PluginContext, product: Row): Promis
       sku: String(variant.sku ?? ''),
       options: (variant.options as Plain) ?? null,
       requires_shipping: variant.requires_shipping !== false,
+      weight_display: weightDisplay(Number(variant.weight_grams ?? 0), unitSystem),
+      dimensions_display: dimensionsDisplay(variant, unitSystem),
     })),
   };
 }
 
 export async function listStoreProducts(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+  const system = unitSystemOf(await ctx.sdk.settings.get('unit_system'));
   const listed = asRecord(await listProducts(request, ctx, { status: 'published' })) ?? {};
   const body = asRecord(listed.body) ?? {};
   const rawItems = Array.isArray(body.items) ? (body.items as Row[]) : [];
   const items: Plain[] = [];
   for (const product of rawItems) {
-    items.push(await storeProductView(ctx, product));
+    items.push(await storeProductView(ctx, product, system));
   }
   return {
     status: 200,

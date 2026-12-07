@@ -29,50 +29,20 @@ import {
   imagesOf,
   mapDataError,
   moneyOf,
-  optionsOf,
   type Row,
   requiredBool,
   statusOf,
-  strictInt,
   textOf,
 } from './shared.ts';
 import { getStoreProduct, listStoreCategories, listStoreCollections, listStoreProducts } from './store.ts';
+import { updateVariant, variantFields, volumetricDivisor } from './variants.ts';
 
-type VariantInput = {
-  sku: string;
-  options: Record<string, string>;
-  requires_shipping: boolean;
-  tax_class: string;
-  weight_grams: number;
-  length_mm: number | null;
-  width_mm: number | null;
-  height_mm: number | null;
-};
-
-function parseVariants(raw: unknown): VariantInput[] {
+function parseVariants(raw: unknown, divisor: number) {
   if (!Array.isArray(raw) || raw.length === 0) throw fail('bad_input', 'variants must be a non-empty array');
   return raw.map((item, index) => {
     const row = asRecord(item);
     if (row === null) throw fail('bad_input', `variants[${index}] must be an object`);
-    return {
-      sku: textOf(row.sku, `variants[${index}].sku`),
-      options: optionsOf(row.options, `variants[${index}].options`),
-      requires_shipping: requiredBool(row.requires_shipping, `variants[${index}].requires_shipping`, true),
-      tax_class: typeof row.tax_class === 'string' && row.tax_class !== '' ? row.tax_class : 'standard',
-      weight_grams: strictInt(row.weight_grams, `variants[${index}].weight_grams`, 0),
-      length_mm:
-        row.length_mm === undefined || row.length_mm === null
-          ? null
-          : strictInt(row.length_mm, `variants[${index}].length_mm`),
-      width_mm:
-        row.width_mm === undefined || row.width_mm === null
-          ? null
-          : strictInt(row.width_mm, `variants[${index}].width_mm`),
-      height_mm:
-        row.height_mm === undefined || row.height_mm === null
-          ? null
-          : strictInt(row.height_mm, `variants[${index}].height_mm`),
-    };
+    return variantFields(row, `variants[${index}]`, divisor);
   });
 }
 
@@ -122,7 +92,8 @@ export const handlers = {
     }
     const priceMin = moneyOf(body.price_min_minor, 'price_min_minor');
     const available = boolOf(body.available, true);
-    const variants = parseVariants(body.variants);
+    const divisor = await volumetricDivisor(ctx);
+    const variants = parseVariants(body.variants, divisor);
 
     let product: Row;
     try {
@@ -158,6 +129,9 @@ export const handlers = {
             length_mm: variant.length_mm,
             width_mm: variant.width_mm,
             height_mm: variant.height_mm,
+            origin_country: variant.origin_country,
+            customs_code: variant.customs_code,
+            volumetric_weight_grams: variant.volumetric_weight_grams,
           },
         })),
       });
@@ -278,6 +252,8 @@ export const handlers = {
       } catch {
         title = '';
       }
+      const weightGrams = Number(variant.weight_grams ?? 0);
+      const volumetric = variant.volumetric_weight_grams ?? null;
       items.push({
         id: variant.id,
         product_id: variant.product_id,
@@ -285,16 +261,21 @@ export const handlers = {
         options: variant.options ?? null,
         requires_shipping: variant.requires_shipping !== false,
         tax_class: String(variant.tax_class ?? 'standard'),
-        weight_grams: Number(variant.weight_grams ?? 0),
+        weight_grams: weightGrams,
         length_mm: variant.length_mm ?? null,
         width_mm: variant.width_mm ?? null,
         height_mm: variant.height_mm ?? null,
+        origin_country: variant.origin_country ?? null,
+        customs_code: variant.customs_code ?? null,
+        volumetric_weight_grams: volumetric,
+        chargeable_weight_grams: Math.max(weightGrams, Number(volumetric ?? 0)),
         product_title: title,
       });
     }
     return { items };
   },
 
+  updateVariant,
   setProductLinks,
   replaceOptionValues,
 

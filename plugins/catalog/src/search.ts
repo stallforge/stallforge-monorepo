@@ -1,6 +1,7 @@
 import type { Plain, PluginContext } from '#sdk';
 import { asRecord, fail, type Row } from './shared.ts';
 import { storeProductView } from './store.ts';
+import { unitSystemOf } from './units.ts';
 
 const MIN_QUERY = 2;
 const MAX_QUERY = 100;
@@ -164,8 +165,9 @@ export async function searchStoreProducts(request: Record<string, Plain>, ctx: P
   });
   const windowed = cursor === null ? ordered : ordered.filter((hit) => after(key(hit), cursor));
   const slice = windowed.slice(0, limit);
+  const system = unitSystemOf(await ctx.sdk.settings.get('unit_system'));
   const items: Plain[] = [];
-  for (const hit of slice) items.push(await storeProductView(ctx, hit.row as Row));
+  for (const hit of slice) items.push(await storeProductView(ctx, hit.row as Row, system));
   const last = slice[slice.length - 1];
   const more = windowed.length > slice.length && last !== undefined;
   return {
