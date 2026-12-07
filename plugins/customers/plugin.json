@@ -7,7 +7,11 @@
   "sdk": "^0.4.0",
   "entry": "src/index.ts",
   "required": true,
-  "capabilities": ["data:own", "crypto:use"],
+  "capabilities": ["data:own", "crypto:use", "events:emit", "events:subscribe"],
+  "events": {
+    "subscribes": ["privacy.erasure_requested"],
+    "emits": ["privacy.erasure_completed"]
+  },
   "policies": [{ "resource": "customers", "operations": ["read", "write"] }],
   "tables": [
     {
@@ -17,7 +21,11 @@
         { "name": "first_name", "type": "text", "nullable": true },
         { "name": "last_name", "type": "text", "nullable": true },
         { "name": "phone", "type": "text", "nullable": true },
-        { "name": "status", "type": "text" }
+        { "name": "status", "type": "text" },
+        { "name": "email_verified_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "marketing_opt_in", "type": "boolean", "nullable": true },
+        { "name": "deleted_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "anonymized_at", "type": "timestamp_iso", "nullable": true }
       ],
       "unique": [["email"]],
       "indexes": [{ "columns": ["status"] }]
@@ -36,7 +44,8 @@
         { "name": "postal_code", "type": "text" },
         { "name": "country", "type": "text" },
         { "name": "phone", "type": "text", "nullable": true },
-        { "name": "formatted", "type": "text" }
+        { "name": "formatted", "type": "text" },
+        { "name": "is_default", "type": "boolean", "nullable": true }
       ],
       "indexes": [{ "columns": ["customer_id"] }]
     }
