@@ -1,0 +1,26 @@
+{
+  "manifest_version": 0,
+  "name": "orders",
+  "version": "0.2.0",
+  "license": "Apache-2.0",
+  "type": "orders",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": false,
+  "capabilities": ["data:own", "events:emit"],
+  "tables": [
+    {
+      "name": "stub_orders",
+      "columns": [{ "name": "payload", "type": "json" }, { "name": "calls", "type": "json" }]
+    }
+  ],
+  "services": [
+    { "name": "get_order_for_staff", "handler": "getOrderForStaff" },
+    { "name": "list_order_changes", "handler": "listOrderChanges" },
+    { "name": "list_by_customer", "handler": "listByCustomer" },
+    { "name": "set_fulfillment_state", "handler": "setFulfillmentState" },
+    { "name": "update_order_contact", "handler": "updateOrderContact" },
+    { "name": "refund_order", "handler": "refundOrder" },
+    { "name": "cancel_order", "handler": "cancelOrder" }
+  ]
+}

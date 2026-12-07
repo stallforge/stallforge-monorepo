@@ -1,0 +1,109 @@
+{
+  "manifest_version": 0,
+  "name": "fulfillment-records",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "fulfillment-records",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": ["data:own", "events:emit", "events:subscribe", "audit:write", "plugins:call"],
+  "dependencies": [{ "plugin": "orders", "range": "^0.2.0" }],
+  "policies": [
+    { "resource": "fulfillments", "operations": ["read", "write"] },
+    { "resource": "refunds", "operations": ["read", "write"] },
+    { "resource": "order-notes", "operations": ["read", "write"] },
+    { "resource": "order-actions", "operations": ["cancel", "edit_contact"] }
+  ],
+  "events": {
+    "subscribes": ["privacy.erasure_requested"],
+    "emits": [
+      "order.fulfillment_created",
+      "order.shipped",
+      "order.delivered",
+      "order.fulfillment_canceled",
+      "order.canceled",
+      "order.refunded",
+      "order.contact_updated",
+      "privacy.erasure_completed"
+    ]
+  },
+  "tables": [
+    {
+      "name": "fulfillments",
+      "columns": [
+        { "name": "order_id", "type": "text" },
+        { "name": "op_key", "type": "text" },
+        { "name": "status", "type": "text" },
+        { "name": "lines", "type": "json" },
+        { "name": "location_id", "type": "text", "nullable": true },
+        { "name": "shipping_method", "type": "text", "nullable": true },
+        { "name": "carrier", "type": "text", "nullable": true },
+        { "name": "tracking_number", "type": "text", "nullable": true },
+        { "name": "tracking_url", "type": "text", "nullable": true },
+        { "name": "provider_data", "type": "json", "nullable": true },
+        { "name": "shipped_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "delivered_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "canceled_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "actor", "type": "text" }
+      ],
+      "unique": [["order_id", "op_key"]],
+      "indexes": [{ "columns": ["order_id"] }, { "columns": ["status"] }]
+    },
+    {
+      "name": "fulfilled_lines",
+      "columns": [
+        { "name": "order_id", "type": "text" },
+        { "name": "order_line_id", "type": "text" },
+        { "name": "ordered_qty", "type": "integer" },
+        { "name": "fulfilled_qty", "type": "integer" }
+      ],
+      "unique": [["order_id", "order_line_id"]],
+      "indexes": [{ "columns": ["order_id"] }]
+    },
+    {
+      "name": "order_holds",
+      "columns": [{ "name": "order_id", "type": "text" }, { "name": "reason", "type": "text", "nullable": true }],
+      "unique": [["order_id"]]
+    },
+    {
+      "name": "refunds",
+      "columns": [
+        { "name": "order_id", "type": "text" },
+        { "name": "refund_key", "type": "text" },
+        { "name": "amount", "type": "money" },
+        { "name": "currency", "type": "text" },
+        { "name": "payment_id", "type": "text", "nullable": true },
+        { "name": "reason", "type": "text", "nullable": true },
+        { "name": "actor", "type": "text" }
+      ],
+      "unique": [["order_id", "refund_key"]],
+      "indexes": [{ "columns": ["order_id"] }]
+    },
+    {
+      "name": "order_notes",
+      "columns": [
+        { "name": "order_id", "type": "text" },
+        { "name": "body", "type": "text" },
+        { "name": "actor", "type": "text" },
+        { "name": "redacted", "type": "boolean" }
+      ],
+      "indexes": [{ "columns": ["order_id"] }]
+    }
+  ],
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/orders/:order_id/fulfillments",
+      "handler": "createFulfillment",
+      "policy": "fulfillments:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "GET",
+      "path": "/orders/:order_id/fulfillments",
+      "handler": "listFulfillments",
+      "policy": "fulfillments:read"
+    }
+  ]
+}
