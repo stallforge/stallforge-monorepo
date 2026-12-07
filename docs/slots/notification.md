@@ -13,7 +13,8 @@ The built-in required provider is `notification-local`, which claims channel `fe
 The email channel is served by a separate provider plugin chosen by channel. The
 [notification templates](../plugins/notification-templates.md) plugin renders and
 queues messages, then sends each finished email through this slot with no
-provider argument; the host routes on `input.channel`.
+provider argument; the host routes on `input.channel`. The reference provider for
+the `email` channel is [Email Resend](../plugins/email-resend.md).
 
 ## Report Handled Channels With `describe`
 
