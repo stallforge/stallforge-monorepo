@@ -459,6 +459,59 @@ test('partial orders answer is orders_contract_incomplete', async () => {
   });
 });
 
+test('after a voided invoice the next issue is revision 2 with a new number', async () => {
+  await withHost(async (host) => {
+    const { id } = await seedOrder(host);
+    const first = await route(
+      host,
+      'POST',
+      `/orders/${id}/invoice`,
+      {},
+      { order_id: id },
+      { 'idempotency-key': 'rev-1' },
+    );
+    const doc = (first.body as { document: { id: string; number: string; revision: number } }).document;
+    assert.equal(doc.revision, 1);
+    const voided = await route(
+      host,
+      'POST',
+      `/documents/${doc.id}/void`,
+      { reason: 'wrong totals' },
+      { id: doc.id },
+      { 'idempotency-key': 'rev-void' },
+    );
+    assert.equal(voided.status, 200, JSON.stringify(voided.body));
+    const second = await route(
+      host,
+      'POST',
+      `/orders/${id}/invoice`,
+      {},
+      { order_id: id },
+      { 'idempotency-key': 'rev-2' },
+    );
+    assert.equal(second.status, 201, JSON.stringify(second.body));
+    const next = (second.body as { document: { id: string; number: string; revision: number } }).document;
+    assert.equal(next.revision, 2);
+    assert.equal(next.number, 'INV-000002');
+    assert.notEqual(next.id, doc.id);
+    const old = await route(host, 'GET', `/documents/${doc.id}`, null, { id: doc.id });
+    assert.equal((old.body as { document: { status: string; number: string } }).document.status, 'void');
+    assert.equal((old.body as { document: { number: string } }).document.number, doc.number);
+  });
+});
+
+test('manifest has no mutating PUT PATCH DELETE routes', async () => {
+  const fs = await import('node:fs');
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'plugin.json'), 'utf8')) as {
+    routes: Array<{ method: string; path: string }>;
+  };
+  for (const routeDef of manifest.routes) {
+    assert.notEqual(routeDef.method, 'PUT');
+    assert.notEqual(routeDef.method, 'PATCH');
+    assert.notEqual(routeDef.method, 'DELETE');
+  }
+});
+
 test('GET document by id and by number; bare list and body keys are bad_input', async () => {
   await withHost(async (host) => {
     const { id } = await seedOrder(host);

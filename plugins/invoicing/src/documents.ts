@@ -2,6 +2,7 @@ import type { Plain, PluginContext } from '#sdk';
 import {
   actorOf,
   asRecord,
+  batchIndexOf,
   fail,
   idempotencyKeyOf,
   isCode,
@@ -14,6 +15,10 @@ import {
 } from './common.ts';
 import { documentView, loadOrderView } from './snapshot.ts';
 
+type LooseNumbers = {
+  void(input: Record<string, Plain>): Promise<{ voided: true; voided_at: string }>;
+};
+
 export async function allocateNumber(sdk: Sdk, input: { series: string; document_type: string; document_id: string }) {
   try {
     return await sdk.numbers.allocate(input);
@@ -25,6 +30,29 @@ export async function allocateNumber(sdk: Sdk, input: { series: string; document
       });
     }
     throw error;
+  }
+}
+
+export async function voidNumber(
+  sdk: Sdk,
+  input: {
+    series: string;
+    number: string;
+    documentType: string;
+    documentId: string;
+    reason: string;
+  },
+) {
+  try {
+    await (sdk.numbers as unknown as LooseNumbers).void({
+      series: input.series,
+      number: input.number,
+      reason: input.reason.slice(0, 200),
+      document_type: input.documentType,
+      document_id: input.documentId,
+    });
+  } catch (error) {
+    if (!isCode(error, 'conflict')) throw error;
   }
 }
 
@@ -147,13 +175,131 @@ export async function listDocuments(
   };
 }
 
+export async function voidDocument(ctx: PluginContext, input: { id: string; reason: string; actor: string }) {
+  const sdk = ctx.sdk;
+  let row = await getDocument(sdk, input.id);
+  if (row.status === 'void') return { document: documentView(row), replayed: true };
+
+  if (row.kind === 'invoice') {
+    const related = (await listAll(sdk, 'documents', { order_id: String(row.order_id) })).filter(
+      (item) =>
+        item.kind === 'credit_note' && item.status === 'issued' && String(item.related_invoice_id) === String(row.id),
+    );
+    if (related.length > 0) {
+      throw fail('conflict', 'invoice still has live credit notes', { reason: 'has_credit_notes' });
+    }
+  }
+
+  await voidNumber(sdk, {
+    series: String(row.series),
+    number: String(row.number),
+    documentType: String(row.kind),
+    documentId: String(row.doc_key),
+    reason: input.reason,
+  });
+
+  const voidedAt = new Date().toISOString();
+  if (row.kind === 'credit_note') {
+    const amount = BigInt(String(row.total));
+    let updated = false;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const totals = await listAll(sdk, 'credit_totals', { order_id: String(row.order_id) });
+      const guard = totals[0];
+      if (guard === undefined) {
+        throw fail('conflict', 'credit totals row is missing for this order', {
+          reason: 'credit_totals_missing',
+        });
+      }
+      const next = BigInt(String(guard.credited)) - amount;
+      const credited = next < 0n ? '0' : next.toString();
+      try {
+        await sdk.data.batch({
+          operations: [
+            {
+              op: 'update',
+              table: 'documents',
+              id: row.id,
+              expected_version: row.version,
+              patch: {
+                status: 'void',
+                voided_at: voidedAt,
+                void_reason: input.reason.slice(0, 200),
+              },
+            },
+            {
+              op: 'update',
+              table: 'credit_totals',
+              id: String(guard.id),
+              expected_version: guard.version,
+              patch: { credited },
+            },
+          ],
+        });
+        updated = true;
+        break;
+      } catch (error) {
+        const at = batchIndexOf(error);
+        if (at === 0 && isCode(error, 'version_conflict')) {
+          row = await getDocument(sdk, input.id);
+          if (row.status === 'void') return { document: documentView(row), replayed: true };
+        }
+        if (at !== 1 && at !== 0) throw error;
+        if (!isCode(error, 'version_conflict', 'precondition_failed', 'conflict')) throw error;
+        if (attempt === 2) throw error;
+      }
+    }
+    if (!updated) {
+      throw fail('conflict', 'credit totals changed while voiding; retry', {
+        reason: 'credit_totals_busy',
+      });
+    }
+  } else {
+    try {
+      await sdk.data.update({
+        table: 'documents',
+        id: row.id,
+        expected_version: row.version,
+        patch: {
+          status: 'void',
+          voided_at: voidedAt,
+          void_reason: input.reason.slice(0, 200),
+        },
+      });
+    } catch (error) {
+      if (isCode(error, 'version_conflict')) {
+        row = await getDocument(sdk, input.id);
+        if (row.status === 'void') return { document: documentView(row), replayed: true };
+      }
+      throw error;
+    }
+  }
+
+  row = await getDocument(sdk, input.id);
+  await sdk.audit.record({
+    action: 'document_voided',
+    target: String(row.id),
+    details: { number: row.number, kind: row.kind },
+  });
+  const eventName = row.kind === 'invoice' ? 'invoice.voided' : 'credit_note.voided';
+  await sdk.events.emit(eventName, {
+    document_id: String(row.id),
+    order_id: String(row.order_id),
+    series: String(row.series),
+    number: String(row.number),
+  });
+  return { document: documentView(row), replayed: false };
+}
+
 export async function issueInvoiceRoute(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
   idempotencyKeyOf(request);
   const params = asRecord(request.params) ?? {};
   const orderId = textOf(params.order_id, 'order_id');
   const body = asRecord(request.body);
   if (body !== null) onlyKeys(body, [], 'body');
-  const result = await issueInvoice(ctx, { orderId, actor: actorOf(request as Record<string, unknown>) });
+  const result = await issueInvoice(ctx, {
+    orderId,
+    actor: actorOf(request as Record<string, unknown>),
+  });
   return {
     status: result.replayed ? 200 : 201,
     body: result,
@@ -171,4 +317,39 @@ export async function listDocumentsRoute(request: Record<string, Plain>, ctx: Pl
   const query = asRecord(request.query) ?? {};
   const result = await listDocuments(ctx.sdk, query);
   return { status: 200, body: result };
+}
+
+export async function voidDocumentRoute(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+  idempotencyKeyOf(request);
+  const params = asRecord(request.params) ?? {};
+  const id = textOf(params.id, 'id');
+  const body = asRecord(request.body);
+  if (body === null) throw fail('bad_input', 'a JSON object body is required');
+  onlyKeys(body, ['reason'], 'body');
+  const reason = textOf(body.reason, 'reason', 200);
+  const result = await voidDocument(ctx, {
+    id,
+    reason,
+    actor: actorOf(request as Record<string, unknown>),
+  });
+  return { status: 200, body: result };
+}
+
+export async function issueInvoiceService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+  const body = asRecord(input);
+  if (body === null) throw fail('bad_input', 'a JSON object body is required');
+  onlyKeys(body, ['order_id', 'actor'], 'input');
+  return issueInvoice(ctx, {
+    orderId: textOf(body.order_id, 'order_id'),
+    actor: textOf(body.actor, 'actor'),
+  });
+}
+
+export async function listOrderDocumentsService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+  const body = asRecord(input);
+  if (body === null) throw fail('bad_input', 'a JSON object body is required');
+  onlyKeys(body, ['order_id'], 'input');
+  const orderId = textOf(body.order_id, 'order_id');
+  const items = (await listAll(ctx.sdk, 'documents', { order_id: orderId })).map((row) => documentView(row));
+  return { items };
 }

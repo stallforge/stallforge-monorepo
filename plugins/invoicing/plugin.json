@@ -114,6 +114,20 @@
       "idempotency": "required"
     },
     {
+      "method": "POST",
+      "path": "/orders/:order_id/credit-notes",
+      "handler": "issueCreditNoteRoute",
+      "policy": "invoices:write",
+      "idempotency": "required"
+    },
+    {
+      "method": "POST",
+      "path": "/documents/:id/void",
+      "handler": "voidDocumentRoute",
+      "policy": "invoices:void",
+      "idempotency": "required"
+    },
+    {
       "method": "GET",
       "path": "/documents/:id",
       "handler": "getDocumentRoute",
@@ -125,5 +139,10 @@
       "handler": "listDocumentsRoute",
       "policy": "invoices:read"
     }
+  ],
+  "services": [
+    { "name": "issue_invoice", "handler": "issueInvoiceService" },
+    { "name": "issue_credit_note", "handler": "issueCreditNoteService" },
+    { "name": "list_order_documents", "handler": "listOrderDocumentsService" }
   ]
 }
