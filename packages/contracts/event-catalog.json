@@ -187,6 +187,74 @@
         "required": ["at"],
         "properties": { "at": { "type": "string", "minLength": 20, "maxLength": 40 } }
       }
+    },
+    {
+      "name": "invoice.issued",
+      "slot": null,
+      "status": "experimental",
+      "description": "An invoice record was numbered for an order.",
+      "payload_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["document_id", "order_id", "series", "number"],
+        "properties": {
+          "document_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "order_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "series": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "number": { "type": "string", "minLength": 1, "maxLength": 100 }
+        }
+      }
+    },
+    {
+      "name": "invoice.voided",
+      "slot": null,
+      "status": "experimental",
+      "description": "An invoice record was voided and its number stays reserved.",
+      "payload_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["document_id", "order_id", "series", "number"],
+        "properties": {
+          "document_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "order_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "series": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "number": { "type": "string", "minLength": 1, "maxLength": 100 }
+        }
+      }
+    },
+    {
+      "name": "credit_note.issued",
+      "slot": null,
+      "status": "experimental",
+      "description": "A credit note record was numbered for an order.",
+      "payload_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["document_id", "order_id", "series", "number"],
+        "properties": {
+          "document_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "order_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "series": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "number": { "type": "string", "minLength": 1, "maxLength": 100 }
+        }
+      }
+    },
+    {
+      "name": "credit_note.voided",
+      "slot": null,
+      "status": "experimental",
+      "description": "A credit note record was voided and its number stays reserved.",
+      "payload_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["document_id", "order_id", "series", "number"],
+        "properties": {
+          "document_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "order_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "series": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "number": { "type": "string", "minLength": 1, "maxLength": 100 }
+        }
+      }
     }
   ]
 }
