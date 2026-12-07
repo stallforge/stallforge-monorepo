@@ -1,5 +1,6 @@
 // Liveness, readiness, metrics and key management. Handlers read services from ctx.services or a bound getter.
 import { createMediaRoutes } from '../media/media.routes.mjs';
+import { createBulkRoutes } from './bulk.routes.mjs';
 import { createKeyRoutes } from './keys.routes.mjs';
 import { defineRoute, STAGES } from './route.mjs';
 
@@ -47,9 +48,9 @@ export const healthRoutes = [
   }),
 ];
 
-/** Health probes plus staff key routes and media routes bound to the kernel services. */
+/** Health probes plus staff key, media and batch routes bound to the kernel services. */
 export function createCoreRoutes(get) {
-  return [...healthRoutes, ...createKeyRoutes(get), ...createMediaRoutes(get)];
+  return [...healthRoutes, ...createKeyRoutes(get), ...createMediaRoutes(get), ...createBulkRoutes(get)];
 }
 
 // check-routes scans this module for health routes; key and media routes are declared in their own modules.

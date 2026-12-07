@@ -387,6 +387,7 @@ export async function createKernel(options = {}) {
           gate: mediaGate,
           scope: () => services.scopeSupplier('core'),
           clock,
+          dispatch: (request, env) => layer.fetch(request, env),
         })),
         ...authRoutes,
         ...setupRoutes,

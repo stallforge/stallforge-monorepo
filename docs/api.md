@@ -125,3 +125,40 @@ Exceeding a limit returns HTTP 429 with `Retry-After`. The limiter only accepts 
 ### Session Cookie Helper
 
 `buildSessionCookie({ token, sameSite, secure, maxAgeSeconds })` formats a `Set-Cookie` header for the `sf_sid` cookie with `HttpOnly`, `Path=/`, `SameSite` (default `Lax`), `Secure` unless `secure` is explicitly `false` for local testing, and `Max-Age`. It refuses `SameSite=None` without `Secure` and never logs the token. See [Customers Plugin](plugins/customers.md#customer-actor-and-session-token) for the customer actor and opaque token design.
+
+## Run Batches Through One Request
+
+`POST /api/batch/:plugin/:resource` runs up to 50 create, update or delete operations for one plugin resource in one request. The caller must be authenticated and must send an `Idempotency-Key` header of at most 200 characters.
+
+```json
+{
+  "atomic": false,
+  "operations": [
+    { "op": "create", "body": { "name": "a" } },
+    { "op": "update", "id": "item_1", "body": { "name": "b" } },
+    { "op": "delete", "id": "item_2" }
+  ]
+}
+```
+
+### Operation Shape
+
+| `op` | Request sent | Takes |
+| --- | --- | --- |
+| `create` | `POST /plugins/<plugin>/<resource>` | `body`, no `id` |
+| `update` | `PUT /plugins/<plugin>/<resource>/<id>` | `id` and `body` |
+| `delete` | `DELETE /plugins/<plugin>/<resource>/<id>` | `id`, no `body` |
+
+An empty list, more than 50 operations, an unknown `op` or a violated shape rule answers `bad_input`. A shape error names the operation in `details.index`.
+
+### Each Operation Is Its Own Request
+
+Every operation re-enters the route layer, so the target route's policy, schema check, rate limits and idempotency all apply, and each operation is authorized on its own. The batch route sends only the `Authorization`, `Cookie`, `Api-Version`, `X-Tenant-Id` and `X-Store-Id` headers of the caller. It never forwards a publishable key, so a publishable route refuses the operation.
+
+The route has no cross-route transaction, so it supports `atomic: false` only. A request that omits `atomic` or sends `true` answers `bad_input` with `details.reason` set to `atomic_unsupported`. A resource can ship its own `batch` route that supports atomic work. Nested resources such as `customers/:id/addresses` cannot be batched here, because `plugin` and `resource` are single path segments.
+
+### Idempotency and Answers
+
+Repeating a request with the same key and body replays the stored answer. Operation `n` carries the derived key `<key>:<n>`, so a retry after a crash replays the operations that already finished and runs only the rest.
+
+The answer is HTTP 200 when no operation failed and 207 when at least one failed. The body holds `results` (one item per operation with `index`, `status`, and `body` or `error`) and a `summary` with `succeeded` and `failed`. The envelope is defined in `packages/contracts/specs/api-conventions.md` (Bulk operations).
