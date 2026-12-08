@@ -10,13 +10,21 @@ const KEEP_HEADERS = new Set(['content-type', 'location', 'etag']);
 const IDENTITY = 'tenant_id = ? AND store_id = ? AND caller = ? AND route = ? AND idem_key = ?';
 
 // Only plain response parts are kept: no cookies and no credentials ever reach the table.
-const storable = (result) => ({
-  status: result.status,
-  headers: Object.fromEntries(
-    Object.entries(result.headers ?? {}).filter(([name]) => KEEP_HEADERS.has(name.toLowerCase())),
-  ),
-  ...(result.text !== undefined ? { text: result.text } : result.body !== undefined ? { body: result.body } : {}),
-});
+// One-time passwords are shown once; replays say they were already shown.
+const storable = (result) => {
+  let body = result.body;
+  if (body !== null && typeof body === 'object' && !Array.isArray(body) && 'one_time_password' in body) {
+    const { one_time_password: _drop, ...rest } = body;
+    body = { ...rest, one_time_password_shown: true };
+  }
+  return {
+    status: result.status,
+    headers: Object.fromEntries(
+      Object.entries(result.headers ?? {}).filter(([name]) => KEEP_HEADERS.has(name.toLowerCase())),
+    ),
+    ...(result.text !== undefined ? { text: result.text } : body !== undefined ? { body } : {}),
+  };
+};
 
 export function createIdempotency({
   store,

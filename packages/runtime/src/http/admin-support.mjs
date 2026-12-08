@@ -15,7 +15,7 @@ const TO_BAD_INPUT = new Set([
 const TO_UNAVAILABLE = new Set(['vault_key_missing', 'vault_decrypt_failed']);
 
 export function actorOf(ctx) {
-  return { type: ctx.actor.type, id: ctx.actor.id };
+  return { type: ctx.actor.type, id: ctx.actor.id, superuser: ctx.actor.superuser === true };
 }
 
 export function toHttp(error) {
