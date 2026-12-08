@@ -130,6 +130,53 @@
       "handler": "retryErasure",
       "policy": "privacy:erase",
       "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/privacy/retention-policies",
+      "handler": "listRetentionPolicies",
+      "policy": "privacy:read"
+    },
+    {
+      "method": "PUT",
+      "path": "/privacy/retention-policies/:data_class",
+      "handler": "upsertRetentionPolicy",
+      "policy": "privacy:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "POST",
+      "path": "/privacy/legal-holds",
+      "handler": "placeLegalHold",
+      "policy": "privacy:hold",
+      "idempotency": "required"
+    },
+    {
+      "method": "GET",
+      "path": "/privacy/legal-holds",
+      "handler": "listLegalHolds",
+      "policy": "privacy:read"
+    },
+    {
+      "method": "POST",
+      "path": "/privacy/legal-holds/:id/release",
+      "handler": "releaseLegalHold",
+      "policy": "privacy:hold",
+      "idempotency": "optional"
+    },
+    {
+      "method": "POST",
+      "path": "/privacy/consents",
+      "handler": "recordConsent",
+      "policy": "privacy:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/privacy/customers/:customer_id/consents",
+      "handler": "listConsents",
+      "policy": "privacy:read"
     }
-  ]
+  ],
+  "services": [{ "name": "get_retention_policy", "handler": "getRetentionPolicyService" }]
 }

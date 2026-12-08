@@ -34,9 +34,10 @@ export async function appendLedger(ctx: PluginContext, entry: LedgerEntry): Prom
       details: entry.details ?? {},
     },
   });
+  const target = entry.request_id ?? entry.customer_id ?? null;
   await ctx.sdk.audit.record({
     action: `privacy.${entry.kind}`,
-    target: entry.request_id ?? entry.customer_id ?? undefined,
+    ...(target !== null ? { target } : {}),
     details: { customer_id: entry.customer_id ?? null },
   });
 }

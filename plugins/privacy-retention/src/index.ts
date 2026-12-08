@@ -1,4 +1,5 @@
 import type { PluginContext, PluginModule } from '#sdk';
+import { listConsents, recordConsent } from './consent.ts';
 import {
   getErasureRequest,
   listErasureRequests,
@@ -9,6 +10,8 @@ import {
   requestErasure,
   retryErasure,
 } from './erasure.ts';
+import { listLegalHolds, placeLegalHold, releaseLegalHold } from './holds.ts';
+import { getRetentionPolicyService, listRetentionPolicies, upsertRetentionPolicy } from './policies.ts';
 
 // biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
 export default {
@@ -29,4 +32,12 @@ export const handlers = {
   listErasureRequests,
   getErasureRequest,
   retryErasure,
+  listRetentionPolicies,
+  upsertRetentionPolicy,
+  getRetentionPolicyService,
+  placeLegalHold,
+  listLegalHolds,
+  releaseLegalHold,
+  recordConsent,
+  listConsents,
 };
