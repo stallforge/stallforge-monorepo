@@ -139,6 +139,14 @@
     {
       "table": "store_hosts",
       "reason": "looked up by request host before a store scope exists"
+    },
+    {
+      "table": "registries",
+      "reason": "instance-level plugin registry list"
+    },
+    {
+      "table": "registry_state",
+      "reason": "instance-level last verified registry index"
     }
   ]
 }

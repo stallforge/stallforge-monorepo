@@ -13,6 +13,7 @@ import { defaultImagePinsFile, readImagePins } from '../kernel/image-pins.mjs';
 import { checkSdkRange, readBundle, readManifest, scanBundle } from '../loader/bundle.mjs';
 import { readPluginList } from '../loader/list.mjs';
 import { redact } from '../log/redact.mjs';
+import { loadRootKeys } from '../registry/root.mjs';
 import { EXIT } from '../runtime/exit-codes.mjs';
 import { assessNode } from '../runtime/node-policy.mjs';
 import { resolveKeyring } from '../secrets/keyring.mjs';
@@ -66,6 +67,22 @@ function checkDataDir(paths) {
     return line('data-dir', 'ok', `${paths.dataDir} does not exist yet; the first start creates it`);
   } catch {
     return line('data-dir', 'fail', `${paths.dataDir} does not exist and ${parent} is not writable`);
+  }
+}
+
+export function checkRegistryRootKey(loadKeys = loadRootKeys) {
+  try {
+    const keys = loadKeys();
+    if (!Array.isArray(keys) || keys.length === 0) {
+      return line('registry_root_key', 'warn', 'no root key is embedded, so the official registry is refused');
+    }
+    return line(
+      'registry_root_key',
+      'ok',
+      `${keys.length} root key${keys.length === 1 ? '' : 's'} embedded for the official registry`,
+    );
+  } catch {
+    return line('registry_root_key', 'fail', 'root-keys.json is malformed');
   }
 }
 
@@ -503,6 +520,7 @@ export async function runDoctor({
     }
   }
   checks.push(checkDataDir(config.paths));
+  checks.push(checkRegistryRootKey());
   let store = /** @type {any} */ (null);
   let openedStore = false;
   if (providedStore !== undefined && providedStore !== null) {

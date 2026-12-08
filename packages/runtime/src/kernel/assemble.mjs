@@ -48,6 +48,9 @@ import { createReadiness } from '../obs/readiness.mjs';
 import { createActivation } from '../plugin-admin/activation.mjs';
 import { createActivationRoutes } from '../plugin-admin/activation.routes.mjs';
 import { createRbac } from '../rbac/index.mjs';
+import { createGuardedFetch } from '../registry/guarded-fetch.mjs';
+import { loadRootKeys } from '../registry/root.mjs';
+import { createRegistryService } from '../registry/service.mjs';
 import { isFirstInstall, resolveKeyring } from '../secrets/keyring.mjs';
 import { createVault } from '../secrets/vault.mjs';
 import { createSettings } from '../settings/settings.mjs';
@@ -132,6 +135,8 @@ export async function createKernel(options = {}) {
     maintenanceMs = HOUR,
     imageDir = null,
     createLoader = (context) => createKernelLoader(context),
+    registryFetch = createGuardedFetch({ proxy: options.outboundProxy ?? null }),
+    registryRootKeys = loadRootKeys(),
   } = options;
   if (dormancy !== 'on' && dormancy !== 'off') throw new TypeError('dormancy must be "on" or "off"');
   let config = options.config ?? loadConfig(env);
@@ -460,6 +465,15 @@ export async function createKernel(options = {}) {
 
     /** @type {ReturnType<typeof assertLoader> | null} */
     let loader = null;
+    const registry = createRegistryService({
+      store,
+      audit,
+      settings,
+      clock,
+      fetchBytes: registryFetch,
+      rootKeys: registryRootKeys,
+      getLoader: () => loader,
+    });
     /** @type {ReturnType<typeof createActivation> | null} */
     let activation = null;
     /** @type {ReturnType<typeof createMaintenance> | null} */
@@ -523,6 +537,7 @@ export async function createKernel(options = {}) {
         config,
         clock,
         loader,
+        registry,
         manifestOf: (name) => loader?.manifestOf?.(name) ?? loader?.core?.manifestOf?.(name) ?? null,
         slots: loader?.host?.slots ?? null,
         jobs: loader?.host?.jobs ?? null,

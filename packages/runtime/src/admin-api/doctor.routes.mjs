@@ -28,6 +28,7 @@ const GROUP_OF = Object.freeze({
   plugins: 'plugins',
   unreviewed: 'plugins',
   'unreviewed-plugins': 'plugins',
+  registry_root_key: 'registry',
   key: 'deployment',
   'master-key': 'deployment',
   'database-tls': 'deployment',
