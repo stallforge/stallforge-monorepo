@@ -25,6 +25,7 @@ export const PATH_ALLOWED = [
 export const METADATA_ALLOWED = [
   'package.json',
   'package-lock.json',
+  'tsconfig.json',
   'README.md',
   'CHANGELOG.md',
   'repos.json',

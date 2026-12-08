@@ -50,19 +50,25 @@ test('english packs have no em dash or markup', () => {
 });
 
 test('copy-map count matches mapped ids and is at least 120', () => {
-  const mapPath = path.join(root, 'locales/copy-map/core.json');
-  const core = JSON.parse(fs.readFileSync(mapPath, 'utf8')) as {
-    count: number;
-    map: Record<string, string | string[]>;
-  };
-  assert.equal(core.count, Object.keys(core.map).length);
-  assert.ok(core.count >= 120, `expected >= 120, got ${core.count}`);
+  const mapDir = path.join(root, 'locales/copy-map');
+  const maps: Record<string, string | string[]> = {};
+  let total = 0;
+  for (const name of fs.readdirSync(mapDir).filter((e) => e.endsWith('.json'))) {
+    const file = JSON.parse(fs.readFileSync(path.join(mapDir, name), 'utf8')) as {
+      count: number;
+      map: Record<string, string | string[]>;
+    };
+    assert.equal(file.count, Object.keys(file.map).length, name);
+    total += file.count;
+    Object.assign(maps, file.map);
+  }
+  assert.ok(total >= 120, `expected >= 120, got ${total}`);
 
   const english: Record<string, string> = {};
   for (const name of fs.readdirSync(path.join(root, 'locales/en')).filter((e) => e.endsWith('.json'))) {
     Object.assign(english, JSON.parse(fs.readFileSync(path.join(root, 'locales/en', name), 'utf8')));
   }
-  for (const [copyId, target] of Object.entries(core.map)) {
+  for (const [copyId, target] of Object.entries(maps)) {
     const keys = Array.isArray(target) ? target : [target];
     for (const key of keys) {
       assert.ok(Object.hasOwn(english, key), `${copyId} -> missing ${key}`);
@@ -71,7 +77,7 @@ test('copy-map count matches mapped ids and is at least 120', () => {
 
   for (const key of Object.keys(english)) {
     if (key.startsWith('ui.')) continue;
-    const mapped = Object.values(core.map).some((target) =>
+    const mapped = Object.values(maps).some((target) =>
       Array.isArray(target) ? target.includes(key) : target === key,
     );
     assert.ok(mapped, `unmapped english key ${key}`);
