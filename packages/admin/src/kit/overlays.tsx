@@ -125,7 +125,9 @@ export function AlertDialog({
   tone = 'default',
 }: AlertDialogProps) {
   const [typed, setTyped] = useState('');
-  const canConfirm = level !== 3 || typed === (typeToConfirm?.text ?? '');
+  // Level 2 (data loss) and level 3 gate on an exact typed match when typeToConfirm is set.
+  const needsType = (level === 2 || level === 3) && typeToConfirm !== undefined;
+  const canConfirm = !needsType || typed === (typeToConfirm?.text ?? '');
   useEffect(() => {
     if (!open) setTyped('');
   }, [open]);
@@ -136,7 +138,7 @@ export function AlertDialog({
         <BaseAlertDialog.Popup className="ds-dialog" data-tone={tone}>
           <BaseAlertDialog.Title className="ds-dialog-title">{title}</BaseAlertDialog.Title>
           <BaseAlertDialog.Description className="ds-dialog-description">{description}</BaseAlertDialog.Description>
-          {level === 3 && typeToConfirm !== undefined ? (
+          {needsType ? (
             <label className="ds-field">
               <span className="ds-field-label">{typeToConfirm.label}</span>
               <input

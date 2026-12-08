@@ -9,6 +9,6 @@ const entry: PageEntry<PageComponent> = {
   route: '/platform/plugins',
   permission: 'plugin:read',
   titleKey: 'nav.platform.plugins',
-  load: () => import('./plugins-page.tsx'), // lazy: the page code is fetched only when the route opens
+  load: () => import('./index.tsx'),
 };
 export default entry;
