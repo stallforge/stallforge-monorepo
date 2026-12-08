@@ -18,7 +18,9 @@
       "!**/specs/slot-*.md",
       "!**/test/fixtures",
       "!packages/admin/index.html",
-      "!packages/storefront-client/src/generated"
+      "!packages/storefront-client/src/generated",
+      "!**/.next",
+      "!**/next-env.d.ts"
     ]
   },
   "formatter": {
@@ -64,6 +66,30 @@
         "rules": {
           "style": {
             "noDefaultExport": "error"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "templates/storefront-starter/src/app/**",
+        "templates/storefront-starter/src/proxy.ts",
+        "templates/storefront-starter/next.config.mjs"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDefaultExport": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["templates/storefront-starter/src/**"],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noImgElement": "off"
           }
         }
       }

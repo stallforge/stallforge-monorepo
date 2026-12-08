@@ -5,7 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { brandLiterals } from '../packages/contracts/src/brand/index.mjs';
 import { isAllowed, listTextFiles, parseRoot, scanLines } from './lib/scan.mjs';
 
-export const BRAND_MODULE = ['packages/contracts/src/brand/', 'packages/admin/src/brand/', 'src/brand/'];
+export const BRAND_MODULE = [
+  'packages/contracts/src/brand/',
+  'packages/admin/src/brand/',
+  'templates/storefront-starter/src/brand/',
+  'src/brand/',
+];
 
 // Paths that may carry the name (package scopes, rules, docs, test labels, workflows).
 export const PATH_ALLOWED = [

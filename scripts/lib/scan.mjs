@@ -27,6 +27,7 @@ export const SKIP_DIRS = new Set([
   'dist',
   'coverage',
   'cache',
+  '.next',
 ]);
 export const MAX_BYTES = 1_000_000;
 
