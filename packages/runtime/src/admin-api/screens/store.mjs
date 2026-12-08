@@ -42,7 +42,7 @@ export function createScreenStore({ audit, clock = () => new Date() }) {
     const { tenantId, storeId } = requireScope(scope);
     return reader.get(
       `SELECT id, tenant_id, store_id, screen_key, title, draft_json, draft_revision, draft_updated_at, draft_updated_by,
-              published_version, created_at, created_by
+              draft_restored_from, published_version, created_at, created_by
          FROM screens
         WHERE tenant_id = ? AND store_id = ? AND screen_key = ?`,
       [tenantId, storeId, key],
@@ -58,22 +58,24 @@ export function createScreenStore({ audit, clock = () => new Date() }) {
         ORDER BY screen_key`,
       [tenantId, storeId],
     );
-    return rows.map((row) => {
+    const out = [];
+    for (const row of rows) {
       const published = Number(row.published_version);
       let draftChanges = published === 0;
       if (published > 0) {
-        // draft_changes is refined by callers that load the latest version tree; here we mark unknown as true when never published.
-        draftChanges = true;
+        const latest = await latestVersion(reader, row.id);
+        draftChanges = latest === null || latest.tree_json !== row.draft_json;
       }
-      return {
+      out.push({
         key: row.screen_key,
         title: row.title,
         published_version: published,
         draft_changes: draftChanges,
         draft_updated_at: row.draft_updated_at,
         draft_updated_by: row.draft_updated_by,
-      };
-    });
+      });
+    }
+    return out;
   }
 
   async function create(tx, { scope, key, title, tree, actor, requestId }) {
@@ -96,8 +98,8 @@ export function createScreenStore({ audit, clock = () => new Date() }) {
     await tx.run(
       `INSERT INTO screens (
          id, tenant_id, store_id, screen_key, title, draft_json, draft_revision, draft_updated_at, draft_updated_by,
-         published_version, created_at, created_by
-       ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, 0, ?, ?)`,
+         draft_restored_from, published_version, created_at, created_by
+       ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, NULL, 0, ?, ?)`,
       [id, tenantId, storeId, key, title.trim(), draft, at, who(actor), at, who(actor)],
     );
     await audit.record(tx, {
@@ -123,7 +125,7 @@ export function createScreenStore({ audit, clock = () => new Date() }) {
     const at = stamp();
     await tx.run(
       `UPDATE screens
-          SET draft_json = ?, draft_revision = ?, draft_updated_at = ?, draft_updated_by = ?
+          SET draft_json = ?, draft_revision = ?, draft_updated_at = ?, draft_updated_by = ?, draft_restored_from = NULL
         WHERE id = ? AND draft_revision = ?`,
       [text, next, at, who(actor), row.id, expectedRevision],
     );
@@ -148,7 +150,7 @@ export function createScreenStore({ audit, clock = () => new Date() }) {
     );
   }
 
-  async function publish(tx, { scope, key, expectedRevision, note, actor, requestId, restoredFrom }) {
+  async function publish(tx, { scope, key, expectedRevision, note, actor, requestId }) {
     const row = await get(tx, scope, key);
     if (row === null) throw new ScreenError('not_found', 'No such screen.');
     if (Number(row.draft_revision) !== Number(expectedRevision)) {
@@ -163,6 +165,7 @@ export function createScreenStore({ audit, clock = () => new Date() }) {
     }
     const version = Number(row.published_version) + 1;
     const at = stamp();
+    const restoredFrom = row.draft_restored_from === null ? null : Number(row.draft_restored_from);
     await tx.run(
       `INSERT INTO screen_versions (
          id, tenant_id, store_id, screen_id, version, tree_json, published_at, published_by, note, restored_from
@@ -177,10 +180,13 @@ export function createScreenStore({ audit, clock = () => new Date() }) {
         at,
         who(actor),
         note ?? null,
-        restoredFrom === undefined ? null : restoredFrom,
+        restoredFrom,
       ],
     );
-    await tx.run('UPDATE screens SET published_version = ? WHERE id = ?', [version, row.id]);
+    await tx.run('UPDATE screens SET published_version = ?, draft_restored_from = NULL WHERE id = ?', [
+      version,
+      row.id,
+    ]);
     const older = await tx.all('SELECT id, version FROM screen_versions WHERE screen_id = ? ORDER BY version DESC', [
       row.id,
     ]);
@@ -228,9 +234,9 @@ export function createScreenStore({ audit, clock = () => new Date() }) {
     const at = stamp();
     await tx.run(
       `UPDATE screens
-          SET draft_json = ?, draft_revision = ?, draft_updated_at = ?, draft_updated_by = ?
+          SET draft_json = ?, draft_revision = ?, draft_updated_at = ?, draft_updated_by = ?, draft_restored_from = ?
         WHERE id = ?`,
-      [found.tree_json, next, at, who(actor), row.id],
+      [found.tree_json, next, at, who(actor), Number(version), row.id],
     );
     await audit.record(tx, {
       actor,

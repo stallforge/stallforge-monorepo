@@ -9,6 +9,7 @@ CREATE TABLE screens (
   draft_revision INTEGER NOT NULL,
   draft_updated_at TEXT NOT NULL,
   draft_updated_by TEXT NOT NULL,
+  draft_restored_from INTEGER,
   published_version INTEGER NOT NULL,
   created_at TEXT NOT NULL,
   created_by TEXT NOT NULL,
