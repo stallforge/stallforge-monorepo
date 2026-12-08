@@ -4,6 +4,7 @@
 
 ### Added
 
+- Supervised child-process runner for unreviewed plugins (permission model, JSON IPC, host-checked SDK and network, heartbeats, capped respawn, in-place upgrade). See `docs/trust-and-containment.md`.
 - Write gate, maintenance mode, and hot plugin activation behind a stable fetch handler; Ajv compile cache across layer rebuilds; `GATE_DRAIN_MS` and `ACTIVATION` settings; bundle hash / load-key audit and application-builder boundary check. See `docs/hot-activation.md`.
 - Provider store over the database slot, retargetable active store, shared store contract suite, PostgreSQL transaction-lock migration runner (`pg-xact`), `postgres` migration namespace, and image pin check (`image-plugins.json` + `tools/pin-image-plugins.mjs`) for official image database plugins.
 - Container image and compose file (pinned Node 26 slim, non-root, read-only root, health check); `doctor`, `migrate`, `worker` (reserved), and `env-example` commands; host-conformance suite on the testkit and the real kernel; settings-table gate for unreviewed plugins (`plugins.allow_unreviewed`) with `GET`/`PUT /api/plugins/unreviewed-setting`.

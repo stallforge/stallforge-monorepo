@@ -17,6 +17,9 @@ After ten plugin versions have been loaded since start, the plugin list and
 readiness details set `restart_recommended`. Modules are never evicted from the
 process; a restart is the only way to reclaim that memory. Set `ACTIVATION=restart`
 to skip the swap and only edit the plugin list, answering `restart_required`.
+Unreviewed plugins that run in a child process upgrade in place (spawn, ready,
+swap, kill) and do not increment that loaded-versions counter, so they do not
+recommend a restart on their own.
 
 Limits of this design: raw plugin timers outside jobs are not gated; a response
 body still streaming after headers is not tracked as in flight; activating an

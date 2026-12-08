@@ -204,10 +204,45 @@ export function createLifecycle(core, { audit, log = silentLogger }) {
     return stopped;
   }
 
+  function upgrade(name, { actor = { type: 'system' } } = {}) {
+    return serial(async () => {
+      let result;
+      try {
+        result = await core.upgradeOne(name);
+      } catch (error) {
+        await audit.recordNow({
+          actor,
+          action: 'plugin.upgrade',
+          target: `plugin:${name}`,
+          outcome: 'failure',
+          details: { name, reason: error?.reason ?? error?.code ?? 'error', message: String(error?.message ?? error) },
+        });
+        throw error;
+      }
+      const kept = result?.state === 'kept';
+      const view = kept ? result : core.view(result);
+      await audit.recordNow({
+        actor,
+        action: 'plugin.upgrade',
+        target: `plugin:${name}`,
+        outcome: kept ? 'failure' : 'success',
+        details: {
+          name,
+          state: view.state,
+          reason: view.reason ?? null,
+          version: view.version ?? result?.manifest?.version ?? null,
+        },
+      });
+      notice();
+      return view;
+    });
+  }
+
   return {
     deactivate,
     reactivate,
     activate,
+    upgrade,
     checkDisable,
     requestEnable,
     requestDisable,

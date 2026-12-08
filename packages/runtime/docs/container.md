@@ -23,7 +23,7 @@ The same image serves every role by command: `serve` (default: the API and its b
 - Runs as the unprivileged `node` user on a read-only root filesystem, with `/tmp` as memory and all capabilities dropped.
 - Writes only to `/data` (the system database, plugin folders, uploads and, on a first start without a key, the master key file). Back up the volume; the platform owns volumes and backups.
 - On SIGTERM it stops accepting requests, drains in-flight ones, flushes audit and cache buffers, disposes plugins and closes the database, then exits 0. `stop_grace_period` is 30 seconds; a second signal exits at once.
-- The image health check calls `/health/live`. A health check only marks the container unhealthy: plain compose does not restart an unhealthy container, so a plugin that blocks the event loop forever shows as unhealthy until the operator or the platform restarts it.
+- The image health check calls `/health/live`. A health check only marks the container unhealthy: plain compose does not restart an unhealthy container, so a plugin that blocks the event loop forever shows as unhealthy until the operator or the platform restarts it. The image runs Node 26, so the child-process path for unreviewed plugins is available when the instance setting allows them.
 
 ## Image plugin allow-list
 

@@ -502,6 +502,36 @@ export function createPluginBoot(options) {
     return record;
   }
 
+  /** In-place upgrade of an active child plugin: the old process keeps serving until the new one is ready. */
+  async function upgradeOne(name) {
+    const current = known.get(name);
+    if (current === undefined || current.state !== 'active' || current.entry.trust !== 'unreviewed')
+      throw new LoadRefusal(
+        name,
+        'precondition_failed',
+        'operator',
+        'only an active unreviewed plugin is upgraded in place',
+      );
+    const listed = readPluginList(paths.pluginList, { pluginsDir: paths.plugins, imageDir });
+    const entry = listed.entries.find((item) => item.name === name);
+    if (entry === undefined || !entry.enabled)
+      throw new LoadRefusal(name, 'precondition_failed', 'disabled', 'is not enabled in the plugin list');
+    const next = makeRecord(entry);
+    let prepared;
+    try {
+      await inspect(next);
+      await qualify(next);
+      prepared = await instances.prepareChild({ name, manifest: next.manifest, file: next.bundle.file });
+    } catch (error) {
+      if (error instanceof LoadRefusal)
+        return { plugin: name, state: 'kept', reason: error.reason, message: error.message };
+      throw error;
+    }
+    known.set(name, next);
+    await attempt(next, () => start(next, { prepared }));
+    return next;
+  }
+
   const call = (name, handler, input) => instances.callHandler(name, handler, input);
   const routes = () =>
     [...known.values()]
@@ -530,6 +560,7 @@ export function createPluginBoot(options) {
     known,
     loadAll,
     reactivateOne,
+    upgradeOne,
     settle,
     releaseClaims,
     routes,

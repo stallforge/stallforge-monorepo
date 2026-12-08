@@ -33,6 +33,7 @@ export function createKernelLoader(context, options = {}) {
     scope = context.scope,
     hostOptions = context.hostOptions ?? {},
     extension = createKernelExtension,
+    childConfig = {},
   } = options;
   const limits = { timeoutMs: config.pluginTimeoutMs, blockMs: config.pluginBlockLimitMs, ...(options.limits ?? {}) };
   const settings = createSettings({ audit, vault });
@@ -86,10 +87,32 @@ export function createKernelLoader(context, options = {}) {
     invoke: (plugin, qualified, args) => host.invoke(plugin, qualified, args),
     limits,
     log: logger,
+    config: childConfig,
     hooks: {
       onDenied: (pluginName, denial) => core.recordDenied(pluginName, denial),
-      onRespawn: async (pluginName, phase) => (phase === 'before' ? host.detach(pluginName) : host.attach(pluginName)),
+      onRespawn: async (pluginName, phase) => {
+        if (phase === 'before') {
+          host.detach(pluginName);
+          return;
+        }
+        host.attach(pluginName);
+        const child = core.instances.children().find((item) => item.name === pluginName);
+        await audit.recordNow({
+          actor: { type: 'system' },
+          action: 'plugin.child_respawn',
+          target: `plugin:${pluginName}`,
+          outcome: 'success',
+          details: { name: pluginName, last_exit: child?.last_exit ?? null },
+        });
+      },
       onGiveUp: (pluginName, reason) => {
+        void audit.recordNow({
+          actor: { type: 'system' },
+          action: 'plugin.child_gave_up',
+          target: `plugin:${pluginName}`,
+          outcome: 'failure',
+          details: { name: pluginName, reason },
+        });
         void api.deactivate(pluginName, {
           reason: 'breaker',
           message: `the child process failed repeatedly: ${reason}`,
@@ -164,6 +187,12 @@ export function createKernelLoader(context, options = {}) {
       return result;
     },
     deactivate: (name, opts) => core.deactivate(name, opts),
+    async upgrade(name, opts) {
+      const result = await core.upgrade(name, opts);
+      if (result?.state === 'active') host.attach(name);
+      return result;
+    },
+    children: () => core.instances.children(),
     appRoutes({ exclude = [] } = {}) {
       const blocked = new Set(exclude.map((name) => `/plugins/${name}/`));
       const all = [
