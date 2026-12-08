@@ -17,8 +17,8 @@ import {
 const DAY = 86_400_000;
 const daysAhead = (days: number) => new Date(Date.now() + days * DAY).toISOString();
 
-async function runHousekeeping(host: Host, at: string): Promise<{ deleted: number }> {
-  return (await host.callHandler('cart', 'onHousekeepingRun', { at })) as { deleted: number };
+async function runHousekeeping(host: Host, at: string): Promise<{ deleted: number; capped: boolean }> {
+  return (await host.callHandler('cart', 'onHousekeepingRun', { at })) as { deleted: number; capped: boolean };
 }
 
 async function anonymousCartWithChildren(host: Host) {
@@ -53,7 +53,7 @@ describe('housekeeping of anonymous carts', () => {
       assert.equal(await cartExists(host, guest.cartId), false);
       assert.equal(await cartExists(host, owned.cart_id), true);
 
-      assert.deepEqual(await runHousekeeping(host, at), { deleted: 0 });
+      assert.deepEqual(await runHousekeeping(host, at), { deleted: 0, capped: false });
     });
   });
 
@@ -61,7 +61,7 @@ describe('housekeeping of anonymous carts', () => {
     await withCommerce(async (host) => {
       const cart = await anonymousCartWithChildren(host);
       host.setSetting('cart', 'anonymous_cart_days', 60);
-      assert.deepEqual(await runHousekeeping(host, daysAhead(40)), { deleted: 0 });
+      assert.deepEqual(await runHousekeeping(host, daysAhead(40)), { deleted: 0, capped: false });
       assert.equal(await cartExists(host, cart.cartId), true);
       assert.equal((await runHousekeeping(host, daysAhead(61))).deleted, 1);
     });
@@ -75,6 +75,44 @@ describe('housekeeping of anonymous carts', () => {
       const delivered = await emitter.emitExternal('housekeeping.run', { at: new Date().toISOString() });
       assert.deepEqual(delivered, { delivered: 1 });
       assert.equal(await cartExists(host, cart.cartId), true);
+    });
+  });
+
+  test('housekeeping deletes every stale anonymous cart past ten pages', async () => {
+    await withCommerce(async (host) => {
+      const adapter = host as Host & {
+        host: {
+          store: {
+            execute(
+              scope: { tenant: string; store: string },
+              plugin: string,
+              op: string,
+              input: Record<string, unknown>,
+            ): unknown;
+          };
+        };
+      };
+      const scope = { tenant: 'tenant-test', store: 'store-test' };
+      const past = new Date(Date.now() - 40 * DAY).toISOString();
+      for (let i = 0; i < 1100; i += 1) {
+        adapter.host.store.execute(scope, 'cart', 'insert', {
+          table: 'carts',
+          row: {
+            currency: 'USD',
+            country: 'US',
+            region: null,
+            email: null,
+            customer_id: null,
+            shipping_option_id: null,
+            shipping_address: null,
+            billing_address: null,
+            last_touched_at: past,
+          },
+        });
+      }
+      const result = await runHousekeeping(host, daysAhead(0));
+      assert.equal(result.deleted, 1100);
+      assert.equal(result.capped, false);
     });
   });
 
@@ -171,7 +209,10 @@ describe('housekeeping deletes children before the cart', () => {
         data: {
           list: async (input: { table: string; where: Record<string, unknown> }) => {
             const cartId = input.where.cart_id;
-            const items = rows[input.table].filter((row) => cartId === undefined || row.cart_id === cartId);
+            let items = rows[input.table].filter((row) => cartId === undefined || row.cart_id === cartId);
+            if (input.table === 'carts' && 'customer_id' in input.where) {
+              items = items.filter((row) => row.customer_id === input.where.customer_id);
+            }
             return { items, next_cursor: null };
           },
           delete: async (input: { table: string; id: string; expected_version?: number }) => {
@@ -187,7 +228,7 @@ describe('housekeeping deletes children before the cart', () => {
     } as unknown as PluginContext;
 
     const result = await handlers.onHousekeepingRun({ at: '2026-03-01T00:00:00.000Z' }, ctx);
-    assert.deepEqual(result, { deleted: 1 });
+    assert.deepEqual(result, { deleted: 1, capped: false });
     assert.deepEqual(log, ['cart_lines:l1', 'cart_lines:l_gone', 'cart_adjustments:a1', 'carts:c_anon@3']);
   });
 });

@@ -48,7 +48,7 @@
         { "name": "merged_into", "type": "text", "nullable": true },
         { "name": "last_touched_at", "type": "timestamp_iso", "nullable": true }
       ],
-      "indexes": [{ "columns": ["country"] }, { "columns": ["last_touched_at"] }]
+      "indexes": [{ "columns": ["country"] }, { "columns": ["last_touched_at"] }, { "columns": ["customer_id"] }]
     },
     {
       "name": "cart_lines",

@@ -88,6 +88,6 @@ The `snapshot` service is the single source of cart totals. A pure totals helper
 
 ## Prune Abandoned Anonymous Carts
 
-The cart subscribes to `housekeeping.run`. On each run it deletes carts that have no `customer_id` and whose `last_touched_at` is older than the `anonymous_cart_days` setting (default 30, accepted from 1 to 3650). It removes their lines and adjustments first, then the cart. The run takes its clock from the event's `at` field and handles at most 1000 carts. Running it again deletes nothing new, and a crash part way through is finished by the next run.
+The cart subscribes to `housekeeping.run`. On each run it deletes carts that have no `customer_id` and whose `last_touched_at` is older than the `anonymous_cart_days` setting (default 30, accepted from 1 to 3650). It filters anonymous carts in the query, removes their lines and adjustments first, then the cart, and pages of 100 until a short page, with a safety cap of 100 pages (returning `capped: true` when the cap stops the job). The run takes its clock from the event's `at` field. Running it again deletes nothing new, and a crash part way through is finished by the next run.
 
 Carts created before this version have no `last_touched_at` and are never pruned until something writes to them. Every cart write refreshes the stamp, so an edited cart is kept.

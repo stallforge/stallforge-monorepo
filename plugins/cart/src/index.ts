@@ -1386,20 +1386,19 @@ export const handlers = {
     const days = Number.isInteger(raw) && raw >= 1 && raw <= 3650 ? raw : 30;
     const now = Number.isNaN(Date.parse(String(body.at))) ? new Date() : new Date(String(body.at));
     const cutoff = new Date(now.getTime() - days * 86_400_000).toISOString();
+    const pageSize = 100;
+    const pageCap = 100;
     let deleted = 0;
-    let cursor: string | null = null;
-    for (let page = 0; page < 10; page += 1) {
+    let capped = false;
+    // Re-list from the front each page after deletes; filter anonymous carts in the query.
+    for (let pageNum = 0; pageNum < pageCap; pageNum += 1) {
       const listed = await ctx.sdk.data.list({
         table: 'carts',
-        where: { last_touched_at: { lt: cutoff } },
+        where: { customer_id: null, last_touched_at: { lt: cutoff } },
         order_by: { column: 'last_touched_at', direction: 'asc' },
-        limit: 100,
-        ...(cursor === null ? {} : { cursor }),
+        limit: pageSize,
       });
-      const anonymous = (listed.items as Row[]).filter(
-        (row) => row.customer_id === null || row.customer_id === undefined,
-      );
-      for (const cart of anonymous) {
+      for (const cart of listed.items as Row[]) {
         const cartId = String(cart.id);
         for (const line of await linesFor(ctx, cartId)) await deleteIfPresent(ctx, 'cart_lines', String(line.id));
         for (const row of await adjustmentsFor(ctx, cartId)) {
@@ -1407,9 +1406,9 @@ export const handlers = {
         }
         if (await deleteIfPresent(ctx, 'carts', cartId, cart.version)) deleted += 1;
       }
-      cursor = typeof listed.next_cursor === 'string' ? listed.next_cursor : null;
-      if (cursor === null) break;
+      if (listed.items.length < pageSize) break;
+      if (pageNum === pageCap - 1) capped = true;
     }
-    return { deleted };
+    return { deleted, capped };
   },
 };
