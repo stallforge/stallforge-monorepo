@@ -10,7 +10,7 @@ The optional returns plugin runs the customer return workflow: request, approve 
 
 ## Open A Return
 
-Staff `POST /orders/:order_id/returns` (or a signed-in customer `POST /store/returns`) opens one return for a shipped or delivered order. Only one return may be open per order. Line quantities cannot exceed what was ordered, including across successive returns after earlier ones finish. The return table is the source of truth; the order's `return_state` is mirrored through `orders.set_return_state` and may lag if a mirror call fails.
+Staff `POST /orders/:order_id/returns` (or a signed-in customer `POST /store/returns`) opens one return for a shipped or delivered order. Only one return may be open per order. Line quantities cannot exceed what was ordered, including across successive returns after earlier ones finish. The return table is the source of truth; the order's `return_state` is mirrored through `orders.set_return_state`. A failed mirror sets `mirror_pending` on the return and the daily `retry-return-mirrors` job retries every pending row in pages of 100 until the order matches.
 
 ## Approve Or Reject
 

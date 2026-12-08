@@ -21,6 +21,8 @@
   "services": [
     { "name": "get_order_document_view", "handler": "getOrderDocumentView" },
     { "name": "refund_order", "handler": "refundOrder" },
-    { "name": "set_return_state", "handler": "setReturnState" }
+    { "name": "set_return_state", "handler": "setReturnState" },
+    { "name": "seed_mirror_fail_once", "handler": "seedMirrorFailOnce" },
+    { "name": "peek_return_state", "handler": "peekReturnState" }
   ]
 }

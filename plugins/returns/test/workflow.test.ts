@@ -9,7 +9,9 @@ const ordersStubDir = path.join(root, 'test/support/orders-stub');
 const inventoryStubDir = path.join(root, 'test/support/inventory-stub');
 const invoicingDir = path.resolve(root, '../invoicing');
 
-type Host = Awaited<ReturnType<ReturnType<typeof createTestkitAdapter>['create']>>;
+type Host = Awaited<ReturnType<ReturnType<typeof createTestkitAdapter>['create']>> & {
+  runJob: (plugin: string, id: string) => Promise<unknown>;
+};
 
 const numberSeries = [
   {
@@ -43,7 +45,7 @@ const address = {
 };
 
 async function withHost(run: (host: Host) => Promise<void>) {
-  const host = await createTestkitAdapter().create({ numberSeries });
+  const host = (await createTestkitAdapter().create({ numberSeries })) as Host;
   try {
     const orders = await host.load(ordersStubDir);
     assert.equal(orders.state, 'active', orders.errors.join('; '));
@@ -541,5 +543,42 @@ test('unfulfilled and canceled orders refuse; unknown order is not_found; second
     assert.equal(errorCode(second), 'conflict');
     assert.equal(errorReason(second), 'return_open');
     assert.equal((second.body as { error?: { details?: { return_id?: string } } }).error?.details?.return_id, firstId);
+  });
+});
+
+test('failed return state mirror sets mirror_pending and the daily job clears it', async () => {
+  await withHost(async (host) => {
+    const orderId = await seedOrder(host, { id: `ord_mirror_${Math.random().toString(36).slice(2, 8)}` });
+    await host.callHandler('orders', 'seedMirrorFailOnce', { order_id: orderId });
+    const created = await route(
+      host,
+      'POST',
+      `/orders/${orderId}/returns`,
+      { items: [{ order_line_id: 'line_1', quantity: 1, reason_code: 'damaged' }] },
+      { order_id: orderId },
+      { 'idempotency-key': 'ret-mirror-1' },
+    );
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const returnId = (created.body as { id: string }).id;
+
+    // First mirror failed: order return_state stays none.
+    const before = (await host.callHandler('orders', 'peekReturnState', { order_id: orderId })) as {
+      return_state: string;
+    };
+    assert.equal(before.return_state, 'none');
+
+    const pending = await host.callHandler('returns', 'peekMirrorPending', { id: returnId });
+    assert.equal((pending as { mirror_pending: boolean }).mirror_pending, true);
+
+    const job = (await host.runJob('returns', 'retry-return-mirrors')) as { retried: number; cleared: number };
+    assert.equal(job.retried, 1);
+    assert.equal(job.cleared, 1);
+
+    const after = (await host.callHandler('orders', 'peekReturnState', { order_id: orderId })) as {
+      return_state: string;
+    };
+    assert.equal(after.return_state, 'requested');
+    const cleared = await host.callHandler('returns', 'peekMirrorPending', { id: returnId });
+    assert.equal((cleared as { mirror_pending: boolean | null }).mirror_pending, false);
   });
 });

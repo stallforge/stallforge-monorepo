@@ -15,6 +15,7 @@ type CallLog = Map<string, Array<Record<string, Plain>>>;
 const CALL_LOG_KEY = '__returns_orders_stub_calls';
 const REFUND_KEYS = '__returns_orders_stub_refunds';
 const REJECT_KEYS = '__returns_orders_stub_reject';
+const MIRROR_FAIL_KEYS = '__returns_orders_stub_mirror_fail';
 
 const ALLOWED: Record<string, string[]> = {
   none: ['requested'],
@@ -51,6 +52,15 @@ function getRejects(): Set<string> {
   if (existing) return existing;
   const created = new Set<string>();
   g[REJECT_KEYS] = created;
+  return created;
+}
+
+function getMirrorFails(): Set<string> {
+  const g = globalThis as unknown as Record<string, Set<string> | undefined>;
+  const existing = g[MIRROR_FAIL_KEYS];
+  if (existing) return existing;
+  const created = new Set<string>();
+  g[MIRROR_FAIL_KEYS] = created;
   return created;
 }
 
@@ -131,12 +141,29 @@ export const handlers = {
     return { order: payload };
   },
 
+  async peekReturnState(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const orderId = typeof input.order_id === 'string' ? input.order_id : '';
+    const row = await loadStub(ctx.sdk, orderId);
+    if (row === null) throw fail('not_found', `order ${orderId} was not found`);
+    return { return_state: typeof row.return_state === 'string' ? row.return_state : 'none' };
+  },
+
+  async seedMirrorFailOnce(input: Record<string, Plain>, _ctx: PluginContext): Promise<Plain> {
+    const orderId = typeof input.order_id === 'string' ? input.order_id : '';
+    getMirrorFails().add(orderId);
+    return { ok: true };
+  },
+
   async setReturnState(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     const orderId = typeof input.order_id === 'string' ? input.order_id : '';
     const to = typeof input.to === 'string' ? input.to : '';
     const row = await loadStub(ctx.sdk, orderId);
     if (row === null) throw fail('not_found', `order ${orderId} was not found`);
     recordCall(orderId, 'set_return_state', input);
+    if (getMirrorFails().has(orderId)) {
+      getMirrorFails().delete(orderId);
+      throw fail('conflict', 'mirror unavailable', { reason: 'mirror_unavailable' });
+    }
     const previous = typeof row.return_state === 'string' ? row.return_state : 'none';
     if (previous === to) {
       return { order: { id: orderId, return_state: to }, previous, replayed: true };

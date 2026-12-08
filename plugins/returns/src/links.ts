@@ -86,6 +86,29 @@ export async function buyerHash(ctx: PluginContext, email: string | null): Promi
 }
 
 /** Best effort after the return row committed: the return table is the truth, the order dimension is a mirror. */
+async function setMirrorPending(ctx: PluginContext, returnId: string, pending: boolean): Promise<void> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const row = (await ctx.sdk.data.get({ table: 'returns', id: returnId })) as {
+        id: string;
+        version: number;
+        mirror_pending?: unknown;
+      };
+      if (pending === true && row.mirror_pending === true) return;
+      if (pending === false && row.mirror_pending !== true) return;
+      await ctx.sdk.data.update({
+        table: 'returns',
+        id: returnId,
+        expected_version: row.version,
+        patch: { mirror_pending: pending },
+      });
+      return;
+    } catch (error) {
+      if (!isCode(error, 'version_conflict') || attempt === 2) throw error;
+    }
+  }
+}
+
 export async function mirrorReturnState(
   ctx: PluginContext,
   input: { orderId: string; to: string; returnId: string; actor: string },
@@ -101,6 +124,7 @@ export async function mirrorReturnState(
         return_id: input.returnId,
       },
     });
+    await setMirrorPending(ctx, input.returnId, false);
     return true;
   } catch (error) {
     await ctx.sdk.audit.record({
@@ -108,8 +132,36 @@ export async function mirrorReturnState(
       target: input.returnId,
       details: { to: input.to, code: isCode(error, 'conflict') ? 'conflict' : 'error' },
     });
+    await setMirrorPending(ctx, input.returnId, true);
     return false;
   }
+}
+
+export async function retryPendingMirrors(ctx: PluginContext): Promise<{ retried: number; cleared: number }> {
+  let retried = 0;
+  let cleared = 0;
+  let cursor: string | null = null;
+  do {
+    const page = await ctx.sdk.data.list({
+      table: 'returns',
+      where: { mirror_pending: true },
+      limit: 100,
+      ...(cursor ? { cursor } : {}),
+    });
+    for (const item of page.items) {
+      const row = item as unknown as { id: string; order_id: unknown; status: unknown };
+      retried += 1;
+      const ok = await mirrorReturnState(ctx, {
+        orderId: String(row.order_id),
+        to: String(row.status),
+        returnId: row.id,
+        actor: 'system:retry-return-mirrors',
+      });
+      if (ok) cleared += 1;
+    }
+    cursor = page.next_cursor;
+  } while (cursor !== null);
+  return { retried, cleared };
 }
 
 export async function refundThroughOrders(

@@ -13,6 +13,7 @@ import {
 } from './common.ts';
 import { onErasureRequested } from './erasure.ts';
 import type { OrderView } from './links.ts';
+import { retryPendingMirrors } from './links.ts';
 import { receiveReturn } from './receipt.ts';
 import { refundReturn, retryCreditNote } from './refunds.ts';
 import {
@@ -329,6 +330,16 @@ export const handlers = {
     }
     const result = await cancelReturn(ctx, { id, actor: actor.id });
     return { status: 200, body: { ...customerView(result.ret), replayed: result.replayed } };
+  },
+
+  async peekMirrorPending(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const id = textOf(input.id, 'id');
+    const row = await loadReturn(ctx.sdk, id);
+    return { mirror_pending: row.mirror_pending === true ? true : row.mirror_pending === false ? false : null };
+  },
+
+  async retryReturnMirrorsJob(_input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return retryPendingMirrors(ctx);
   },
 
   /** Test helper: race guarded adjusts with the open-return key unused. */

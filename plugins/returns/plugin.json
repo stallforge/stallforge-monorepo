@@ -1,7 +1,7 @@
 {
   "manifest_version": 0,
   "name": "returns",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "Apache-2.0",
   "type": "returns",
   "sdk": "^0.4.0",
@@ -168,6 +168,11 @@
           "type": "text"
         },
         {
+          "name": "mirror_pending",
+          "type": "boolean",
+          "nullable": true
+        },
+        {
           "name": "currency",
           "type": "text"
         },
@@ -286,6 +291,9 @@
         },
         {
           "columns": ["status"]
+        },
+        {
+          "columns": ["mirror_pending"]
         }
       ]
     },
@@ -424,6 +432,13 @@
       "public_fields": "public-fields.json",
       "rate_limit": 20,
       "idempotency": "required"
+    }
+  ],
+  "jobs": [
+    {
+      "id": "retry-return-mirrors",
+      "handler": "retryReturnMirrorsJob",
+      "every_ms": 86400000
     }
   ]
 }
