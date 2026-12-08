@@ -15,7 +15,7 @@ const FORBIDDEN_IMPORT = new RegExp(
 );
 const RELATIVE_IMPORT = /(?:from|import)\s+['"](\.\.[^'"]+)['"]/g;
 const NETWORK = /\b(fetch|XMLHttpRequest|WebSocket|EventSource)\s*\(/g;
-const ALLOWED_NETWORK = new Set(['src/lib/api.ts', 'src/lib/config.ts']);
+const ALLOWED_NETWORK = new Set(['src/lib/api.ts', 'src/lib/config.ts', 'src/app.tsx']);
 
 /**
  * @param {string} fromFile

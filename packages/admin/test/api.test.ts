@@ -84,3 +84,78 @@ test('createApi sends an idempotency-key on POST when provided', async () => {
   await api.post('/api/x', { a: 1 }, { idempotencyKey: 'idem-1' });
   assert.equal(seen?.get('idempotency-key'), 'idem-1');
 });
+
+test('createApi put sends a body and accepts an abort signal', async () => {
+  let method = '';
+  let seenBody = '';
+  const api = createApi({
+    apiBase: '',
+    getToken: () => null,
+    fetchImpl: async (_input, init) => {
+      method = String(init?.method);
+      seenBody = String(init?.body ?? '');
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    },
+  });
+  await api.put('/api/x', { a: 1 });
+  assert.equal(method, 'PUT');
+  assert.equal(seenBody, JSON.stringify({ a: 1 }));
+});
+
+test('createApi rejects when the signal is aborted', async () => {
+  const control = new AbortController();
+  control.abort();
+  const api = createApi({
+    apiBase: '',
+    getToken: () => null,
+    fetchImpl: async (_input, init) => {
+      if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+    },
+  });
+  await assert.rejects(() => api.get('/api/x', { signal: control.signal }));
+});
+
+test('ApiError carries details and Retry-After seconds', async () => {
+  const api = createApi({
+    apiBase: '',
+    getToken: () => null,
+    fetchImpl: async () =>
+      new Response(JSON.stringify({ error: { code: 'rate_limited', message: 'Wait.', details: { scope: 'ip' } } }), {
+        status: 429,
+        headers: { 'content-type': 'application/json', 'retry-after': '12' },
+      }),
+  });
+  await assert.rejects(
+    () => api.post('/api/auth/sign-in', {}),
+    (error: unknown) => {
+      assert.ok(error instanceof ApiError);
+      assert.equal(error.status, 429);
+      assert.equal(error.code, 'rate_limited');
+      assert.deepEqual(error.details, { scope: 'ip' });
+      assert.equal(error.retryAfterSeconds, 12);
+      return true;
+    },
+  );
+});
+
+test('createApi clears the session on 401', async () => {
+  let cleared = 0;
+  const api = createApi({
+    apiBase: '',
+    getToken: () => 'tok',
+    onUnauthorized: () => {
+      cleared += 1;
+    },
+    fetchImpl: async () =>
+      new Response(JSON.stringify({ error: { code: 'unauthenticated', message: 'No.' } }), {
+        status: 401,
+        headers: { 'content-type': 'application/json' },
+      }),
+  });
+  await assert.rejects(() => api.get('/api/admin/session'));
+  assert.equal(cleared, 1);
+});

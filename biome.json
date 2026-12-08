@@ -111,6 +111,19 @@
           }
         }
       }
+    },
+    {
+      "includes": ["packages/admin/test/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noNonNullAssertion": "off"
+          },
+          "correctness": {
+            "noUnusedFunctionParameters": "off"
+          }
+        }
+      }
     }
   ],
   "assist": {

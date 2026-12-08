@@ -1,18 +1,11 @@
-import { CSPProvider } from '@base-ui/react/csp-provider';
-import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app.tsx';
-import './styles/app.css';
+import { applyLocale, bootstrapI18n } from './i18n/index.ts';
 
+applyLocale(document.documentElement, document.documentElement.lang || 'en');
 const root = document.getElementById('root');
-if (root === null) {
-  throw new Error('Admin root element is missing');
-}
+if (root === null) throw new Error('The admin page has no #root element.');
 
-createRoot(root).render(
-  <StrictMode>
-    <CSPProvider disableStyleElements>
-      <App />
-    </CSPProvider>
-  </StrictMode>,
-);
+void bootstrapI18n(null).then(() => {
+  createRoot(root).render(<App />);
+});

@@ -30,16 +30,45 @@ const state: StoreState = {
   mode: 'production',
 };
 
+const listeners = new Set<() => void>();
+const emit = () => {
+  for (const listener of listeners) listener();
+};
+
+type Snapshot = {
+  locale: string;
+  mode: ResolveMode;
+  t: (key: string, params?: Record<string, string | number>) => string;
+};
+
+let snapshot: Snapshot = {
+  locale: state.locale,
+  mode: state.mode,
+  t: (key, params = {}) => resolveT(key, state.packs, params, state.locale, state.mode),
+};
+
+function refreshSnapshot(): void {
+  snapshot = {
+    locale: state.locale,
+    mode: state.mode,
+    t: (key, params = {}) => resolveT(key, state.packs, params, state.locale, state.mode),
+  };
+  emit();
+}
+
 export function setLocale(locale: string): void {
   state.locale = locale;
+  refreshSnapshot();
 }
 
 export function setPacks(packs: PackSet): void {
   state.packs = packs;
+  refreshSnapshot();
 }
 
 export function setMode(mode: ResolveMode): void {
   state.mode = mode;
+  refreshSnapshot();
 }
 
 export function getLocale(): string {
@@ -49,6 +78,18 @@ export function getLocale(): string {
 export function t(key: string, params: Record<string, string | number> = {}): string {
   return resolveT(key, state.packs, params, state.locale, state.mode);
 }
+
+export const i18n = {
+  subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  },
+  getSnapshot(): Snapshot {
+    return snapshot;
+  },
+};
 
 /** Bootstrap English (and optional pseudo) packs for the current preference. */
 export async function bootstrapI18n(preferenceLocale: string | null | undefined): Promise<void> {

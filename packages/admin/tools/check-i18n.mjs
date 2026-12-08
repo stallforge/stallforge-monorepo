@@ -6,8 +6,9 @@ import { fileURLToPath } from 'node:url';
 const KEY_CALL = /\bt\(\s*(['"`])([^'"`]*?)\1|\b(?:labelKey|titleKey|descriptionKey)\s*[:=]\s*(['"`])([^'"`]*?)\3/g;
 const DYNAMIC_MARKER = /i18n-dynamic:\s*([a-z][a-z0-9_.]*)/;
 const ATTR =
-  /\b(?:aria-label|title|placeholder|alt|label|description)\s*=\s*(?:\{\s*)?(['"`])([^'"`]*?[A-Za-z][^'"`]*?)\1/g;
-const JSX_TEXT = />([^<>{}\n]*[A-Za-z][^<>{}\n]*)</g;
+  /(?<![.\w])(?:aria-label|title|placeholder|alt|label|description)\s*=\s*(?:\{\s*)?(['"`])([^'"`]*?[A-Za-z][^'"`]*?)\1/g;
+// Do not treat TypeScript `=> Generic<…>` as JSX text (`=` before `>`).
+const JSX_TEXT = /(?<!=)>([^<>{}\n]*[A-Za-z][^<>{}\n]*)</g;
 
 const blank = (text) => text.replace(/[^\n]/g, ' ');
 

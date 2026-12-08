@@ -1,0 +1,88 @@
+import { useState } from 'react';
+import type { NavGroup } from './nav-model.ts';
+import { useNavLabel, useT } from './use-t.ts';
+
+const OPEN_KEY = 'admin.nav.closed-groups';
+
+/** The group open state is remembered in the browser (section on navigation). Stored as the list of closed groups, so a new group starts open. */
+function readClosed(storage: Pick<Storage, 'getItem'>): string[] {
+  try {
+    const v: unknown = JSON.parse(storage.getItem(OPEN_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function Sidebar({
+  groups,
+  currentRoute,
+  base,
+  onGo,
+}: {
+  groups: readonly NavGroup[];
+  currentRoute: string;
+  base: string;
+  onGo: (route: string) => void;
+}) {
+  const t = useT();
+  const label = useNavLabel();
+  const [closed, setClosed] = useState(() => readClosed(localStorage));
+  const toggle = (id: string) =>
+    setClosed((now) => {
+      const next = now.includes(id) ? now.filter((x) => x !== id) : [...now, id];
+      try {
+        localStorage.setItem(OPEN_KEY, JSON.stringify(next));
+      } catch {
+        /* a blocked store only loses the memory */
+      }
+      return next;
+    });
+  return (
+    <nav aria-label={t('shell.nav_label')} id="main-navigation">
+      {groups.map((group) => {
+        const single = group.id === 'home';
+        const open = !closed.includes(group.id);
+        return (
+          <section key={group.id}>
+            {single ? null : (
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={`nav-${group.id}`}
+                onClick={() => toggle(group.id)}
+              >
+                {label(group.titleKey)}
+              </button>
+            )}
+            <ul id={`nav-${group.id}`} hidden={!open && !single}>
+              {group.items.map((item) => (
+                <li key={item.id}>
+                  {item.available ? (
+                    <a
+                      href={`${base}${item.route}`}
+                      aria-current={item.route === currentRoute ? 'page' : undefined}
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                        e.preventDefault();
+                        onGo(item.route);
+                      }}
+                    >
+                      {label(item.title_key)}
+                    </a>
+                  ) : (
+                    <span aria-disabled="true" title={t('nav.unavailable')}>
+                      {label(item.title_key)} <span className="ds-sr-only">{t('nav.unavailable')}</span>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </nav>
+  );
+}
+// This is the one place the admin uses local storage, and it holds only the closed group ids, never a token.
+// VERIFY: nav `title_key` values are copy keys for core items; a plugin item's key comes from the plugin pack (the shell merges packs before it renders).
