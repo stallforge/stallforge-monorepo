@@ -98,6 +98,7 @@ export interface AdminModule {
   order?: number;
   feature?: string;
   kit?: string;
+  sha256?: string;
 }
 export interface PaymentOrigins {
   script?: string[];

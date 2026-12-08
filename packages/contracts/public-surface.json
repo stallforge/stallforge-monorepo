@@ -26,7 +26,7 @@
       "id": "file:openapi/storefront.openapi.json",
       "kind": "contract-file",
       "path": "openapi/storefront.openapi.json",
-      "signature_hash": "010a41a5ef96a8ae2e4c2e74799020d008d9b63effc7fc14de3ade284c6670ba",
+      "signature_hash": "6a2f16977477bf778c2e59b68d29514ec6899516b8489dc2611efc9a88c8450f",
       "stability": "experimental"
     },
     {
@@ -61,7 +61,7 @@
       "id": "file:schemas/plugin-manifest.schema.json",
       "kind": "contract-file",
       "path": "schemas/plugin-manifest.schema.json",
-      "signature_hash": "31471d58912cb2263229bcc3e13ce638b98153df60ffc766283f277b655bb785",
+      "signature_hash": "6be3ac99ac230636657487e31b2ae441853cd97affe9bd1c7f05b8a3552e09ec",
       "stability": "stable"
     },
     {
@@ -453,7 +453,7 @@
       "id": "file:types/manifest.d.ts",
       "kind": "contract-file",
       "path": "types/manifest.d.ts",
-      "signature_hash": "44c4a1817a862bf846aa46144e553129f23078efe687cb05a87b5589998d71f1",
+      "signature_hash": "35d99d2470298e53889f6fbda1f69a71c81ad3d0ebc00b789a6528a2fc904529",
       "stability": "experimental"
     },
     {

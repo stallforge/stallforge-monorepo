@@ -33,6 +33,11 @@
     "./admin/predicate-vectors.json": "./src/admin/predicate-vectors.json",
     "./admin/contrast": "./src/admin/contrast.mjs",
     "./admin/contrast-vectors.json": "./src/admin/contrast-vectors.json",
+    "./admin/module-contract": {
+      "types": "./src/admin/module-contract.d.mts",
+      "default": "./src/admin/module-contract.mjs"
+    },
+    "./admin/module-validate": "./src/admin/module-validate.mjs",
     "./manifest": {
       "types": "./types/manifest.d.ts",
       "default": "./src/manifest/validate.mjs"
