@@ -1,0 +1,6 @@
+{
+  "root": {
+    "type": "stack",
+    "children": [{ "type": "text", "text": "Orders" }]
+  }
+}

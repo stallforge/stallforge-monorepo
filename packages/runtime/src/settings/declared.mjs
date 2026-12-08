@@ -4,6 +4,13 @@ import { SettingsError } from './settings.mjs';
 
 export const CORE_SETTINGS = Object.freeze([
   { key: 'store.time_zone', type: 'string', label: 'Store time zone', check: assertTimeZone },
+  {
+    key: 'admin.disabled_contributions',
+    type: 'string',
+    label: 'Disabled admin contributions',
+    default: '',
+    scope: 'platform',
+  },
 ]);
 
 export function declaredFor(owner, manifest, key) {

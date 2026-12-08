@@ -1,0 +1,53 @@
+{
+  "manifest_version": 0,
+  "name": "admin-demo",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "example",
+  "sdk": "^0.4.0",
+  "entry": "index.mjs",
+  "capabilities": [],
+  "features": ["payments.capture"],
+  "policies": [{ "resource": "order", "operations": ["read"] }],
+  "screens": [
+    {
+      "id": "orders-list",
+      "attach_to": "nav.sell",
+      "file": "screens/orders-list.json",
+      "permission": "order:read",
+      "title_key": "orders.nav.list",
+      "icon": "receipt",
+      "order": 100
+    },
+    {
+      "id": "recent",
+      "attach_to": "home.widgets",
+      "file": "screens/orders-list.json",
+      "permission": "order:read",
+      "title_key": "orders.widget.recent",
+      "icon": "clock",
+      "order": 100
+    },
+    {
+      "id": "capture-widget",
+      "attach_to": "home.widgets",
+      "file": "screens/orders-list.json",
+      "permission": "order:read",
+      "title_key": "orders.widget.capture",
+      "icon": "card",
+      "order": 200,
+      "feature": "payments.capture"
+    }
+  ],
+  "admin": [
+    {
+      "id": "orders-page",
+      "module": "admin/orders-page.mjs",
+      "attach_to": "plugin.pages",
+      "permission": "order:read",
+      "title_key": "orders.page",
+      "icon": "box",
+      "order": 100
+    }
+  ]
+}

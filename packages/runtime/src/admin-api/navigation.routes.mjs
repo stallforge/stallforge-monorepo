@@ -1,9 +1,14 @@
-// Navigation built from core entries (and later live plugin manifests), filtered by the caller's grants.
+// Navigation built from core entries and live plugin manifests, filtered by the caller's grants.
+import { createRequire } from 'node:module';
 import { guarded } from '../http/admin-support.mjs';
 import { defineRoute, STAGES } from '../http/route.mjs';
+import { collectContributions } from './nav/contributions.mjs';
 import { CORE_NAV, EMPTY_CONTRIBUTIONS, GROUP_ORDER } from './nav/core-nav.mjs';
 
 const afterSetup = STAGES.filter((stage) => stage !== 'setup');
+const require = createRequire(import.meta.url);
+const EXTENSION_POINTS = require('@stallforge/contracts/extension-points.json');
+const POINT_MAP = new Map((EXTENSION_POINTS.points ?? []).map((point) => [point.id, point]));
 
 function viewItem(entry, extras = {}) {
   return {
@@ -53,6 +58,30 @@ function buildGroups(coreItems, pluginGroups = {}) {
   return groups;
 }
 
+async function readDisabled(services) {
+  if (!services.settings || !services.store) return new Set();
+  try {
+    const value = await services.settings.get(services.store, {
+      owner: 'core',
+      key: 'admin.disabled_contributions',
+      scope: {},
+    });
+    if (typeof value !== 'string' || value.trim() === '') return new Set();
+    return new Set(
+      value
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter(Boolean),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+function emptyContributions() {
+  return Object.fromEntries(Object.keys(EMPTY_CONTRIBUTIONS).map((key) => [key, []]));
+}
+
 export function createRoutes(get) {
   return [
     defineRoute({
@@ -63,16 +92,22 @@ export function createRoutes(get) {
       handler: guarded(async (ctx) => {
         const services = get();
         const coreItems = await visibleCore((permission) => ctx.can(permission));
-        let pluginGroups = {};
-        let contributions = {
-          ...EMPTY_CONTRIBUTIONS,
-          ...Object.fromEntries(Object.keys(EMPTY_CONTRIBUTIONS).map((key) => [key, []])),
-        };
+        let pluginGroups = { sell: [], configure: [] };
+        let contributions = emptyContributions();
 
-        if (typeof services.buildNavigationExtras === 'function') {
-          const extras = await services.buildNavigationExtras(ctx);
-          pluginGroups = extras.groups ?? {};
-          contributions = extras.contributions ?? contributions;
+        const api = services.loader?.core ?? services.loader;
+        if (api && typeof api.list === 'function') {
+          const collected = await collectContributions({
+            plugins: api.list(),
+            manifestOf: (name) => services.manifestOf?.(name) ?? api.manifestOf?.(name) ?? null,
+            can: (permission) => ctx.can(permission),
+            hasFeature: (feature) => services.features?.has?.(feature) === true,
+            disabled: await readDisabled(services),
+            points: POINT_MAP,
+            log: services.logger,
+          });
+          pluginGroups = collected.groups;
+          contributions = collected.contributions;
         }
 
         return {

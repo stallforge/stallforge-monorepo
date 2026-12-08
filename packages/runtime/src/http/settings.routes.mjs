@@ -180,6 +180,22 @@ export function createSettingsRoutes(get) {
           await host.setSecret(owner, key, value, actor);
           return { body: { owner, key, type: 'secret', has_value: true } };
         }
+        if (owner === 'core' && declared.scope === 'platform') {
+          if (ctx.body.tenant_id !== undefined || ctx.body.store_id !== undefined) {
+            throw new HttpError('bad_input', 'This setting is instance-wide; leave tenant_id and store_id out.');
+          }
+          await store.transaction((tx) =>
+            settings.set(tx, {
+              owner,
+              key,
+              value,
+              scope: {},
+              actor,
+              requestId: ctx.requestId,
+            }),
+          );
+          return { body: { owner, key, type: declared.type, level: 'platform' } };
+        }
         const scope = await resolveScope(store, ctx.body, { tenantOnly: true });
         if (owner === 'core') {
           if (scope.storeId === null) throw new HttpError('bad_input', 'This setting belongs to one store.');
