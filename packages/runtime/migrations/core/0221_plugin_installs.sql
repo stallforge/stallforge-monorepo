@@ -1,0 +1,27 @@
+-- What the runtime installed, from where, with which hashes. Instance level.
+CREATE TABLE plugin_installs (
+  id TEXT PRIMARY KEY,
+  plugin TEXT NOT NULL,
+  version TEXT NOT NULL,
+  source_kind TEXT NOT NULL,
+  registry_id TEXT,
+  index_version BIGINT,
+  bundle_sha256 TEXT,
+  manifest_sha256 TEXT,
+  reviewed INTEGER NOT NULL,
+  author_key_id TEXT,
+  author_verified INTEGER NOT NULL,
+  dir TEXT NOT NULL,
+  installed_by TEXT,
+  installed_at TEXT NOT NULL,
+  previous_version TEXT,
+  previous_dir TEXT,
+  revoked_at TEXT,
+  revoke_critical INTEGER,
+  revoke_reason TEXT,
+  detached_at TEXT,
+  CHECK (source_kind IN ('registry', 'upload')),
+  CHECK (reviewed IN (0, 1)),
+  CHECK (author_verified IN (0, 1)),
+  UNIQUE (plugin, version)
+);

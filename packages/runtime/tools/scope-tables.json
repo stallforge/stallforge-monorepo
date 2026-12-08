@@ -147,6 +147,10 @@
     {
       "table": "registry_state",
       "reason": "instance-level last verified registry index"
+    },
+    {
+      "table": "plugin_installs",
+      "reason": "instance-level record of installed plugins"
     }
   ]
 }

@@ -120,3 +120,25 @@ export function updatePluginList(file, name, change) {
   fs.renameSync(temporary, file);
   return true;
 }
+
+/** Adds one raw entry atomically. Throws when the name exists or the entry is malformed; leaves the file intact. */
+export function addPluginListEntry(file, entry) {
+  for (const key of KEYS) if (!(key in entry)) throw new TypeError(`plugin list entry needs ${key}`);
+  if (!NAME.test(entry.name) || !TRUST_VALUES.includes(entry.trust) || typeof entry.enabled !== 'boolean') {
+    throw new TypeError('plugin list entry is malformed');
+  }
+  let raw = [];
+  try {
+    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    const err = /** @type {{ code?: string }} */ (error);
+    if (err.code !== 'ENOENT') throw error;
+  }
+  if (!Array.isArray(raw)) throw new TypeError('the plugin list must be a JSON array of entries');
+  if (raw.some((item) => item?.name === entry.name)) throw new TypeError(`plugin ${entry.name} is already in the list`);
+  raw.push({ name: entry.name, dir: entry.dir, enabled: entry.enabled, trust: entry.trust });
+  const temporary = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(temporary, `${JSON.stringify(raw, null, 2)}\n`, { mode: 0o600 });
+  fs.renameSync(temporary, file);
+  return true;
+}
