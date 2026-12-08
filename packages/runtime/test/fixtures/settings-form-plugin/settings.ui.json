@@ -1,0 +1,23 @@
+{
+  "mode": {
+    "order": 0,
+    "ui:widget": "select"
+  },
+  "timeout_ms": {
+    "order": 1,
+    "ui:widget": "integer"
+  },
+  "endpoint": {
+    "order": 2,
+    "ui:widget": "url",
+    "visibleWhen": { "equals": { "field": "mode", "value": "live" } }
+  },
+  "api_key": {
+    "order": 3,
+    "ui:widget": "password"
+  },
+  "tags": {
+    "order": 4,
+    "ui:widget": "list"
+  }
+}

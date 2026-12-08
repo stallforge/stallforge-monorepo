@@ -68,7 +68,7 @@
       "id": "file:schemas/ui-schema.schema.json",
       "kind": "contract-file",
       "path": "schemas/ui-schema.schema.json",
-      "signature_hash": "8a95ebe30f0b981c0a671b7758601dcb54f2d3b8e16cfd6250d0ae7997c13184",
+      "signature_hash": "b43bd8f6fdfbb08985f84b7a0c127cb2b43dbbeea407c0475514c9c072477e2f",
       "stability": "experimental"
     },
     {

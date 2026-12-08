@@ -1,0 +1,28 @@
+{
+  "manifest_version": 0,
+  "name": "settings-form-demo",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "example",
+  "sdk": "^0.4.0",
+  "entry": "index.mjs",
+  "capabilities": ["settings:read"],
+  "settings": [
+    { "key": "mode", "type": "enum", "values": ["live", "sandbox"], "required": true },
+    { "key": "timeout_ms", "type": "number", "required": true },
+    { "key": "endpoint", "type": "string", "required": true },
+    { "key": "api_key", "type": "secret", "required": true },
+    { "key": "tags", "type": "json", "required": false }
+  ],
+  "settings_schema": "settings.schema.json",
+  "ui_schema": "settings.ui.json",
+  "actions": [
+    {
+      "id": "ping",
+      "label": "Ping",
+      "scope": "settings",
+      "route": "ping",
+      "permission": "setting:write"
+    }
+  ]
+}

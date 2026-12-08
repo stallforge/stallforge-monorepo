@@ -3,7 +3,14 @@ import { assertTimeZone } from '../tenancy/default-scope.mjs';
 import { SettingsError } from './settings.mjs';
 
 export const CORE_SETTINGS = Object.freeze([
-  { key: 'store.time_zone', type: 'string', label: 'Store time zone', check: assertTimeZone },
+  {
+    key: 'store.time_zone',
+    type: 'string',
+    label: 'Store time zone',
+    label_key: 'core.settings.store.time_zone.label',
+    form: true,
+    check: assertTimeZone,
+  },
   {
     key: 'admin.disabled_contributions',
     type: 'string',

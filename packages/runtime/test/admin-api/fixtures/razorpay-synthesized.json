@@ -1,0 +1,48 @@
+{
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "key_id": {
+        "type": "string"
+      },
+      "key_secret": {
+        "type": "string",
+        "writeOnly": true,
+        "x-secret": true,
+        "format": "secret"
+      },
+      "api_basic": {
+        "type": "string",
+        "writeOnly": true,
+        "x-secret": true,
+        "format": "secret"
+      },
+      "webhook_secret": {
+        "type": "string",
+        "writeOnly": true,
+        "x-secret": true,
+        "format": "secret"
+      }
+    },
+    "required": ["key_id"]
+  },
+  "ui_schema": {
+    "key_id": {
+      "order": 0,
+      "ui:widget": "text"
+    },
+    "key_secret": {
+      "order": 1,
+      "ui:widget": "password"
+    },
+    "api_basic": {
+      "order": 2,
+      "ui:widget": "password"
+    },
+    "webhook_secret": {
+      "order": 3,
+      "ui:widget": "password"
+    }
+  }
+}
