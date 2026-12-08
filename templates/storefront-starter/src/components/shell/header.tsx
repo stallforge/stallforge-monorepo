@@ -1,0 +1,61 @@
+import { COPY } from '../../copy/common.ts';
+
+export type NavLink = { href: string; label: string };
+
+export function Header({
+  storeName,
+  links,
+  cartCount = 0,
+}: {
+  storeName: string;
+  links: NavLink[];
+  cartCount?: number;
+}) {
+  const primary = links.slice(0, 5);
+  const nav = (
+    <>
+      {primary.map((link) => (
+        <a key={link.href} href={link.href}>
+          {link.label}
+        </a>
+      ))}
+      <a href="/products">{COPY.allProducts}</a>
+    </>
+  );
+  return (
+    <header className="site-header">
+      <div className="wrap site-header__inner">
+        <a className="site-header__brand" href="/">
+          {storeName}
+        </a>
+        <nav className="site-nav" aria-label="Main">
+          {nav}
+        </nav>
+        <div className="site-header__actions">
+          <search>
+            <form className="search-form" action="/search" method="get">
+              <label className="visually-hidden" htmlFor="site-search">
+                {COPY.searchLabel}
+              </label>
+              <input id="site-search" type="search" name="q" autoComplete="off" />
+              <button className="button-secondary" type="submit">
+                {COPY.search}
+              </button>
+            </form>
+          </search>
+          <a href="/account">{COPY.account}</a>
+          <a href="/cart" aria-label={`${COPY.cart}, ${cartCount} items`}>
+            {COPY.cart} ({cartCount})
+          </a>
+          <details className="site-header__menu">
+            <summary>{COPY.menu}</summary>
+            <div className="site-header__panel">
+              <nav aria-label="Main">{nav}</nav>
+              <a href="/account">{COPY.account}</a>
+            </div>
+          </details>
+        </div>
+      </div>
+    </header>
+  );
+}

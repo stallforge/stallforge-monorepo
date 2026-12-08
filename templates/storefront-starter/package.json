@@ -1,0 +1,37 @@
+{
+  "name": "@stallforge/storefront-starter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Starter storefront folder the CLI copies out",
+  "license": "MIT-0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "imports": {
+    "#storefront-client": "@stallforge/storefront-client"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "biome check --error-on-warnings .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "brand:check": "node ../../scripts/brand-check.mjs --root ../..",
+    "plan-ids:check": "node ../../scripts/no-plan-ids.mjs --root ../.."
+  },
+  "dependencies": {
+    "@stallforge/design-tokens": "0.1.0",
+    "@stallforge/storefront-client": "0.1.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.0.2"
+  }
+}

@@ -1,0 +1,12 @@
+@import "@stallforge/design-tokens/tokens.css";
+
+/* Storefront surface: warm neutrals come from data-surface="storefront" in the token package.
+   Display serif uses Georgia until an optional Newsreader file is added. */
+[data-surface="storefront"] {
+  --ds-font-display: Georgia, "Times New Roman", serif;
+  --ds-text-heading: 600 1.5rem / 1.2 var(--ds-font-display);
+  --ds-text-display: 600 2.5rem / 1.2 var(--ds-font-display);
+  --ds-text-body-size: 1rem;
+  --ds-text-body: 400 var(--ds-text-body-size) / 1.5 var(--ds-font-sans);
+  --ds-size-topbar: 3.5rem;
+}
