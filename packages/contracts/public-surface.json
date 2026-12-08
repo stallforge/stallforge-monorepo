@@ -30,6 +30,13 @@
       "stability": "experimental"
     },
     {
+      "id": "file:schemas/admin/branding.schema.json",
+      "kind": "contract-file",
+      "path": "schemas/admin/branding.schema.json",
+      "signature_hash": "23c8a0770ba01e14ea0f8a65689bc88971751de83c90a4914cd80c83e1d472d9",
+      "stability": "experimental"
+    },
+    {
       "id": "file:schemas/api-conventions.schema.json",
       "kind": "contract-file",
       "path": "schemas/api-conventions.schema.json",
@@ -412,6 +419,13 @@
       "kind": "contract-file",
       "path": "specs/transaction-context-and-lifecycle.md",
       "signature_hash": "cc2d4a5aeb23e059817134dca9586594229925031f253c22959767df548ebe49",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:src/admin/contrast-vectors.json",
+      "kind": "contract-file",
+      "path": "src/admin/contrast-vectors.json",
+      "signature_hash": "5ce52556979287216a8c2608d85731361134e58102f7c2e97c71f73c51dba823",
       "stability": "experimental"
     },
     {

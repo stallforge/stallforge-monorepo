@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "note": "Ratios are rounded to two decimals. Each pair was computed from the WCAG 2.x relative luminance definition.",
+  "pairs": [
+    { "fg": "#000000", "bg": "#FFFFFF", "ratio": 21 },
+    { "fg": "#FFFFFF", "bg": "#000000", "ratio": 21 },
+    { "fg": "#245B8A", "bg": "#245B8A", "ratio": 1 },
+    { "fg": "#767676", "bg": "#FFFFFF", "ratio": 4.54 },
+    { "fg": "#777777", "bg": "#FFFFFF", "ratio": 4.48 },
+    { "fg": "#808080", "bg": "#FFFFFF", "ratio": 3.95 },
+    { "fg": "#245B8A", "bg": "#FFFFFF", "ratio": 7.15 },
+    { "fg": "#85BDF2", "bg": "#121211", "ratio": 9.42 },
+    { "fg": "#0B1A28", "bg": "#669ED1", "ratio": 6.18 },
+    { "fg": "#FF0000", "bg": "#FFFFFF", "ratio": 4 },
+    { "fg": "#FFFF00", "bg": "#FFFFFF", "ratio": 1.07 },
+    { "fg": "#1F5280", "bg": "#EBEBE8", "ratio": 6.82 },
+    { "fg": "#92928C", "bg": "#262625", "ratio": 4.84 }
+  ],
+  "accents": [
+    { "accent": "#245B8A", "ok": true },
+    { "accent": "#000000", "ok": true },
+    { "accent": "#FFFFFF", "ok": true },
+    { "accent": "#33AA22", "ok": false, "failing_pair": "on-accent-on-accent", "theme": "light" }
+  ]
+}

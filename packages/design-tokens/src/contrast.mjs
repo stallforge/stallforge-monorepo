@@ -1,21 +1,18 @@
-const HEX = /^#([0-9a-f]{6})$/i;
+// @ts-nocheck
+export {
+  checkAccent,
+  contrastRatio,
+  deriveAccent,
+  fromOklch,
+  identityDerive,
+  nearestPassing,
+  parseHex,
+  relativeLuminance,
+  SURFACES,
+  toOklch,
+} from '#contracts/admin/contrast';
 
-const channel = (value) => {
-  const s = value / 255;
-  return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-};
-
-export function relativeLuminance(hex) {
-  const match = HEX.exec(hex);
-  if (match === null) throw new TypeError(`not a six-digit hex colour: ${String(hex)}`);
-  const n = Number.parseInt(match[1], 16);
-  return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
-}
-
-export function contrastRatio(a, b) {
-  const [light, dark] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
-  return (light + 0.05) / (dark + 0.05);
-}
+import { contrastRatio } from '#contracts/admin/contrast';
 
 export const PAIRS = Object.freeze([
   { id: 'text-on-bg', fg: '--ds-text', bg: ['--ds-bg'], min: 4.5 },

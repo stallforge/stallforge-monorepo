@@ -26,5 +26,11 @@
     "type": "git",
     "url": "git+https://github.com/stallforge/stallforge-monorepo.git",
     "directory": "packages/design-tokens"
+  },
+  "dependencies": {
+    "@stallforge/contracts": "0.4.0"
+  },
+  "imports": {
+    "#contracts/*": "@stallforge/contracts/*"
   }
 }

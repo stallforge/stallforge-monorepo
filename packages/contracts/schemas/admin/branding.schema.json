@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:admin-branding:0",
+  "title": "Admin branding",
+  "$defs": {
+    "accent": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "public": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["product_name", "accent", "logo_url"],
+      "properties": {
+        "product_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "accent": {
+          "$ref": "#/$defs/accent"
+        },
+        "logo_url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "write": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "product_name", "accent", "logo_url"],
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "product_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "accent": {
+          "$ref": "#/$defs/accent"
+        },
+        "logo_url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ok", "checks"],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "nearest_passing": {
+          "type": "string"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pair", "theme", "ratio", "min", "ok"],
+            "properties": {
+              "pair": {
+                "type": "string"
+              },
+              "theme": {
+                "enum": ["light", "dark"]
+              },
+              "ratio": {
+                "type": "number"
+              },
+              "min": {
+                "type": "number"
+              },
+              "ok": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
