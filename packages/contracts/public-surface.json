@@ -65,6 +65,20 @@
       "stability": "stable"
     },
     {
+      "id": "file:schemas/registry-index.schema.json",
+      "kind": "contract-file",
+      "path": "schemas/registry-index.schema.json",
+      "signature_hash": "d1bd5d93a9766b931d3777b8169d7a600203d132c2bdb35e71e743b0234a599e",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:schemas/registry-signing-key.schema.json",
+      "kind": "contract-file",
+      "path": "schemas/registry-signing-key.schema.json",
+      "signature_hash": "6ffa2acffff57c58bf73cf0e9954bdc5541ec9aa0ca3e0bea4540e118b5b3419",
+      "stability": "experimental"
+    },
+    {
       "id": "file:schemas/screen-tree.schema.json",
       "kind": "contract-file",
       "path": "schemas/screen-tree.schema.json",
