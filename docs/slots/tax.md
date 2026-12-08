@@ -10,7 +10,7 @@ One tax provider serves each store, computing line and shipping tax in integer m
 
 ## Compute Line and Shipping Tax With `calculate`
 
-`calculate` takes currency, ship-to address (`country`, optional ISO 3166-2 `region`, optional `postal_code`), lines, and optional shipping amount, returning per-line tax (with optional jurisdiction and rounding), shipping tax, and total tax. Possible errors are `bad_input`, `not_configured`, and `unavailable`.
+`calculate` takes currency, ship-to address (`country`, optional ISO 3166-2 `region`, optional `postal_code`), lines, optional shipping amount, and an optional `customer` object (`customer_id`, `group_ids`) present only for customer carts. Providers with no rule for a customer or group ignore the key. It returns per-line tax (with optional jurisdiction and rounding), shipping tax, and total tax. Possible errors are `bad_input`, `not_configured`, and `unavailable`.
 
 ## Record Placed Order Tax With `record`
 

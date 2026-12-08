@@ -6,7 +6,7 @@ order: 40
 
 # Manual Tax Plugin
 
-The built-in tax provider uses an admin-managed rate table, matching each line by destination country, optional region, and tax class to apply a single active rule. See [Tax Slot](../slots/tax.md) for the `calculate` and `record` handlers.
+The built-in tax provider uses an admin-managed rate table, matching each line by destination country, optional region, and tax class to apply a single active rule. The manual provider receives the optional `customer` object on `calculate` and ignores it. See [Tax Slot](../slots/tax.md) for the `calculate` and `record` handlers.
 
 ## Match One Tax Rule per Line
 

@@ -173,7 +173,7 @@
       "id": "file:slot-shapes/tax.json",
       "kind": "contract-file",
       "path": "slot-shapes/tax.json",
-      "signature_hash": "f2eec59c439202f4cd91239adce3d92874de9fdcca4761f6225264d1a223d25d",
+      "signature_hash": "f5aca20aeebeca777ee0ffbf112c83a0cf48a9cbc421a788d923396810d1af96",
       "stability": "experimental"
     },
     {
@@ -194,7 +194,7 @@
       "id": "file:slots.json",
       "kind": "contract-file",
       "path": "slots.json",
-      "signature_hash": "2cc34446817c277ae9940f78dc7ea064df4d67defcd5cee18241b7be5d394e23",
+      "signature_hash": "a8a8cc1312348fdd769527770e798adc6d6e0415fdeb6c75cf56f82aebdd3be4",
       "stability": "experimental"
     },
     {
@@ -355,7 +355,7 @@
       "id": "file:specs/slot-tax.md",
       "kind": "contract-file",
       "path": "specs/slot-tax.md",
-      "signature_hash": "8ab72c02709d909ef46b9afe2bb7bd2e85422a421be4272751af4ac63e00581e",
+      "signature_hash": "d48efb3890b62c528ef2b048e59d2603c76185a733063038aa00c7e115afb186",
       "stability": "experimental"
     },
     {

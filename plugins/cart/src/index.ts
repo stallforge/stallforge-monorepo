@@ -8,6 +8,7 @@ import {
   taxDestination,
 } from './addresses.ts';
 import { evaluateRules, parseRule, type RuleLine } from './discounts.ts';
+import { parseGroupIds, readGroupIds, writeGroupIds } from './tax-context.ts';
 import { totals } from './totals.ts';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
@@ -918,6 +919,10 @@ export const handlers = {
       entry.discount = (evaluated.line_discounts[index] ?? 0n).toString();
     }
 
+    const customerId = typeof cart.customer_id === 'string' && cart.customer_id !== '' ? cart.customer_id : null;
+    const taxCustomer =
+      customerId === null ? null : { customer_id: customerId, group_ids: await readGroupIds(ctx, customerId) };
+
     const tax = (await ctx.sdk.slots.call({
       slot: 'tax',
       handler: 'calculate',
@@ -926,6 +931,7 @@ export const handlers = {
         ship_to: shipTo,
         lines: taxInputLines,
         shipping: requiresShipping ? (shippingMinor - evaluated.shipping_discount).toString() : shipping,
+        ...(taxCustomer === null ? {} : { customer: taxCustomer }),
       },
     })) as {
       lines?: Array<{
@@ -1101,6 +1107,16 @@ export const handlers = {
     }
     await touchCart(ctx, cartId);
     return { cart_id: cartId, source, adjustments: inserted };
+  },
+
+  /** Service: the customer-accounts plugin pushes a customer's full group list here. */
+  async setCustomerGroups(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const body = asRecord(input) ?? {};
+    onlyKeys(body, ['customer_id', 'group_ids'], 'input');
+    const customerId = textOf(body.customer_id, 'customer_id');
+    const groupIds = parseGroupIds(body.group_ids);
+    await writeGroupIds(ctx, customerId, groupIds);
+    return { customer_id: customerId, group_ids: groupIds };
   },
 
   async authorizeCart(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {

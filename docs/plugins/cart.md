@@ -27,6 +27,10 @@ Staff routes (`cart:write` and `cart:read`) expose `POST /carts`, `GET /carts/:i
 
 `PUT /carts/:id/addresses` accepts `email`, `shipping_address`, and `billing_address`. Each address passes through `customers.validate_address` and stores a normalized object with `formatted` text; invalid input fails with `bad_input` and saves nothing.
 
+## Pass the Customer to Tax
+
+The cart owns a small `customer_group_links` table that maps a customer id to that customer's group ids. The service `set_customer_groups` replaces the list for one customer: input `{ customer_id, group_ids }` (at most 50 ids, each 1 to 200 characters), output `{ customer_id, group_ids }` sorted and de-duplicated. An empty list removes the row. The customer-accounts plugin keeps the list current after every membership change. On `snapshot`, a cart with a `customer_id` passes `customer: { customer_id, group_ids }` to the tax slot; a guest cart omits the key.
+
 ## Apply the No-Shipping Rule
 
 Catalog variants carry `requires_shipping`. When no line requires shipping, `snapshot` skips shipping address and option validation, returns shipping `"0"` and `requires_shipping` `false`, requires `billing_address`, and sends the billing country, postal code, and region when present to the tax slot. When any line requires shipping, `snapshot` requires `shipping_address` and `shipping_option_id`, summing shippable line weights into one parcel for the fulfillment slot.

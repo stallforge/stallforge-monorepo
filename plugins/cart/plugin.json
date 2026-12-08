@@ -1,7 +1,7 @@
 {
   "manifest_version": 0,
   "name": "cart",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "Apache-2.0",
   "type": "cart",
   "sdk": "^0.4.0",
@@ -64,6 +64,11 @@
         { "name": "code", "type": "text", "nullable": true }
       ],
       "indexes": [{ "columns": ["cart_id"] }]
+    },
+    {
+      "name": "customer_group_links",
+      "columns": [{ "name": "customer_id", "type": "text" }, { "name": "group_ids", "type": "json" }],
+      "unique": [["customer_id"]]
     }
   ],
   "routes": [
@@ -173,6 +178,7 @@
     { "name": "subtotal", "handler": "subtotal" },
     { "name": "set_adjustments", "handler": "setAdjustments" },
     { "name": "authorize_cart", "handler": "authorizeCart" },
-    { "name": "merge_cart", "handler": "mergeCart" }
+    { "name": "merge_cart", "handler": "mergeCart" },
+    { "name": "set_customer_groups", "handler": "setCustomerGroups" }
   ]
 }
