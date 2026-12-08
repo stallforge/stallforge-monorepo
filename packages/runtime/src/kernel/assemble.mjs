@@ -12,6 +12,7 @@ import { chainAuthenticators } from '../auth/authenticate.mjs';
 import { createIdentityLinks } from '../auth/identity-links.mjs';
 import { createAllowlistReader, createIpAllowed } from '../auth/ip-allow.mjs';
 import { createLoginProviders } from '../auth/login-provider.mjs';
+import { createProviderSwitch } from '../auth/provider-switch.mjs';
 import { createRateLimiter } from '../auth/rate-limit.mjs';
 import { createAuthService } from '../auth/service.mjs';
 import { derivePaths, loadConfig } from '../config/index.mjs';
@@ -332,6 +333,28 @@ export async function createKernel(options = {}) {
       identityLinks,
       settings,
     });
+    const listEligibleLoginProviders = async () => {
+      const fromHost = loader?.host?.claimants?.('login-provider');
+      if (Array.isArray(fromHost)) return [...fromHost];
+      if (!loader?.core?.list) return [];
+      return loader.core
+        .list()
+        .filter(
+          (plugin) =>
+            plugin.state === 'active' &&
+            (loader.core.manifestOf(plugin.name)?.slots ?? []).some((claim) => claim.slot === 'login-provider'),
+        )
+        .map((plugin) => plugin.name);
+    };
+    const providerSwitch = createProviderSwitch({
+      store,
+      settings,
+      audit,
+      identityLinks,
+      clock,
+      authorize: rbac.authorize,
+      listEligible: listEligibleLoginProviders,
+    });
     const stage = createStageState({ store, clock });
     await stage.refresh();
     const setup = createSetup({ store, audit, auth, rbac, stage, logger, clock });
@@ -442,6 +465,8 @@ export async function createKernel(options = {}) {
         ipAllowlist,
         identityLinks,
         loginProviders,
+        providerSwitch,
+        listEligibleLoginProviders,
         vault,
         mfa,
         mfaStatus: async (identityId, ctx) => {
@@ -543,6 +568,18 @@ export async function createKernel(options = {}) {
       }),
     );
     if (loader.host?.events) services.bindEvents(loader.host.events);
+    // When the active login provider is disabled, clear the setting and end every session.
+    if (loader.core?.requestDisable) {
+      const originalDisable = loader.core.requestDisable.bind(loader.core);
+      loader.core.requestDisable = async (name, opts = {}) => {
+        const result = await originalDisable(name, opts);
+        await providerSwitch.onProviderDisabled(name, {
+          actor: opts.actor,
+          requestId: opts.requestId,
+        });
+        return result;
+      };
+    }
     readiness.add('plugins', async () => ({
       ok: true,
       detail: { plugins: loader.states(), restart_recommended: loader.restartRecommended() },

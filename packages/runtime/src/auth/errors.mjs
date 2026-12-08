@@ -21,13 +21,21 @@ const API_CODE = Object.freeze({
   auth_guard: 'precondition_failed',
   auth_not_linked: 'forbidden',
   auth_provider_unavailable: 'unavailable',
+  auth_confirmation_required: 'conflict',
+  auth_no_local_admin: 'conflict',
 });
 
 export function toHttpError(error) {
   if (!(error instanceof AuthError)) return error;
-  const options =
-    error.details.retryAfterSeconds === undefined
+  const details =
+    error.details !== null && typeof error.details === 'object' && Object.keys(error.details).length > 0
+      ? { ...error.details }
+      : null;
+  const options = {
+    details,
+    ...(error.details?.retryAfterSeconds === undefined
       ? {}
-      : { headers: { 'retry-after': String(error.details.retryAfterSeconds) } };
+      : { headers: { 'retry-after': String(error.details.retryAfterSeconds) } }),
+  };
   return new HttpError(API_CODE[error.code] ?? 'internal_error', error.message, options);
 }
