@@ -16,7 +16,8 @@
       "!docs/.vitepress/dist",
       "!**/vectors/money-vectors.json",
       "!**/specs/slot-*.md",
-      "!**/test/fixtures"
+      "!**/test/fixtures",
+      "!packages/admin/index.html"
     ]
   },
   "formatter": {
