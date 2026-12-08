@@ -7,6 +7,10 @@ const ALLOWED = new Set([
   'GET /api/admin/session',
   'POST /api/auth/sign-out',
   'GET /api/admin/probe',
+  // Own-session management stays reachable while a session is limited to enrollment.
+  'GET /api/auth/sessions',
+  'DELETE /api/auth/sessions/:id',
+  'POST /api/auth/sessions/revoke-others',
 ]);
 
 export function isAllowedWhileLimited(method, path) {

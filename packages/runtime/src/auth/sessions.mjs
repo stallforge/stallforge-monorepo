@@ -92,6 +92,43 @@ export function createSessions({
     ).changes > 0;
   const revokeAll = (tx, identityId) => revokeAllForIdentity(tx, identityId, nowIso(clock()));
 
+  // A live session: not revoked, inside its absolute life, inside the idle limit, and still on the identity's epoch.
+  const LIVE = `FROM sessions s JOIN identities i ON i.id = s.identity_id
+    WHERE s.identity_id = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND s.last_seen_at > ?
+      AND s.auth_epoch = i.auth_epoch`;
+  const liveParams = (identityId) => {
+    const now = clock().getTime();
+    return [identityId, nowIso(new Date(now)), nowIso(new Date(now - idleMs))];
+  };
+
+  // Rows carry the stored address and user agent. The route turns them into address and device; nothing here selects
+  // token_hash.
+  const listForIdentity = (reader, identityId) =>
+    reader.all(
+      `SELECT s.id, s.created_at, s.last_seen_at, s.expires_at, s.ip, s.user_agent ${LIVE}
+       ORDER BY s.created_at DESC, s.id DESC LIMIT 100`,
+      liveParams(identityId),
+    );
+
+  // One session of this identity. A session id of another identity changes nothing and answers false.
+  const revokeOwn = async (tx, { identityId, sessionId }) =>
+    (
+      await tx.run('UPDATE sessions SET revoked_at = ? WHERE id = ? AND identity_id = ? AND revoked_at IS NULL', [
+        nowIso(clock()),
+        sessionId,
+        identityId,
+      ])
+    ).changes > 0;
+
+  const revokeOthers = async (tx, { identityId, keepSessionId }) =>
+    (
+      await tx.run('UPDATE sessions SET revoked_at = ? WHERE identity_id = ? AND id <> ? AND revoked_at IS NULL', [
+        nowIso(clock()),
+        identityId,
+        keepSessionId,
+      ])
+    ).changes;
+
   // keepMs holds a dead session (expired, idle or revoked) for that long before it is deleted. Without it a session
   // goes at expiry or idle limit, and a revoked one after a week.
   async function purgeExpired() {
@@ -105,5 +142,5 @@ export function createSessions({
     return done.changes;
   }
 
-  return { create, resolve, revoke, revokeAll, purgeExpired };
+  return { create, resolve, revoke, revokeAll, purgeExpired, listForIdentity, revokeOwn, revokeOthers };
 }
