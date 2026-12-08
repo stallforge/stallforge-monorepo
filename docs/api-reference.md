@@ -18,6 +18,8 @@ List published storefront products
 
 Returns a page of published products for the storefront catalog.
 
+Operation id: `listProducts`.
+
 | Parameter | In | Required | Type |
 | --- | --- | --- | --- |
 | `category` | query | no | `string` |
