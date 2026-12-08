@@ -58,4 +58,6 @@ The project ships no default, fallback or test root key. The official index is r
 ## Maintainer guides
 
 - [Registry key ceremony](registry-keys.md) — generate the offline root pair, certify the CI signing key, and keep private keys out of git.
+- [Publish a plugin to the registry](registry-publishing.md) — contributor pointer files, maintainer review, and the owner setup checklist for the registry repository.
+- [Publish a plugin to the registry](registry-publishing.md) — contributor pointer files, maintainer review, and the owner setup checklist for the registry repository.
 
