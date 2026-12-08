@@ -234,7 +234,7 @@ export default function PluginsPage({ signal, api, can, href, go, announce }: Pa
 
   return (
     <>
-      <PluginsFrame active="installed" href={href} go={go} api={api} signal={signal} restart={state.restart}>
+      <PluginsFrame active="installed" href={href} go={go} api={api} signal={signal} restart={state.restart} can={can}>
         <Stack gap="4">
           <div className="ds-toolbar">
             <Field name="plugin-search" label={t('ui.plugins.search')}>

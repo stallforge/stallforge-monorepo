@@ -92,6 +92,20 @@ export function formatNumber(value: number, locale = DEFAULT_LOCALE): string {
   return new Intl.NumberFormat(locale).format(value);
 }
 
+/** Format a byte count with a binary unit (B, KB, MB, GB) using the shared number formatter. */
+export function formatBytes(bytes: number, locale = DEFAULT_LOCALE): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return `${formatNumber(0, locale)} B`;
+  const units = ['B', 'KB', 'MB', 'GB'] as const;
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const shown = unit === 0 ? Math.round(value) : Math.round(value * 10) / 10;
+  return `${formatNumber(shown, locale)} ${units[unit]}`;
+}
+
 export function formatDate(
   value: Date | string | number,
   kind: 'date' | 'datetime' | 'time' = 'date',

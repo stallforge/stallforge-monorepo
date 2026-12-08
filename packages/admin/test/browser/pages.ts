@@ -37,6 +37,8 @@ export const SAMPLE_ROUTES: Readonly<Record<string, string>> = {
   'screens.view': '/screens/screens-demo/overview',
   'screens.sell': '/sell/screens-demo/overview',
   'screens.plugin': '/plugins/screens-demo/overview',
+  'core.plugins.review': '/platform/plugins/review/sample-plugin/1.0.0?registry=official&mode=install',
+  'core.plugins.review.upload': '/platform/plugins/review/upload',
 };
 
 /**
