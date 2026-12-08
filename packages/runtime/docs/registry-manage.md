@@ -54,3 +54,5 @@ Code folders and the `plugin_installs` row stay (still marked detached). A later
 | Detach      | `plugin.detach`                                  |
 | Attach      | `plugin.attach`                                  |
 | Remove data | `plugin.remove_data` (counts only, never values) |
+
+Revocation and SDK compatibility sweeps, notices and the `GET /api/registry/notices` route are covered in [registry-revocation.md](./registry-revocation.md).
