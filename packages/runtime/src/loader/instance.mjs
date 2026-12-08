@@ -104,6 +104,7 @@ export function createInstances({
   invoke = defaultInvoke,
   timerCount = /** @type {(name: string) => number} */ (() => 0),
   onDetached = /** @type {(name: string, reason: string) => Promise<void>} */ (async () => {}),
+  childRunner = null,
 }) {
   const live = new Map();
   const waiting = new Set();
@@ -124,6 +125,10 @@ export function createInstances({
       .catch((error) => log.error('audit_write_failed', { plugin, error: messageOf(error) }))
       .finally(() => waiting.delete(write));
     waiting.add(write);
+  }
+
+  function recordDenied(plugin, denial) {
+    denied(plugin, denial);
   }
 
   function facadeFor(manifest) {
@@ -148,11 +153,103 @@ export function createInstances({
     return Object.freeze(areas);
   }
 
+  const proxyHandlers = (session) =>
+    Object.fromEntries(
+      session.handlerNames().map((handler) => [handler, (input) => session.callHandler(handler, input)]),
+    );
+
+  /** Spawns the child and waits until it has loaded the bundle and listed its handlers. Nothing is swapped yet. */
+  async function prepareChild({ name, manifest, file }) {
+    if (childRunner === null)
+      throw new LoadRefusal(
+        name,
+        'precondition_failed',
+        'child_runner_missing',
+        'the child-process runner is not attached to this loader',
+      );
+    const session = childRunner.launch({ name, manifest, bundleFile: file });
+    try {
+      await session.start({ activate: false });
+    } catch (error) {
+      await session.stop().catch(() => {});
+      throw new LoadRefusal(
+        name,
+        'handler_failed',
+        'import_failed',
+        `the entry failed to load in the child process: ${messageOf(error)}`,
+      );
+    }
+    for (const [where, handler] of namedHandlers(manifest))
+      if (!session.handlerNames().includes(handler)) {
+        await session.stop().catch(() => {});
+        throw new LoadRefusal(
+          name,
+          'handler_failed',
+          'import_failed',
+          `the handler "${handler}" named in ${where} is not exported by the entry`,
+        );
+      }
+    return session;
+  }
+
+  async function attachChild({ name, manifest, file, prepared }) {
+    const session = prepared ?? (await prepareChild({ name, manifest, file }));
+    // Swap point: the old child, when there is one, is disposed and killed only now that the new one is ready.
+    if (live.has(name)) await detach(name, { reason: 'upgrade' });
+    const record = {
+      name,
+      manifest,
+      mod: null,
+      handlers: proxyHandlers(session),
+      ctx: null,
+      child: session,
+      state: 'attached',
+    };
+    live.set(name, record);
+    try {
+      await guard.run(name, 'activate', () => session.activate());
+    } catch (error) {
+      const timedOut = error?.details?.reason === 'timeout';
+      await detach(name, { reason: 'activate_failed' });
+      throw new LoadRefusal(
+        name,
+        'handler_failed',
+        timedOut ? 'activate_timeout' : 'activate_failed',
+        `activate failed: ${messageOf(error)}`,
+      );
+    }
+    record.state = 'active';
+    return record;
+  }
+
   async function detach(name, { reason = 'operator' } = {}) {
     const record = live.get(name);
     if (record === undefined) return { state: 'absent', errors: [] };
     record.state = 'detaching';
     const errors = [];
+    if (record.child) {
+      const session = record.child;
+      try {
+        await timeoutAfter(limits.disposeMs, session.dispose(), () =>
+          Object.assign(new Error('dispose did not finish in time'), { code: 'dispose_timeout' }),
+        );
+      } catch (error) {
+        const err = /** @type {{ code?: string }} */ (error);
+        errors.push(err.code === 'dispose_timeout' ? 'dispose_timeout' : `dispose failed: ${messageOf(error)}`);
+      }
+      try {
+        await session.stop();
+      } catch (error) {
+        errors.push(`child stop failed: ${messageOf(error)}`);
+      }
+      try {
+        await onDetached(name, reason);
+      } catch (error) {
+        errors.push(`detach hook failed: ${messageOf(error)}`);
+      }
+      live.delete(name);
+      return { state: errors.length > 0 ? 'dispose_failed' : 'disposed', errors };
+    }
     const dispose = record.mod?.default?.dispose;
     if (typeof dispose === 'function') {
       const work = Promise.resolve().then(() => dispose.call(record.mod.default));
@@ -189,7 +286,8 @@ export function createInstances({
     return { state: errors.length > 0 ? 'dispose_failed' : 'disposed', errors };
   }
 
-  async function attach({ name, manifest, file, sha256 }) {
+  async function attach({ name, manifest, file, sha256, trust = null, prepared = null }) {
+    if (trust === 'unreviewed') return attachChild({ name, manifest, file, prepared });
     /** @type {any} */
     let mod = null;
     /** @type {Record<string, Function>} */
@@ -295,6 +393,12 @@ export function createInstances({
     attach,
     detach,
     callHandler,
+    prepareChild,
+    recordDenied,
+    children: () =>
+      [...live.values()]
+        .filter((record) => record.child)
+        .map((record) => ({ name: record.name, ...record.child.stats() })),
     get: (name) => live.get(name),
     has: (name) => live.has(name),
     names: () => [...live.keys()],

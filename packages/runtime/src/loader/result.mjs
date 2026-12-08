@@ -8,6 +8,8 @@ export const REASONS = Object.freeze([
   'unreviewed_node_too_old',
   'unreviewed_setting_off',
   'child_runner_missing',
+  'unreviewed_capability_refused',
+  'child_failed',
   'manifest_unreadable',
   'manifest_invalid',
   'name_mismatch',

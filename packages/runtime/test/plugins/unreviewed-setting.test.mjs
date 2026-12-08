@@ -23,7 +23,7 @@ test('the unreviewed-setting routes declare system:read and plugin:install', () 
   });
 });
 
-test('the setting route reports status, needs confirm to enable, audits, and activation hits child_runner_missing', async (t) => {
+test('the setting route reports status, needs confirm to enable, audits, and activation waits for approval', async (t) => {
   const h = await bootMixed(t, { data: [wild()] });
   const core = h.kernel.loader.core;
   const expectedOff =
@@ -85,11 +85,11 @@ test('the setting route reports status, needs confirm to enable, audits, and act
   const audited = await entries(h.kernel.audit, 'plugin.unreviewed_setting');
   assert.ok(audited.some((entry) => entry.details?.enabled === true));
 
-  // Inspect refuses before the manifest is read, so activation surfaces child_runner_missing without an approval step.
+  // With the child runner attached, activation proceeds to capability approval (empty confirm list).
   const activated = await h.call('POST', '/api/plugins/wild/activate', { token: admin.token });
   assert.equal(activated.status, 412);
-  const activation = await activated.json();
-  assert.equal(activation.details?.reason ?? core.get('wild').reason, 'child_runner_missing');
+  assert.equal(core.get('wild').state, 'awaiting_approval');
+  assert.equal(core.get('wild').reason, 'awaiting_approval');
 
   const off = await h.call('PUT', '/api/plugins/unreviewed-setting', {
     token: admin.token,

@@ -1,6 +1,7 @@
 // The loader factory of the kernel assembly. It joins the real plugin loader, the host areas and the data backend behind the
 // four-method seam the assembly expects, and registers the routes the loader and the host own. Plugins are loaded at boot only.
 import { createUnreviewedGate } from '../child/gate.mjs';
+import { createChildRunner } from '../child/runner.mjs';
 import { createSqliteDataBackend } from '../data/sqlite-backend.mjs';
 import { createHostAreas } from '../host/index.mjs';
 import { createWebhookRoutes } from '../host/webhook.routes.mjs';
@@ -81,6 +82,21 @@ export function createKernelLoader(context, options = {}) {
 
   const publishableGate = createPublishableGate({ store, limiter: publicLimiter, bindScope });
   const unreviewedGate = createUnreviewedGate({ store, settings });
+  const childRunner = createChildRunner({
+    invoke: (plugin, qualified, args) => host.invoke(plugin, qualified, args),
+    limits,
+    log: logger,
+    hooks: {
+      onDenied: (pluginName, denial) => core.recordDenied(pluginName, denial),
+      onRespawn: async (pluginName, phase) => (phase === 'before' ? host.detach(pluginName) : host.attach(pluginName)),
+      onGiveUp: (pluginName, reason) => {
+        void api.deactivate(pluginName, {
+          reason: 'breaker',
+          message: `the child process failed repeatedly: ${reason}`,
+        });
+      },
+    },
+  });
   core = createLoader({
     store,
     audit,
@@ -101,6 +117,7 @@ export function createKernelLoader(context, options = {}) {
     publishableGate,
     responseCache,
     unreviewedGate,
+    childRunner,
     log: logger,
     clock,
   });
@@ -124,6 +141,7 @@ export function createKernelLoader(context, options = {}) {
       try {
         await core.close();
       } finally {
+        childRunner.killAll();
         host.close();
         await ext.stop?.();
       }

@@ -33,6 +33,8 @@ export function createLoader(options) {
     guard: core.guard,
     limits: core.limits,
     unreviewedGate: core.unreviewedGate,
+    instances: core.instances,
+    recordDenied: core.instances.recordDenied,
     ...lifecycle,
   });
 }

@@ -59,6 +59,7 @@ export function createPluginBoot(options) {
     invoke: options.invoke,
     timerCount: options.timerCount,
     onDetached: options.onDetached,
+    childRunner,
   });
   const registry = createPluginRegistry({ store, audit, clock });
   const known = new Map();
@@ -190,6 +191,14 @@ export function createPluginBoot(options) {
         'precondition_failed',
         'trust_unsupported',
         'a database plugin must have trust official; the database provider is always official and in-process',
+      );
+    }
+    if (entry.trust === 'unreviewed' && (manifest.capabilities ?? []).includes('network:fetch_dynamic')) {
+      throw new LoadRefusal(
+        entry.name,
+        'precondition_failed',
+        'unreviewed_capability_refused',
+        'an unreviewed plugin may reach only the network domains its manifest declares; network:fetch_dynamic is refused',
       );
     }
     checkSdkRange(entry, manifest, sdkVersion);
@@ -377,7 +386,7 @@ export function createPluginBoot(options) {
   }
 
   // Phase three.
-  async function start(record) {
+  async function start(record, { prepared = null } = {}) {
     const { manifest, entry } = record;
     const name = entry.name;
     for (const dependency of manifest.dependencies ?? []) {
@@ -408,9 +417,11 @@ export function createPluginBoot(options) {
       manifest,
       file: record.bundle?.file ?? null,
       sha256: record.bundle?.sha256 ?? null,
+      trust: entry.trust,
+      prepared,
     });
     Object.assign(record, { state: 'active', code: null, reason: null, message: null });
-    activeOrder.push(name);
+    if (!activeOrder.includes(name)) activeOrder.push(name);
     await persist(record);
     log.info('plugin_active', { plugin: name, version: manifest.version });
   }
