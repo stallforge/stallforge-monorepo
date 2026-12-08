@@ -1,0 +1,72 @@
+{
+  "count": 18,
+  "map": {
+    "jb_x01": ["jobs.refresh", "jobs.refreshed"],
+    "jb_x02": ["jobs.table_scroll", "jobs.results"],
+    "jb_x03": [
+      "jobs.col_plugin",
+      "jobs.col_job",
+      "jobs.col_schedule",
+      "jobs.col_status",
+      "jobs.col_last",
+      "jobs.col_next"
+    ],
+    "jb_x04": [
+      "jobs.status_succeeded",
+      "jobs.status_failed",
+      "jobs.status_running",
+      "jobs.status_retrying",
+      "jobs.status_never_run",
+      "jobs.status_skipped"
+    ],
+    "jb_x05": ["jobs.never_run", "jobs.no_next"],
+    "jb_x06": [
+      "jobs.every_minute",
+      "jobs.every_minutes",
+      "jobs.every_hours",
+      "jobs.every_seconds",
+      "jobs.daily_at",
+      "jobs.retry_state"
+    ],
+    "jb_x07": [
+      "jobs.history_title",
+      "jobs.history_title_empty",
+      "jobs.attempt",
+      "jobs.duration_ms",
+      "jobs.duration_unknown",
+      "jobs.load_more"
+    ],
+    "ad_x01": ["audit.refresh", "audit.refreshed"],
+    "ad_x02": [
+      "audit.filter_actor",
+      "audit.filter_action",
+      "audit.filter_target",
+      "audit.filter_from",
+      "audit.filter_to"
+    ],
+    "ad_x03": ["audit.range_inverted", "audit.bad_date", "audit.apply_filters"],
+    "ad_x04": ["audit.shown", "audit.table_scroll"],
+    "ad_x05": [
+      "audit.col_at",
+      "audit.col_actor",
+      "audit.col_action",
+      "audit.col_target",
+      "audit.col_outcome",
+      "audit.col_open",
+      "audit.open"
+    ],
+    "ad_x06": [
+      "audit.load_more",
+      "audit.detail_title",
+      "audit.detail_title_empty",
+      "audit.copy_id",
+      "audit.id_copied",
+      "audit.actor_unknown"
+    ],
+    "ad_x07": ["audit.before_after", "audit.field", "audit.before", "audit.after", "audit.show_all"],
+    "hl_x01": ["health.run_again", "health.refresh_note", "health.generated_at", "health.cached"],
+    "hl_x02": ["health.empty_title", "health.empty_body"],
+    "hl_x03": ["health.group.runtime", "health.group.plugins", "health.group.registry", "health.group.deployment"],
+    "hl_x04": ["health.status_passed", "health.status_warning", "health.status_failed", "health.status_not_checked"]
+  }
+}
