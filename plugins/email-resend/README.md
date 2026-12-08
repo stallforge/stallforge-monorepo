@@ -13,7 +13,7 @@ and stores only delivery status rows (no addresses or bodies).
   HTTP and host failures to notification error codes, and returns
   `{ message_id, status: 'sent' }` on acceptance.
 - `getStatus` reads a stored delivery row.
-- `prune-deliveries` deletes rows past `prune_after`.
+- `prune-deliveries` deletes rows past `prune_after` in pages of 200 until caught up, capped at 100 pages per run (`capped: true` when the cap stops the job).
 
 See `docs/plugins/email-resend.md` for settings, error mapping and how to write
 another provider.

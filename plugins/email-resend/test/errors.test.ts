@@ -200,6 +200,82 @@ test('getStatus returns sent for a stored delivery and not_found otherwise', asy
   );
 });
 
+test('prune-deliveries deletes every expired row across more than five pages', async (t) => {
+  const ctx = await open(t);
+  const inner = (
+    ctx.host as unknown as {
+      host: {
+        store: {
+          execute(
+            scope: { tenant: string; store: string },
+            plugin: string,
+            op: string,
+            input: Record<string, unknown>,
+          ): unknown;
+        };
+      };
+    }
+  ).host;
+  const past = '2000-01-01T00:00:00.000Z';
+  const scope = { tenant: 'tenant-test', store: 'store-test' };
+  for (let i = 0; i < 1500; i += 1) {
+    inner.store.execute(scope, PLUGIN, 'insert', {
+      table: 'deliveries',
+      row: { status: 'sent', reason: null, provider_id: `seed-${i}`, prune_after: past },
+    });
+  }
+  const result = (await ctx.host.callHandler(PLUGIN, 'pruneDeliveriesJob', {})) as {
+    deleted: number;
+    capped: boolean;
+  };
+  assert.equal(result.deleted, 1500);
+  assert.equal(result.capped, false);
+  const left = inner.store.execute(scope, PLUGIN, 'list', {
+    table: 'deliveries',
+    where: { prune_after: { lte: past } },
+    limit: 1,
+  }) as { items: unknown[] };
+  assert.equal(left.items.length, 0);
+});
+
+test('prune-deliveries stops at the page cap and reports capped', async (t) => {
+  const ctx = await open(t);
+  const inner = (
+    ctx.host as unknown as {
+      host: {
+        store: {
+          execute(
+            scope: { tenant: string; store: string },
+            plugin: string,
+            op: string,
+            input: Record<string, unknown>,
+          ): unknown;
+        };
+      };
+    }
+  ).host;
+  const past = '2000-01-01T00:00:00.000Z';
+  const scope = { tenant: 'tenant-test', store: 'store-test' };
+  for (let i = 0; i < 25_000; i += 1) {
+    inner.store.execute(scope, PLUGIN, 'insert', {
+      table: 'deliveries',
+      row: { status: 'sent', reason: null, provider_id: `cap-${i}`, prune_after: past },
+    });
+  }
+  const result = (await ctx.host.callHandler(PLUGIN, 'pruneDeliveriesJob', {})) as {
+    deleted: number;
+    capped: boolean;
+  };
+  assert.equal(result.deleted, 20_000);
+  assert.equal(result.capped, true);
+  const left = inner.store.execute(scope, PLUGIN, 'list', {
+    table: 'deliveries',
+    where: { prune_after: { lte: past } },
+    limit: 1,
+  }) as { items: unknown[] };
+  assert.equal(left.items.length, 1);
+});
+
 test('prune-deliveries deletes expired rows and keeps later ones across stores', async (t) => {
   const ctx = await open(t);
   const inner = (ctx.host as unknown as { host: { setScope(scope: { tenant: string; store: string }): void } }).host;

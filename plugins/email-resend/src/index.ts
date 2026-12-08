@@ -49,23 +49,25 @@ export const handlers = {
 
   async pruneDeliveriesJob(_input: unknown, ctx: PluginContext): Promise<Plain> {
     const nowIso = new Date().toISOString();
+    const pageSize = 200;
+    const pageCap = 100;
     let deleted = 0;
-    let cursor: string | null = null;
-    for (let pageNum = 0; pageNum < 5; pageNum += 1) {
+    let capped = false;
+    // Re-list from the front each page: deleting while walking a cursor would skip rows.
+    for (let pageNum = 0; pageNum < pageCap; pageNum += 1) {
       const page = await ctx.sdk.data.list({
         table: 'deliveries',
         where: { prune_after: { lte: nowIso } },
         order_by: { column: 'prune_after', direction: 'asc' },
-        limit: 200,
-        ...(cursor !== null ? { cursor } : {}),
+        limit: pageSize,
       });
       for (const item of page.items) {
         await ctx.sdk.data.delete({ table: 'deliveries', id: String((item as Row).id) });
         deleted += 1;
       }
-      cursor = page.next_cursor ?? null;
-      if (cursor === null) break;
+      if (page.items.length < pageSize) break;
+      if (pageNum === pageCap - 1) capped = true;
     }
-    return { deleted };
+    return { deleted, capped };
   },
 };

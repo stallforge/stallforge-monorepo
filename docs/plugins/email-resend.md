@@ -58,7 +58,7 @@ Because the host fills secret placeholders in request header values only, a cust
 
 ## Delivery rows
 
-Failed and successful calls store only `status`, `reason`, `provider_id` and `prune_after`. Addresses and bodies are never recorded. A daily `prune-deliveries` job deletes rows whose `prune_after` has passed.
+Failed and successful calls store only `status`, `reason`, `provider_id` and `prune_after`. Addresses and bodies are never recorded. A daily `prune-deliveries` job deletes rows whose `prune_after` has passed. It walks pages of 200 until a page comes back short, with a safety cap of 100 pages (20,000 rows) per run, and returns `{ deleted, capped }` so operators can see when a backlog needs another pass.
 
 ## Writing another provider
 
