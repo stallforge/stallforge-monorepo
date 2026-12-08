@@ -1,5 +1,6 @@
 import type { Plain, Sdk } from '#sdk';
 import { evaluateLowStock } from './lowstock.ts';
+import { type Chosen, chooseLocations } from './strategy.ts';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
 type BatchInput = Parameters<Sdk['data']['batch']>[0];
@@ -121,7 +122,7 @@ export function mergeLines(lines: HoldRequestLine[]): HoldRequestLine[] {
 }
 
 /** Levels and locations in, operations out. The levels are a hint: the guard in the batch decides. */
-export function planHold(lines: HoldRequestLine[], locations: Location[], levels: Level[]): HoldPlan {
+export function planHold(lines: HoldRequestLine[], locations: Location[], levels: Level[], chosen?: Chosen): HoldPlan {
   const rank = new Map<string, number>();
   [...locations]
     .filter((place) => place.active)
@@ -136,14 +137,24 @@ export function planHold(lines: HoldRequestLine[], locations: Location[], levels
     const ranked = own
       .filter((candidate) => rank.has(candidate.location_id))
       .sort((a, b) => (rank.get(a.location_id) ?? 0) - (rank.get(b.location_id) ?? 0));
-    const fit = ranked.find((candidate) => candidate.available >= line.quantity);
-    const chosen = fit ?? ranked.find((candidate) => candidate.allow_backorder);
-    if (chosen === undefined) return { ok: false, variant_id: line.variant_id };
+    let fit: Level | undefined;
+    if (chosen?.has(line.variant_id)) {
+      const named = chosen.get(line.variant_id);
+      if (named === null || named === undefined) {
+        fit = undefined;
+      } else {
+        fit = ranked.find((candidate) => candidate.location_id === named && candidate.available >= line.quantity);
+      }
+    } else {
+      fit = ranked.find((candidate) => candidate.available >= line.quantity);
+    }
+    const picked = fit ?? ranked.find((candidate) => candidate.allow_backorder);
+    if (picked === undefined) return { ok: false, variant_id: line.variant_id };
     picks.push({
       variant_id: line.variant_id,
       quantity: line.quantity,
-      level_id: chosen.id,
-      location_id: chosen.location_id,
+      level_id: picked.id,
+      location_id: picked.location_id,
       backorder: fit === undefined,
     });
   }
@@ -346,7 +357,8 @@ export async function reserveHold(
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
     const locations = (await listAll(sdk, 'locations')).map(toLocation);
     const levels = (await listAll(sdk, 'levels', { variant_id: { in: variantIds } })).map(toLevel);
-    const plan = planHold(lines, locations, levels);
+    const choices = await chooseLocations(sdk, input.attempt_id, lines, locations, levels);
+    const plan = planHold(lines, locations, levels, choices ?? undefined);
     if (!plan.ok) {
       throw fail('conflict', `not enough stock for variant ${plan.variant_id}`, { variant_id: plan.variant_id });
     }
