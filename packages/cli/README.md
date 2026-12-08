@@ -11,6 +11,7 @@ The SDK scan used by validate is a guardrail and not a sandbox.
 - `test [DIR]` — run the unit tests and the slot suite of every claimed slot
 - `validate [DIR_OR_BUNDLE_FOLDER]` — check the manifest, the SDK range, the bundle scan and capability use
 - `publish [DIR] [--out FOLDER] [--source-tag TAG]` — build the bundle twice and write the bundle folder and registry entry
+- `pack BUNDLE_FOLDER [--out FILE] [--force]` — pack a bundle folder into one file for offline installs
 - `doctor [DIR]` — check this machine and the plugin in the folder
 
 ## Bundle layout

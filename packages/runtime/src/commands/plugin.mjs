@@ -1,7 +1,6 @@
-// plugin approve <name> --capabilities <list> [--domains <list>]: the operator's approval from the command line. It works on the
-// data folder without a running server, confirms the exact lists, runs the slot suite when the plugin replaces a required one,
-// records the approval and audits it with the actor "command-line".
+// plugin approve / plugin install-bundle: operator tools that work on the data folder without a running server.
 import fs from 'node:fs';
+import { SDK_VERSION } from '#sdk';
 import { createAudit } from '../audit/audit.mjs';
 import { loadConfig } from '../config/index.mjs';
 import { defaultImageDir } from '../kernel/image-dir.mjs';
@@ -9,10 +8,14 @@ import { readBundle, readManifest } from '../loader/bundle.mjs';
 import { readPluginList } from '../loader/list.mjs';
 import { createPluginRegistry } from '../loader/registry.mjs';
 import { ApprovalError, createApprovalService } from '../plugin-admin/approval.mjs';
+import { createInstalls } from '../registry/installs.mjs';
+import { MAX_UPLOAD_BYTES, namesFromList, placeUploadOffline, verifyUpload } from '../registry/upload.mjs';
 import { EXIT } from '../runtime/exit-codes.mjs';
 import { prepareSystemStore } from '../store/index.mjs';
 
-const USAGE = 'usage: plugin approve <name> --capabilities <a,b> [--domains <x,y>]\n';
+const USAGE =
+  'usage: plugin approve <name> --capabilities <a,b> [--domains <x,y>]\n' + '       plugin install-bundle <file>\n';
+
 const split = (text) =>
   text
     .split(',')
@@ -31,9 +34,9 @@ function parse(args) {
   return out.capabilities === null ? null : out;
 }
 
-export async function plugin({ argv, env, stdout, stderr }) {
-  const [verb, name, ...rest] = argv;
-  const flags = verb === 'approve' && name !== undefined ? parse(rest) : null;
+async function approve({ argv, env, stdout, stderr }) {
+  const [, name, ...rest] = argv;
+  const flags = name !== undefined ? parse(rest) : null;
   if (flags === null) {
     stderr.write(USAGE);
     return EXIT.config;
@@ -97,4 +100,75 @@ export async function plugin({ argv, env, stdout, stderr }) {
     await audit.close();
     await store.close();
   }
+}
+
+async function installBundle({ argv, env, stdout, stderr }) {
+  const [, file, ...extra] = argv;
+  if (file === undefined || extra.length > 0) {
+    stderr.write(USAGE);
+    return EXIT.config;
+  }
+  const config = loadConfig(env);
+  if (!fs.existsSync(config.paths.systemDb)) {
+    stderr.write(`there is no system store at ${config.paths.systemDb}; start the server once first\n`);
+    return EXIT.config;
+  }
+  let buffer;
+  try {
+    if (fs.statSync(file).size > MAX_UPLOAD_BYTES) {
+      throw new Error(`${file} is larger than ${MAX_UPLOAD_BYTES} bytes`);
+    }
+    buffer = fs.readFileSync(file);
+  } catch (error) {
+    const err = /** @type {{ message?: string }} */ (error);
+    stderr.write(`${err.message}\n`);
+    return EXIT.config;
+  }
+  const { store } = await prepareSystemStore({ dataDir: config.paths.dataDir });
+  const audit = createAudit({ store });
+  const installs = createInstalls({ store });
+  try {
+    const names = namesFromList(config.paths.pluginList, {
+      pluginsDir: config.paths.plugins,
+      imageDir: defaultImageDir(),
+    });
+    const verified = verifyUpload(buffer, {
+      sdkVersion: SDK_VERSION,
+      installedNames: names.installedNames,
+      officialNames: names.officialNames,
+    });
+    const placed = await placeUploadOffline({
+      verified,
+      config,
+      store,
+      audit,
+      installs,
+      sdkVersion: SDK_VERSION,
+    });
+    stdout.write(`installed ${placed.name} ${placed.version} as unreviewed and disabled\n`);
+    const caps = placed.capabilities.join(',');
+    const domains = placed.domains.length ? ` --domains ${placed.domains.join(',')}` : '';
+    stdout.write(`next: plugin approve ${placed.name} --capabilities ${caps}${domains}\n`);
+    stdout.write('then turn the plugin on in the admin or set "enabled" in the plugin list and start the server\n');
+    return EXIT.ok;
+  } catch (error) {
+    if (typeof error?.code === 'string' && error?.details?.reason !== undefined) {
+      stderr.write(`${error.message} (${error.details.reason})\n`);
+      return EXIT.config;
+    }
+    const err = /** @type {{ message?: string }} */ (error);
+    stderr.write(`${err.message}\n`);
+    return EXIT.config;
+  } finally {
+    await audit.close();
+    await store.close();
+  }
+}
+
+export async function plugin(args) {
+  const [verb] = args.argv;
+  if (verb === 'approve' && args.argv[1] !== undefined) return approve(args);
+  if (verb === 'install-bundle') return installBundle(args);
+  args.stderr.write(USAGE);
+  return EXIT.config;
 }

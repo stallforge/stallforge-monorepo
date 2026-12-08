@@ -66,3 +66,7 @@ Missing dependencies are installed from the same registry in dependency order. E
 ## Trust
 
 List trust comes only from the signed index label (`reviewed` or `unreviewed`). A manifest or entry file cannot raise trust. Unreviewed installs need the instance setting, a supported Node version, and an explicit confirmation.
+
+## Offline upload
+
+Operators can also install from a packed bundle file without a registry. See [registry-upload.md](./registry-upload.md).

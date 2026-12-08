@@ -56,6 +56,7 @@ import { createInstalls } from '../registry/installs.mjs';
 import { loadRootKeys } from '../registry/root.mjs';
 import { createRegistryService } from '../registry/service.mjs';
 import { createSweeps } from '../registry/sweeps.mjs';
+import { createUploadService } from '../registry/upload.mjs';
 import { isFirstInstall, resolveKeyring } from '../secrets/keyring.mjs';
 import { createVault } from '../secrets/vault.mjs';
 import { createSettings } from '../settings/settings.mjs';
@@ -483,6 +484,8 @@ export async function createKernel(options = {}) {
     let activation = null;
     /** @type {ReturnType<typeof createInstaller> | null} */
     let installer = null;
+    /** @type {ReturnType<typeof createUploadService> | null} */
+    let upload = null;
     const installs = createInstalls({ store, clock });
     /** @type {ReturnType<typeof createMaintenance> | null} */
     let maintenance = null;
@@ -552,6 +555,9 @@ export async function createKernel(options = {}) {
         },
         get installer() {
           return installer;
+        },
+        get upload() {
+          return upload;
         },
         manifestOf: (name) => loader?.manifestOf?.(name) ?? loader?.core?.manifestOf?.(name) ?? null,
         slots: loader?.host?.slots ?? null,
@@ -696,6 +702,49 @@ export async function createKernel(options = {}) {
       sdkVersion: SDK_VERSION,
       fetchBytes: registryFetch,
       imageDir,
+    });
+    upload = createUploadService({
+      installer,
+      unreviewedGate: loader.core?.unreviewedGate ?? null,
+      audit,
+      sdkVersion: SDK_VERSION,
+      pluginsDir: config.paths.plugins,
+      listNames: async () => {
+        const { readPluginList } = await import('../loader/list.mjs');
+        const listed = readPluginList(config.paths.pluginList, {
+          pluginsDir: config.paths.plugins,
+          imageDir,
+        });
+        const installedNames = new Set(listed.entries.map((item) => item.name));
+        const officialNames = new Set(
+          listed.entries
+            .filter((item) => item.trust === 'official' || item.source === 'image')
+            .map((item) => item.name),
+        );
+        const api = loader?.core ?? loader;
+        if (api?.list) {
+          for (const item of api.list()) {
+            installedNames.add(item.name);
+            if (item.trust === 'official' || item.source === 'image' || item.source === 'builtin') {
+              officialNames.add(item.name);
+            }
+          }
+        }
+        return { installedNames, officialNames };
+      },
+      installedMap: () => {
+        /** @type {Map<string, { version: string }>} */
+        const map = new Map();
+        const api = loader?.core ?? loader;
+        if (api?.list) {
+          for (const item of api.list()) {
+            const manifest = api.manifestOf?.(item.name);
+            const version = manifest?.version ?? item.version;
+            if (version) map.set(item.name, { version });
+          }
+        }
+        return map;
+      },
     });
     const registryHousekeeping = createRegistryHousekeeping({
       registry,

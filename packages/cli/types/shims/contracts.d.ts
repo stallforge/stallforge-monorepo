@@ -20,3 +20,7 @@ export const brand: {
   packageScope: string;
   cliName: string;
 };
+// biome-ignore lint/suspicious/noExplicitAny: checkJs shim for sibling contracts surface
+export function validateAdminModules(input: any): any;
+// biome-ignore lint/suspicious/noExplicitAny: checkJs shim for sibling contracts surface
+export function describeProblems(problems: any, maxBytes?: number): string[];
