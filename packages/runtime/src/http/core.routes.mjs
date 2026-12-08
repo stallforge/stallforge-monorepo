@@ -3,6 +3,7 @@ import { createMediaRoutes } from '../media/media.routes.mjs';
 import { createBulkRoutes } from './bulk.routes.mjs';
 import { createKeyRoutes } from './keys.routes.mjs';
 import { createNumbersRoutes } from './numbers.routes.mjs';
+import { createPaymentOriginRoutes } from './payment-origins.routes.mjs';
 import { defineRoute, STAGES } from './route.mjs';
 import { createSettingsRoutes } from './settings.routes.mjs';
 import { createTenancyRoutes } from './tenancy.routes.mjs';
@@ -61,6 +62,7 @@ export function createCoreRoutes(get) {
     ...createSettingsRoutes(get),
     ...createTenancyRoutes(get),
     ...createNumbersRoutes(get),
+    ...createPaymentOriginRoutes(get),
   ];
 }
 

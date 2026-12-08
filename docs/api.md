@@ -84,6 +84,40 @@ Storefront plugin HTTP paths use `/plugins/<plugin><path>` from each manifest:
 
 Staff routes under the same plugins never accept a publishable key.
 
+## Read Declared Payment Origins
+
+`GET /store/payment-origins` is a core publishable route. Call it with the same `X-Publishable-Key` and exact `Origin` rules as every other storefront route. The answer lists the exact `https` origins that active plugins declared for payment, so a storefront can build a content security policy from the API alone.
+
+The response shape is:
+
+```json
+{
+  "items": [
+    {
+      "plugin": "pay-example",
+      "script_src": ["https://js.pay.example"],
+      "frame_src": ["https://js.pay.example", "https://3ds.pay.example"],
+      "connect_src": ["https://api.pay.example"],
+      "img_src": [],
+      "style_src": [],
+      "font_src": []
+    }
+  ],
+  "combined": {
+    "script_src": ["https://js.pay.example"],
+    "frame_src": ["https://3ds.pay.example", "https://js.pay.example"],
+    "connect_src": ["https://api.pay.example"],
+    "img_src": [],
+    "style_src": [],
+    "font_src": []
+  }
+}
+```
+
+The six directive names are `script_src`, `frame_src`, `connect_src`, `img_src`, `style_src`, and `font_src`. Only exact lower-case `https` origins with an optional port pass through. Wildcards, paths, query strings, fragments, user info, `http`, uppercase hosts, and IP literals are dropped and never repaired. Each directive keeps at most 20 origins per plugin and 100 origins in `combined`, sorted for a stable answer. Plugins that are not active, or that declare nothing valid, add nothing. When no plugin contributes, the answer is `{ "items": [], "combined": { every list empty } }`. Successful answers set `cache-control: public, max-age=30`.
+
+A storefront should build its policy per request from `combined`, append those lists only on the checkout page, and show no payment form when the request fails. A plugin with no declared origins adds nothing. The starter shows an error and keeps the order button unavailable when this answer cannot be loaded.
+
 ### Look Up Guest Orders Safely
 
 `POST /plugins/orders/store/lookup` accepts `{ number, email }`, fetches the order by its indexed number, compares the email in constant time through the customers `match_email` service, and returns the public order fields without `email`, addresses, or payment ledger rows. Unknown order numbers and mismatched emails return the same HTTP 404 body, always run one comparison (using a dummy string when missing), and pad responses to a 250 ms floor so timing does not distinguish them. See [Orders](plugins/orders.md) for staff order routes.

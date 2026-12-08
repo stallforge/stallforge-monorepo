@@ -519,6 +519,17 @@ export async function createKernel(options = {}) {
           audit,
           slots: loader?.host?.slots ?? null,
           gate: mediaGate,
+          activeManifests: () => {
+            const api = loader?.core ?? loader;
+            if (!api || typeof api.list !== 'function') return [];
+            return api
+              .list()
+              .filter((item) => item.state === 'active')
+              .map((item) => ({
+                name: item.name,
+                manifest: api.manifestOf?.(item.name) ?? loader?.manifestOf?.(item.name) ?? null,
+              }));
+          },
           scope: () => services.scopeSupplier('core'),
           clock,
           dispatch: (request, env) => dispatchFetch(request, env),
