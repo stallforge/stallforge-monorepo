@@ -17,7 +17,7 @@ export type Capability =
 
 export type SlotMode = 'exclusive' | 'multi' | 'fan-out';
 export type ColumnType = 'text' | 'integer' | 'bigint_string' | 'boolean' | 'timestamp_iso' | 'json' | 'money';
-export type SettingType = 'string' | 'number' | 'boolean' | 'enum' | 'secret';
+export type SettingType = 'string' | 'number' | 'boolean' | 'enum' | 'secret' | 'json';
 
 export interface SlotClaim {
   slot: string;
@@ -35,7 +35,7 @@ export interface Setting {
   required?: boolean;
   env?: string;
   values?: string[];
-  default?: string | number | boolean;
+  default?: string | number | boolean | object | unknown[] | null;
 }
 export interface Policy {
   resource: string;
@@ -81,7 +81,28 @@ export interface Screen {
   id: string;
   attach_to: string;
   file: string;
-  permission?: string;
+  permission: string;
+  title_key?: string;
+  icon?: string;
+  order?: number;
+  feature?: string;
+  target?: string;
+}
+export interface AdminModule {
+  id: string;
+  module: string;
+  attach_to: string;
+  permission: string;
+  title_key: string;
+  icon?: string;
+  order?: number;
+  feature?: string;
+  kit?: string;
+}
+export interface PaymentOrigins {
+  script?: string[];
+  frame?: string[];
+  connect?: string[];
 }
 export interface Action {
   id: string;
@@ -131,13 +152,16 @@ export interface PluginManifest {
   readonly tables?: TableDeclaration[];
   readonly routes?: Route[];
   readonly screens?: Screen[];
-  readonly admin?: string[];
+  readonly admin?: AdminModule[];
   readonly actions?: Action[];
   readonly events?: EventDeclaration;
   readonly states?: Record<string, StateMachine>;
   readonly translations?: Record<string, string>;
   readonly webhooks?: Webhook[];
   readonly jobs?: Job[];
+  readonly settings_schema?: string;
+  readonly ui_schema?: string;
+  readonly payment_origins?: PaymentOrigins;
 }
 
 export interface ManifestCheck {

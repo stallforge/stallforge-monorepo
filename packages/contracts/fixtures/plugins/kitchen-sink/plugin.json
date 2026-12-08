@@ -55,12 +55,20 @@
   "screens": [
     {
       "id": "order-payments",
-      "attach_to": "order.detail",
+      "attach_to": "plugin.pages",
       "file": "admin/order-payments.screen.json",
       "permission": "payment:read"
     }
   ],
-  "admin": ["admin/settings.json"],
+  "admin": [
+    {
+      "id": "settings-page",
+      "module": "admin/settings.json",
+      "attach_to": "nav.configure",
+      "permission": "payment:update",
+      "title_key": "settings.title"
+    }
+  ],
   "actions": [
     {
       "id": "test-connection",

@@ -165,7 +165,7 @@
           },
           "type": {
             "type": "string",
-            "enum": ["string", "number", "boolean", "enum", "secret"]
+            "enum": ["string", "number", "boolean", "enum", "secret", "json"]
           },
           "label": {
             "type": "string",
@@ -201,6 +201,15 @@
               },
               {
                 "type": "boolean"
+              },
+              {
+                "type": "object"
+              },
+              {
+                "type": "array"
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -299,6 +308,23 @@
               "required": ["values"],
               "properties": {
                 "values": true
+              }
+            }
+          },
+          {
+            "if": {
+              "type": "object",
+              "required": ["type"],
+              "properties": {
+                "type": {
+                  "const": "json"
+                }
+              }
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "values": false
               }
             }
           }
@@ -405,7 +431,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "attach_to", "file"],
+        "required": ["id", "attach_to", "file", "permission"],
         "properties": {
           "id": {
             "type": "string",
@@ -420,6 +446,27 @@
           },
           "permission": {
             "$ref": "#/$defs/policy"
+          },
+          "title_key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.]{0,80}$"
+          },
+          "icon": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,30}$"
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "feature": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{0,60}$"
+          },
+          "target": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.:/-]{0,100}$"
           }
         }
       }
@@ -428,7 +475,67 @@
       "type": "array",
       "maxItems": 50,
       "items": {
-        "$ref": "#/$defs/relative_path"
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "module", "attach_to", "permission", "title_key"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,40}$"
+          },
+          "module": {
+            "$ref": "#/$defs/relative_path"
+          },
+          "attach_to": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{0,60}$"
+          },
+          "permission": {
+            "$ref": "#/$defs/policy"
+          },
+          "title_key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.]{0,80}$"
+          },
+          "icon": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,30}$"
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "feature": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.-]{0,60}$"
+          },
+          "kit": {
+            "type": "string",
+            "pattern": "^[\\^~]?[0-9]+\\.[0-9]+\\.[0-9]+$"
+          }
+        }
+      }
+    },
+    "settings_schema": {
+      "$ref": "#/$defs/relative_path"
+    },
+    "ui_schema": {
+      "$ref": "#/$defs/relative_path"
+    },
+    "payment_origins": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "script": {
+          "$ref": "#/$defs/https_origins"
+        },
+        "frame": {
+          "$ref": "#/$defs/https_origins"
+        },
+        "connect": {
+          "$ref": "#/$defs/https_origins"
+        }
       }
     },
     "actions": {
@@ -663,6 +770,15 @@
     "state_name": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]{0,40}$"
+    },
+    "https_origins": {
+      "type": "array",
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$"
+      }
     },
     "policy": {
       "type": "string",

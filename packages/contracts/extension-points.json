@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "points": [
+    { "id": "nav.sell", "accepts": ["screen", "module"], "group": "sell" },
+    { "id": "nav.configure", "accepts": ["screen", "module"], "group": "configure" },
+    { "id": "home.widgets", "accepts": ["screen", "module"] },
+    { "id": "setup.checklist", "accepts": ["screen"] },
+    { "id": "plugin.pages", "accepts": ["screen", "module"] },
+    { "id": "page.actions", "accepts": ["screen"] },
+    { "id": "row.actions", "accepts": ["screen"] },
+    { "id": "bulk.actions", "accepts": ["screen"] },
+    { "id": "settings.sections", "accepts": ["screen"] }
+  ]
+}

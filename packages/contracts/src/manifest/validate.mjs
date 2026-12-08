@@ -8,6 +8,7 @@ const readJson = (relative) => JSON.parse(fs.readFileSync(new URL(relative, impo
 
 export const MANIFEST_SCHEMA = readJson('../../schemas/plugin-manifest.schema.json');
 export const SLOTS = readJson('../../slots.json');
+export const EXTENSION_POINTS = readJson('../../extension-points.json');
 // Migration timeouts a manifest may set; the host applies the default when the manifest does not.
 export const MIGRATION_TIMEOUTS = Object.freeze({
   lock: Object.freeze({ default: 5000, min: 100, max: 30000 }),
@@ -15,10 +16,15 @@ export const MIGRATION_TIMEOUTS = Object.freeze({
 });
 // Columns the host adds to every plugin table. A plugin never declares them and never passes a scope.
 export const HOST_COLUMNS = Object.freeze(['id', 'tenant_id', 'store_id', 'version', 'created_at', 'updated_at']);
+export const SETTINGS_SCHEMA_MAX_BYTES = 65536;
+export const JSON_SETTING_DEFAULT_MAX_BYTES = 8192;
 
 const ajv = new Ajv2020({ strict: true, allErrors: true, $data: false });
 const validateSchema = ajv.compile(MANIFEST_SCHEMA);
 const slotByName = new Map(SLOTS.slots.map((slot) => [slot.name, slot]));
+const extensionPointById = new Map(EXTENSION_POINTS.points.map((point) => [point.id, point]));
+
+const FIELD_KIND = Object.freeze({ screens: 'screen', admin: 'module' });
 
 function describe(error) {
   const where = error.instancePath === '' ? '(manifest)' : error.instancePath;
@@ -142,6 +148,16 @@ function crossChecks(m) {
     if (setting.type === 'enum' && setting.default !== undefined && !setting.values.includes(setting.default)) {
       add(`/settings/${i}/default`, 'enum_default', `default "${setting.default}" is not one of the declared values`);
     }
+    if (setting.type === 'json' && setting.default !== undefined) {
+      const size = Buffer.byteLength(JSON.stringify(setting.default), 'utf8');
+      if (size > JSON_SETTING_DEFAULT_MAX_BYTES) {
+        add(
+          `/settings/${i}/default`,
+          'size',
+          `json default is ${size} bytes; the limit is ${JSON_SETTING_DEFAULT_MAX_BYTES}`,
+        );
+      }
+    }
   });
   duplicates(m.settings ?? [], (s) => s.key, '/settings', 'setting');
   duplicates(m.routes ?? [], (r) => `${r.method} ${r.path}`, '/routes', 'route');
@@ -177,9 +193,28 @@ function crossChecks(m) {
   duplicates(m.jobs ?? [], (j) => j.id, '/jobs', 'job');
   duplicates(m.webhooks ?? [], (w) => w.name, '/webhooks', 'webhook');
   duplicates(m.screens ?? [], (s) => s.id, '/screens', 'screen');
+  duplicates(m.admin ?? [], (a) => a.id, '/admin', 'admin module');
   duplicates(m.actions ?? [], (a) => a.id, '/actions', 'action');
   duplicates(m.services ?? [], (s) => s.name, '/services', 'service');
   duplicates(m.services ?? [], (s) => s.handler, '/services', 'service handler');
+
+  for (const [field, kind] of Object.entries(FIELD_KIND)) {
+    (m[field] ?? []).forEach((entry, i) => {
+      const point = extensionPointById.get(entry.attach_to);
+      const at = `/${field}/${i}/attach_to`;
+      if (!point) {
+        add(at, 'composition', `unknown attachment point "${entry.attach_to}"`);
+        return;
+      }
+      if (!point.accepts.includes(kind)) {
+        add(at, 'composition', `attachment point "${entry.attach_to}" does not accept ${kind} contributions`);
+      }
+    });
+  }
+
+  if (m.ui_schema !== undefined && m.settings_schema === undefined) {
+    add('/ui_schema', 'composition', 'ui_schema requires settings_schema');
+  }
 
   const integerHost = m.network?.integer_amount_host;
   if (integerHost !== undefined && !m.network.domains.includes(integerHost)) {
@@ -215,7 +250,7 @@ export function normalizeManifest(manifest) {
     tables: structuredClone(manifest.tables ?? []),
     routes: structuredClone(manifest.routes ?? []),
     screens: structuredClone(manifest.screens ?? []),
-    admin: [...(manifest.admin ?? [])],
+    admin: structuredClone(manifest.admin ?? []),
     actions: structuredClone(manifest.actions ?? []),
     events: { subscribes: [...(manifest.events?.subscribes ?? [])], emits: [...(manifest.events?.emits ?? [])] },
     states: structuredClone(manifest.states ?? {}),
@@ -228,6 +263,9 @@ export function normalizeManifest(manifest) {
         ? {}
         : { integer_amount_host: manifest.network.integer_amount_host }),
     },
+    ...(manifest.settings_schema === undefined ? {} : { settings_schema: manifest.settings_schema }),
+    ...(manifest.ui_schema === undefined ? {} : { ui_schema: manifest.ui_schema }),
+    ...(manifest.payment_origins === undefined ? {} : { payment_origins: structuredClone(manifest.payment_origins) }),
   };
 }
 
@@ -272,5 +310,79 @@ export function checkPublicFieldFiles(manifest, pluginDir) {
       problems.push(`${where}: ${route.public_fields} does not exist in the plugin folder`);
     }
   });
+  return problems;
+}
+
+function settingTypeMatches(settingType, propertySchema) {
+  if (!propertySchema || typeof propertySchema !== 'object') return false;
+  const declared = propertySchema.type;
+  switch (settingType) {
+    case 'string':
+      return declared === 'string' && propertySchema.format !== 'secret';
+    case 'number':
+      return declared === 'number' || declared === 'integer';
+    case 'boolean':
+      return declared === 'boolean';
+    case 'enum':
+      return declared === 'string' && Array.isArray(propertySchema.enum);
+    case 'secret':
+      return declared === 'string' && propertySchema.format === 'secret';
+    case 'json':
+      return true;
+    default:
+      return false;
+  }
+}
+
+// Folder-aware check for the settings schema file. Returns error strings that start with the field path.
+export function checkSettingsSchemaFiles(manifest, pluginDir) {
+  const problems = [];
+  if (manifest.settings_schema === undefined) return problems;
+  const where = '/settings_schema';
+  const base = fs.realpathSync(pluginDir);
+  let text;
+  try {
+    const real = fs.realpathSync(path.join(base, manifest.settings_schema));
+    if (real !== base && !real.startsWith(base + path.sep)) {
+      problems.push(`${where}: ${manifest.settings_schema} leaves the plugin folder`);
+      return problems;
+    }
+    if (!fs.statSync(real).isFile()) {
+      problems.push(`${where}: ${manifest.settings_schema} is not a file`);
+      return problems;
+    }
+    const size = fs.statSync(real).size;
+    if (size > SETTINGS_SCHEMA_MAX_BYTES) {
+      problems.push(`${where}: settings schema is ${size} bytes; the limit is ${SETTINGS_SCHEMA_MAX_BYTES}`);
+      return problems;
+    }
+    text = fs.readFileSync(real, 'utf8');
+  } catch {
+    problems.push(`${where}: ${manifest.settings_schema} does not exist in the plugin folder`);
+    return problems;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    problems.push(`${where}: settings schema is not valid JSON (${error.message})`);
+    return problems;
+  }
+  const properties = parsed?.properties;
+  if (properties === undefined || typeof properties !== 'object' || Array.isArray(properties)) {
+    problems.push(`${where}: settings schema must declare an object properties map`);
+    return problems;
+  }
+  const byKey = new Map((manifest.settings ?? []).map((setting) => [setting.key, setting]));
+  for (const [key, schema] of Object.entries(properties)) {
+    const setting = byKey.get(key);
+    if (!setting) {
+      problems.push(`${where}: property "${key}" is not a declared setting`);
+      continue;
+    }
+    if (!settingTypeMatches(setting.type, schema)) {
+      problems.push(`${where}: property "${key}" does not match setting type "${setting.type}"`);
+    }
+  }
   return problems;
 }

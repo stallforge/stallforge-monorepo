@@ -58,7 +58,10 @@ test('a screens entry without permission is refused', () => {
   delete manifest.screens[0].permission;
   const result = validateManifest(manifest);
   assert.equal(result.ok, false);
-  const found = result.details.find((item) => item.path === '/screens/0/permission');
+  const found = result.details.find(
+    (item) =>
+      (item.path === '/screens/0/permission' || item.path === '/screens/0') && item.message.includes('permission'),
+  );
   assert.ok(found, result.errors.join('; '));
 });
 
