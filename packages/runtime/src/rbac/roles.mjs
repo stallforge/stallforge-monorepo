@@ -2,11 +2,28 @@
 import { newId, nowIso } from '../store/normalize.mjs';
 import { RbacError } from './errors.mjs';
 import { platformOnlyIn } from './platform-only.mjs';
-import { parsePolicy, SUPERUSER_ROLE } from './policy.mjs';
+import { parsePolicy, policyMatches, SUPERUSER_ROLE } from './policy.mjs';
 
 const NAME = /^[a-z][a-z0-9_-]{1,63}$/;
 const invalid = (message) => new RbacError('rbac_invalid', message);
 const who = (actor) => (actor ? { type: actor.type, id: actor.id } : { type: 'system' });
+/** Permissions needed to keep editing roles; removing the last grant of either is refused for the caller. */
+const ROLE_PAGE_ACCESS = Object.freeze(['role:read', 'role:write']);
+
+async function actorWouldLosePageAccess(tx, actor, editedRoleId, nextPolicies) {
+  if (!actor?.id || actor.superuser === true || actor.type === 'system') return [];
+  const assignments = await tx.all('SELECT role_id FROM assignments WHERE actor_id = ?', [actor.id]);
+  if (assignments.length === 0) return [];
+  const held = [];
+  for (const row of assignments) {
+    if (row.role_id === editedRoleId) held.push(...nextPolicies);
+    else {
+      const policies = await tx.all('SELECT policy FROM role_policies WHERE role_id = ?', [row.role_id]);
+      held.push(...policies.map((p) => p.policy));
+    }
+  }
+  return ROLE_PAGE_ACCESS.filter((needed) => !held.some((h) => policyMatches(h, needed)));
+}
 
 // A role may name any well-formed policy, registered or not; `*:*` is the superuser role's alone.
 function cleanPolicies(list) {
@@ -119,6 +136,13 @@ export function createRoles({ audit, bump, clock = () => new Date() }) {
         });
         throw new RbacError('rbac_platform_only', `cannot add ${named} while the role has tenant or store assignments`);
       }
+    }
+    const missingAccess = await actorWouldLosePageAccess(tx, actor, id, wanted);
+    if (missingAccess.length > 0) {
+      throw new RbacError(
+        'rbac_self_lockout',
+        `this change removes your own access to manage roles (${missingAccess.join(', ')})`,
+      );
     }
     await tx.run('UPDATE roles SET name = ?, description = ?, updated_at = ? WHERE id = ?', [
       next.name,

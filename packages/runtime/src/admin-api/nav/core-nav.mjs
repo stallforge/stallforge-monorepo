@@ -28,6 +28,15 @@ export const CORE_NAV = Object.freeze([
     permission: 'actor:read',
   }),
   Object.freeze({
+    id: 'core.roles',
+    group: 'platform',
+    title_key: 'nav.platform.roles',
+    icon: 'shield',
+    order: 250,
+    route: '/platform/roles',
+    permission: 'role:read',
+  }),
+  Object.freeze({
     id: 'core.settings',
     group: 'platform',
     title_key: 'nav.platform.settings',
