@@ -35,7 +35,7 @@ npm run build -w @stallforge/storefront-starter
 npm run start -w @stallforge/storefront-starter
 ```
 
-A storefront guide for operators lands with the rest of the starter docs group.
+Read the [Starter Storefront guide](../../docs/storefront.md) for configuration, payment, accounts and the accessibility checks.
 
 ## About the name
 

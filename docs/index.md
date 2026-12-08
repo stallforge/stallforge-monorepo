@@ -33,6 +33,7 @@ Start with the core guides and extension contracts below:
 - [Secure Deployment](secure-deployment.md) covers hiding the origin, trusted proxy ranges, outbound proxy settings, and the doctor deployment rows.
 - [Testing and Verification](testing.md) explains contract slot suites, two-tenant isolation verification, and repository gates.
 - [Releasing Packages](releasing.md) documents Changesets, tarball checks, workflow linting, and npm trusted publishing.
+- [Starter Storefront](storefront.md) covers the Next.js template, its settings, payment and consent, the account pages, and the accessibility checks.
 - [Public API](api.md) documents publishable keys, exact Origin checks, rate limits, and storefront endpoints.
 - [API Reference](api-reference.md) lists every storefront operation, generated from the OpenAPI document that the typed client also uses.
 - [Caching](caching.md) documents response caching, cache keys, TTL rules, and invalidation events.
