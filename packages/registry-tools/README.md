@@ -8,13 +8,14 @@ Binary: `stallforge-registry`.
 
 - `keys generate --out <dir> --id <name>` — write a private PEM (`0600`) and a public key file; refuses a git work tree and a non-empty folder; never prints the private key
 - `keys certify --root-key <pem> --root-id <id> --signing-public <file> --key-id <id> --days <n> --out <dir>` — write `signing-key.json` and `signing-key.json.sig`
-- `index build --entries <dir> --out <dir> --signing-key-id <id> [--reviews <dir>] [--previous <index.json>] [--lifetime-days 14]` — write canonical `index.json` bytes
+- `index build --entries <dir> --out <dir> --signing-key-id <id> [--reviews <dir> --reviewers <file>] [--previous <index.json>] [--lifetime-days 14]` — write canonical `index.json` bytes; with review inputs, refuse entries that still need a human review
 - `index sign --index <file> --signing-key <pem> --cert <signing-key.json> --cert-sig <file> --root-keys <root-keys.json>` — write `index.json.sig` and verify the chain before success
 - `index verify --dir <dir> --root-keys <file> [--last-version n]` — run the shared chain verifier on a directory
 - `entries prepare --pointer <file> --version <v> --work <dir> --out <dir> [--previous <index.json>]` — shallow-fetch the pinned commit, build the bundle twice, write the bundle folder and a `.entry.json`
 - `entries prepare-all --entries <dir> --work <dir> --out <dir> [--previous <index.json>]` — prepare every version in every pointer file; exits non-zero if any version failed
 - `gate run --pointer <file> --version <v> --work <dir> [--previous <index.json>] [--format text|json]` — prepare then run the ten gate checks; exits 0 only on pass
 - `gate run-all --entries <dir> --work <dir> [--previous <index.json>] [--format text|json]` — run the gate for every pointer version; prints failures grouped by plugin and exits non-zero if any failed
+- `review check --entries <dir> --reviews <dir> --reviewers <file> [--previous <index.json>]` — one line per entry showing what needs a maintainer review; exits 1 when any entry is blocked
 
 Depends only on workspace packages (`@stallforge/contracts`, `@stallforge/cli`, `@stallforge/plugin-sdk`). No third-party runtime dependency. No command reads `process.env` for a key or a path. Process starting (`git`, `npm`) lives in one module and never uses a shell.
 
@@ -46,6 +47,48 @@ Rules:
 - `commit` is 40 lower-case hex characters; `tag` must resolve to that commit
 - `path` is optional and must be a relative folder inside the repository (no `..`, no leading `/`)
 - at most 200 versions in one file
+
+## Maintainer review records
+
+The `reviewed` label in the signed index means a maintainer read the code at that exact plugin name, version, and commit. An author entry file can never set the label. Maintainers keep review records beside a reviewers list; both folders are intended to sit behind CODEOWNERS and required code-owner review on the registry repository (branch rules are an owner action).
+
+Record file `reviews/<name>.json`:
+
+```json
+{
+  "format": 1,
+  "name": "payment-x",
+  "reviews": [
+    {
+      "version": "1.2.0",
+      "commit": "0123456789abcdef0123456789abcdef01234567",
+      "reviewer": "maintainer-one",
+      "at": "2027-01-09T00:00:00.000Z"
+    }
+  ]
+}
+```
+
+Maintainers list `reviewers.json`:
+
+```json
+{
+  "format": 1,
+  "reviewers": ["maintainer-one", "maintainer-two"]
+}
+```
+
+Rules in plain words:
+
+- A record counts only when the reviewer is on the maintainers list, the version and commit match the entry exactly, and `at` is not in the future
+- A record never carries over to another version or another commit; moving a tag drops the label until a new record matches the new commit
+- Removing a record removes the label on the next index build; the label is never copied forward from the previous index
+- First listings, releases that add capabilities, network domains, payment origins, or dependencies (including a lowered or widened dependency range), and sensitive plugins cannot be listed without a matching record
+- A release that adds nothing risky and is not sensitive may be listed without a record and then carries `reviewed: false`
+
+Sensitive plugins (always need a record, including patch releases with no other change): types `payment`, `shipping`, `tax`, `order`, `orders`, `customer`, `customers`, `cart`, `checkout`, `invoice`, or `discount`; any non-empty `payment_origins` entry; or the capability `sessions:customer`. The sensitive set lives in one frozen constant in the review tools so the owner can extend it later.
+
+Pass both `--reviews` and `--reviewers` to `index build`. Omitting both keeps the older default (every entry `reviewed: false`). Passing only one is a usage error. When review inputs are present, a blocked entry fails the build with `review_required` and no index file is written. Use `review check` on a pull request to see which entries need review before the build.
 
 ## Gate checks
 

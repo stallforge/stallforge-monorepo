@@ -7,10 +7,13 @@ import { indexBuild } from './build-index.mjs';
 import { keysCertify } from './certify.mjs';
 import { parsePointer } from './entries/pointer.mjs';
 import { prepareAll, prepareFromPointerFile, prepareVersion } from './entries/prepare.mjs';
-import { readBoundedFile } from './fs-safe.mjs';
+import { readBoundedFile, readJsonFiles } from './fs-safe.mjs';
 import { runGate } from './gate/gate.mjs';
 import { formatGateReport } from './gate/report.mjs';
 import { keysGenerate } from './keys.mjs';
+import { makeReviewDecision } from './review/decide.mjs';
+import { findPreviousEntry, formatReasons, reviewNeeded } from './review/needed.mjs';
+import { loadReviewers, loadReviewRecords } from './review/records.mjs';
 import { defaultRunners } from './runners.mjs';
 import { indexSign } from './sign-index.mjs';
 import { indexVerify } from './verify-index.mjs';
@@ -23,13 +26,14 @@ function usage() {
     '',
     '  keys generate  --out <dir> --id <name>',
     '  keys certify   --root-key <pem> --root-id <id> --signing-public <file> --key-id <id> --days <n> --out <dir>',
-    '  index build    --entries <dir> --out <dir> --signing-key-id <id> [--reviews <dir>] [--previous <index.json>] [--lifetime-days 14]',
+    '  index build    --entries <dir> --out <dir> --signing-key-id <id> [--reviews <dir> --reviewers <file>] [--previous <index.json>] [--lifetime-days 14]',
     '  index sign     --index <file> --signing-key <pem> --cert <signing-key.json> --cert-sig <file> --root-keys <root-keys.json>',
     '  index verify   --dir <dir> --root-keys <file> [--last-version n]',
     '  entries prepare --pointer <file> --version <v> --work <dir> --out <dir> [--previous <index.json>]',
     '  entries prepare-all --entries <dir> --work <dir> --out <dir> [--previous <index.json>]',
     '  gate run       --pointer <file> --version <v> --work <dir> [--previous <index.json>] [--format text|json]',
     '  gate run-all   --entries <dir> --work <dir> [--previous <index.json>] [--format text|json]',
+    '  review check   --entries <dir> --reviews <dir> --reviewers <file> [--previous <index.json>]',
   ].join('\n');
 }
 
@@ -170,6 +174,52 @@ async function gateRun(flags, ctx) {
   return { code: gate.ok ? 0 : 1, out: formatGateReport(gate, format) };
 }
 
+/**
+ * @param {Record<string, string | undefined>} flags
+ * @param {{ now: Date }} ctx
+ */
+export function reviewCheck(flags, ctx) {
+  if (!flags.entries || !flags.reviews || !flags.reviewers) {
+    throw Object.assign(new Error('review check needs --entries, --reviews and --reviewers'), {
+      code: 'ERR_USAGE',
+    });
+  }
+  const previous = loadPrevious(flags.previous);
+  const records = loadReviewRecords(flags.reviews);
+  const reviewers = loadReviewers(flags.reviewers);
+  const decide = makeReviewDecision({ records, reviewers, now: ctx.now });
+  const loaded = readJsonFiles(flags.entries, { label: 'entries folder' });
+  const lines = [];
+  let blocked = 0;
+  let okCount = 0;
+  for (const { value: entry } of loaded) {
+    const name = entry?.name;
+    const version = entry?.version;
+    if (typeof name !== 'string' || typeof version !== 'string') {
+      lines.push('invalid entry: missing name or version');
+      blocked += 1;
+      continue;
+    }
+    const decision = decide(entry);
+    const needed = reviewNeeded({
+      entry,
+      previous: findPreviousEntry(previous, name),
+    });
+    if (needed.required && decision.reviewed !== true) {
+      lines.push(`${name}@${version}: needs review: ${formatReasons(needed.reasons)}`);
+      blocked += 1;
+    } else if (decision.reviewed === true) {
+      lines.push(`${name}@${version}: ok (reviewed)`);
+      okCount += 1;
+    } else {
+      lines.push(`${name}@${version}: ok`);
+      okCount += 1;
+    }
+  }
+  lines.push(`summary: ${okCount} ok, ${blocked} need review`);
+  return { code: blocked > 0 ? 1 : 0, out: lines.join('\n') };
+}
+
 async function gateRunAll(flags, ctx) {
   if (!flags.entries || !flags.work) {
     throw Object.assign(new Error('gate run-all needs --entries and --work'), { code: 'ERR_USAGE' });
@@ -299,6 +349,8 @@ export async function run(argv, overrides = {}) {
       result = await gateRun(flags, ctx);
     } else if (group === 'gate' && command === 'run-all') {
       result = await gateRunAll(flags, ctx);
+    } else if (group === 'review' && command === 'check') {
+      result = reviewCheck(flags, ctx);
     } else {
       ctx.err(`unknown command "${group ?? ''} ${command ?? ''}"`.trim());
       ctx.err(usage());

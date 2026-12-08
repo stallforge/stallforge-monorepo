@@ -26,3 +26,8 @@ export function verifyChain(input: {
   now: Date;
   lastVersion?: number;
 }): { ok: true; index: unknown; cert: unknown; root_key_id: string } | { ok: false; reason: string; detail?: unknown };
+export function parseRange(range: string): {
+  op: string;
+  version: [number, number, number];
+};
+export function parseVersion(version: string): [number, number, number];

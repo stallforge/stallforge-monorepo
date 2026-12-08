@@ -17,7 +17,21 @@ export { ALLOWED_LICENSES, checkLicense } from './gate/license.mjs';
 export { formatGateReport, formatGateText } from './gate/report.mjs';
 export { checkSlotSuites } from './gate/slots.mjs';
 export { generateKeyFiles, insideGitTree } from './keys.mjs';
-export { parseArgs, run } from './main.mjs';
+export { parseArgs, reviewCheck, run } from './main.mjs';
+export { makeReviewDecision } from './review/decide.mjs';
+export {
+  compareSemver,
+  findPreviousEntry,
+  formatReasons,
+  reviewNeeded,
+  SENSITIVE,
+} from './review/needed.mjs';
+export {
+  loadReviewers,
+  loadReviewRecords,
+  parseReviewers,
+  parseReviewRecords,
+} from './review/records.mjs';
 export { defaultRunners } from './runners.mjs';
 export { signIndex } from './sign-index.mjs';
 export { verifyIndex } from './verify-index.mjs';
