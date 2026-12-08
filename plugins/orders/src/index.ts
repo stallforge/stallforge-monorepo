@@ -27,6 +27,7 @@ import {
   getOrderForStaff,
   getOrderNotificationView,
   listByCustomer,
+  listByEmailHash,
   listOrderChanges,
   refundOrderService,
   setFulfillmentState,
@@ -278,6 +279,9 @@ export const handlers = {
 
   async listByCustomerService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     return listByCustomer(ctx.sdk as unknown as OrdersSdk, input);
+  },
+  async listByEmailHashService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return listByEmailHash(ctx.sdk as unknown as OrdersSdk, input);
   },
 
   async claimGuestOrdersService(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {

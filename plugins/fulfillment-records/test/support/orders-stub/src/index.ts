@@ -110,6 +110,7 @@ export const handlers = {
       fulfillment_state: body.fulfillment_state ?? 'unfulfilled',
       currency: body.currency ?? 'USD',
       customer_id: body.customer_id ?? null,
+      email_hash: body.email_hash ?? null,
       lines: body.lines ?? [],
       changes: body.changes ?? [],
       change_count: typeof body.change_count === 'number' ? body.change_count : 0,
@@ -176,6 +177,35 @@ export const handlers = {
     const page = filtered.slice(start, start + limit);
     const next = start + limit < filtered.length ? String(page[page.length - 1]?.id ?? '') : null;
     return { items: page, next_cursor: next === '' ? null : next };
+  },
+
+  async listByEmailHash(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const emailHash = typeof input.email_hash === 'string' ? input.email_hash : '';
+    const rows = await listAll(ctx.sdk);
+    const matching = rows
+      .map((row) => payloadOf(row))
+      .filter((payload) => String(payload.email_hash ?? '') === emailHash);
+    for (const payload of matching) {
+      serviceError(payload, 'list_by_email_hash');
+    }
+    for (const row of rows) {
+      if (String(payloadOf(row).email_hash ?? '') === emailHash) {
+        recordCall(emailHash, 'list_by_email_hash', input);
+        break;
+      }
+    }
+    const limit = typeof input.limit === 'number' ? input.limit : 50;
+    let start = 0;
+    if (typeof input.cursor === 'string' && input.cursor !== '') {
+      const idx = matching.findIndex((item) => String(item.id) === input.cursor);
+      start = idx >= 0 ? idx + 1 : 0;
+    }
+    const page = matching.slice(start, start + limit);
+    const next = start + limit < matching.length ? String(page[page.length - 1]?.id ?? '') : null;
+    return {
+      items: page.map((item) => ({ id: item.id, ...item })),
+      next_cursor: next === '' ? null : next,
+    };
   },
 
   async listByCustomer(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {

@@ -51,21 +51,34 @@ export async function redactOrderRows(sdk: Sdk, orderId: string): Promise<void> 
   }
 }
 
-export async function onErasureRequested(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
-  const requestId = textOf(input.request_id, 'request_id');
-  const customerId = textOf(input.customer_id, 'customer_id');
+async function collectOrderIds(
+  ctx: PluginContext,
+  service: 'list_by_customer' | 'list_by_email_hash',
+  key: 'customer_id' | 'email_hash',
+  value: string,
+): Promise<string[]> {
   const orderIds: string[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < 200; page += 1) {
     const result = (await ctx.sdk.plugins.call({
       plugin: 'orders',
-      service: 'list_by_customer',
-      input: { customer_id: customerId, limit: 50, ...(cursor ? { cursor } : {}) },
+      service,
+      input: { [key]: value, limit: 50, ...(cursor ? { cursor } : {}) },
     })) as { items: Array<{ id: string }>; next_cursor: string | null };
     orderIds.push(...result.items.map((item) => item.id));
     cursor = result.next_cursor;
     if (cursor === null) break;
   }
+  return orderIds;
+}
+
+export async function onErasureRequested(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+  const requestId = textOf(input.request_id, 'request_id');
+  const customerId = textOf(input.customer_id, 'customer_id');
+  const emailHash = typeof input.email_hash === 'string' ? input.email_hash : null;
+  const byCustomer = await collectOrderIds(ctx, 'list_by_customer', 'customer_id', customerId);
+  const byHash = emailHash === null ? [] : await collectOrderIds(ctx, 'list_by_email_hash', 'email_hash', emailHash);
+  const orderIds = [...new Set([...byCustomer, ...byHash])];
   for (const orderId of orderIds) await redactOrderRows(ctx.sdk, orderId);
   await ctx.sdk.events.emit('privacy.erasure_completed', {
     request_id: requestId,

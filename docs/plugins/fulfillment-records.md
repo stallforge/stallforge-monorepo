@@ -50,7 +50,7 @@ Emits `order.canceled` and `order.refunded` with ids only. Audit entries hold id
 
 ## Anonymize Records On Erasure
 
-On `privacy.erasure_requested`, this plugin lists the customer's orders through orders `list_by_customer`, then redacts its own notes (body `[redacted]`, `redacted: true`), refund reasons (`null`), and fulfillment `provider_data` / `tracking_url` (`null`). Carrier and tracking number stay. Completion emits `privacy.erasure_completed` with `{ request_id, plugin: "fulfillment-records" }`. The pass is idempotent; errors propagate so the outbox can retry.
+On `privacy.erasure_requested`, this plugin lists the customer's orders through orders `list_by_customer` and, when the event carries `email_hash`, guest orders through `list_by_email_hash`, then redacts its own notes (body `[redacted]`, `redacted: true`), refund reasons (`null`), and fulfillment `provider_data` / `tracking_url` (`null`). Carrier and tracking number stay. Completion emits `privacy.erasure_completed` with `{ request_id, plugin: "fulfillment-records" }`. The pass is idempotent; errors propagate so the outbox can retry.
 
 ## Known Limits
 

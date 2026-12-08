@@ -10,6 +10,7 @@ import {
   getOrderForStaff,
   getOrderNotificationView,
   listByCustomer,
+  listByEmailHash,
   listOrderChanges,
   refundOrderService,
   setFulfillmentState,
@@ -1157,5 +1158,44 @@ describe('fulfillment and return state services', () => {
     for (const service of manifest.services as Array<{ handler: string }>) {
       assert.equal(routeHandlers.has(service.handler), false, `${service.handler} shared by route and service`);
     }
+  });
+});
+
+describe('list_by_email_hash', () => {
+  it('lists matching orders excluding drafts and refuses a bad hash', async () => {
+    const h = harness();
+    const guest = await seedOrder(h, {
+      customer_id: null,
+      email: 'guest.hash@example.com',
+      email_normalized: 'guest.hash@example.com',
+      email_hash: 'b'.repeat(64),
+      number: 'TEST-GH-1',
+      attempt_id: 'att-gh-1',
+    });
+    await seedOrder(h, {
+      customer_id: null,
+      email: 'guest.hash@example.com',
+      email_normalized: 'guest.hash@example.com',
+      email_hash: 'b'.repeat(64),
+      state: 'draft',
+      number: null,
+      placed_at: null,
+      attempt_id: 'draft:gh',
+    });
+    await seedOrder(h, {
+      customer_id: null,
+      email_hash: 'c'.repeat(64),
+      number: 'TEST-GH-2',
+      attempt_id: 'att-gh-2',
+    });
+    const page = (await listByEmailHash(h.sdk, { email_hash: 'b'.repeat(64) })) as {
+      items: Array<{ id: string }>;
+      next_cursor: string | null;
+    };
+    assert.deepEqual(
+      page.items.map((item) => item.id),
+      [guest.id],
+    );
+    await assert.rejects(listByEmailHash(h.sdk, { email_hash: 'not-a-hash' }), { code: 'bad_input' });
   });
 });

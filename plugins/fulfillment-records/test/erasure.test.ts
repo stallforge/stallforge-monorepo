@@ -154,3 +154,54 @@ test('erasure is idempotent and emits privacy.erasure_completed each time; empty
     );
   });
 });
+
+test('privacy.erasure_requested redacts guest orders matched by email_hash', async () => {
+  await withHost(async (host) => {
+    const hash = 'a'.repeat(64);
+    const owned = await seedOrder(host, {
+      quantity: 1,
+      customer_id: 'cus_hash',
+      id: 'ord_owned_hash',
+      email_hash: hash,
+    });
+    const guest = await seedOrder(host, {
+      quantity: 1,
+      customer_id: null,
+      id: 'ord_guest_hash',
+      email_hash: hash,
+    });
+    for (const order of [owned, guest]) {
+      await route(
+        host,
+        'POST',
+        `/orders/${order.id}/notes`,
+        { text: `note-${order.id}` },
+        { order_id: order.id },
+        { 'idempotency-key': `note-${order.id}` },
+      );
+      await route(
+        host,
+        'POST',
+        `/orders/${order.id}/refunds`,
+        { amount: '50', reason: `reason-${order.id}` },
+        { order_id: order.id },
+        { 'idempotency-key': `ref-${order.id}` },
+      );
+    }
+
+    await host.emitExternal('privacy.erasure_requested', {
+      request_id: 'req_guest_hash',
+      customer_id: 'cus_hash',
+      email_hash: hash,
+    });
+
+    for (const order of [owned, guest]) {
+      const notes = await route(host, 'GET', `/orders/${order.id}/notes`, null, { order_id: order.id });
+      const note = (notes.body as { items: Array<{ body: string; redacted: boolean }> }).items[0];
+      assert.equal(note?.body, '[redacted]');
+      assert.equal(note?.redacted, true);
+      const refunds = await route(host, 'GET', `/orders/${order.id}/refunds`, null, { order_id: order.id });
+      assert.equal((refunds.body as { items: Array<{ reason: string | null }> }).items[0]?.reason, null);
+    }
+  });
+});

@@ -1,6 +1,6 @@
 {
   "name": "@stallforge/fulfillment-records",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Core fulfillment records plugin (partial fulfillment, operator order actions, notes, timeline)",
   "license": "Apache-2.0",

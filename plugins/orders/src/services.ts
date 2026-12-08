@@ -169,6 +169,41 @@ export async function listByCustomer(sdk: OrdersSdk, input: Record<string, Plain
   };
 }
 
+const EMAIL_HASH_RE = /^[0-9a-f]{64}$/;
+
+export async function listByEmailHash(sdk: OrdersSdk, input: Record<string, Plain>): Promise<Plain> {
+  const body = bodyOf(input, ['email_hash', 'limit', 'cursor']);
+  const emailHash = requiredText(body, 'email_hash');
+  if (!EMAIL_HASH_RE.test(emailHash)) {
+    throw fail('bad_input', 'email_hash must be 64 lowercase hex characters');
+  }
+  let limit = 20;
+  if (body.limit !== undefined) {
+    if (typeof body.limit !== 'number' || !Number.isInteger(body.limit) || body.limit < 1 || body.limit > 50) {
+      throw fail('bad_input', 'limit must be 1 to 50');
+    }
+    limit = body.limit;
+  }
+  let cursor: string | null = null;
+  if (body.cursor !== undefined && body.cursor !== null) {
+    if (typeof body.cursor !== 'string' || body.cursor === '') {
+      throw fail('bad_input', 'cursor must be a non-empty string');
+    }
+    cursor = body.cursor;
+  }
+  const page = await sdk.data.list({
+    table: 'orders',
+    where: { email_hash: emailHash },
+    order_by: { column: 'id', direction: 'desc' },
+    limit,
+    cursor,
+  });
+  return {
+    items: page.items.filter((row) => text(row, 'state') !== 'draft').map(summaryOf),
+    next_cursor: page.next_cursor,
+  };
+}
+
 export async function getOrderForCustomer(sdk: OrdersSdk, input: Record<string, Plain>): Promise<Plain> {
   const body = bodyOf(input, ['customer_id', 'order_id']);
   const customerId = requiredText(body, 'customer_id');

@@ -39,6 +39,7 @@ export async function seedOrder(
     fulfillment_state: overrides.fulfillment_state ?? 'unfulfilled',
     currency: overrides.currency ?? 'USD',
     customer_id: overrides.customer_id ?? null,
+    email_hash: overrides.email_hash ?? null,
     lines: overrides.lines ?? [
       { id: lineId, variant_id: 'var_1', sku: 'SKU-1', title: 'Widget', quantity: overrides.quantity ?? 5 },
     ],

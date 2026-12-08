@@ -76,6 +76,7 @@ Dependent plugins that declare `orders` (`^0.2.0`) in `dependencies` and `plugin
 | Service | Input | Output | Behavior |
 | --- | --- | --- | --- |
 | `list_by_customer` | `{ customer_id, limit?, cursor? }` | `{ items, next_cursor }` | Lists customer orders newest first (`id` descending), excluding drafts (`limit` 1–50, default 20); reads `null` `discount_total` as `"0"` |
+| `list_by_email_hash` | `{ email_hash, limit?, cursor? }` | `{ items, next_cursor }` | Lists orders with that 64-character lowercase hex `email_hash` newest first, excluding drafts (`limit` 1–50, default 20); customer-safe summary fields only, no HTTP route |
 | `get_order_for_customer` | `{ customer_id, order_id }` | `{ order }` | Returns allow-listed summary, addresses, discount fields, and lines; throws `not_found` for missing, draft, or foreign orders |
 | `claim_guest_orders` | `{ customer_id, email }` | `{ claimed_count, order_ids }` | Requires active customer with `email_verified_at` and matching email (`forbidden` otherwise); claims matching guest non-draft orders through `applyOrderChange` |
 | `update_order_contact` | `{ order_id, customer_id?, actor, email?, ship_to?, billing_address? }` | `{ updated }` | Allows edits only when `state` is `pending` or `open` and `fulfillment_state` is `unfulfilled` (`conflict` `order_not_editable`); validates addresses via `customers`, rejects shipping country changes (`country_change_not_supported`), and records only field names in `order_changes` |
