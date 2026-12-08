@@ -4,6 +4,7 @@ import { defineRoute } from '../http/route.mjs';
 export const SETUP_STAGE_PATHS = Object.freeze([
   '/health/live',
   '/health/ready',
+  '/api/admin/probe',
   '/setup',
   '/api/setup/admin',
   '/api/auth/sign-in',
