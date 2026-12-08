@@ -1,0 +1,30 @@
+{
+  "name": "@stallforge/design-tokens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Design tokens as CSS custom properties (--ds-*) for the admin and the starter storefront",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "exports": {
+    "./tokens.css": "./tokens.css",
+    "./theme.css": "./theme.css",
+    "./contrast": "./src/contrast.mjs"
+  },
+  "files": [
+    "tokens.css",
+    "theme.css",
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "check:logical": "node tools/check-logical-css.mjs ."
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stallforge/stallforge-monorepo.git",
+    "directory": "packages/design-tokens"
+  }
+}

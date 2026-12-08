@@ -28,6 +28,7 @@ const result = await build({
         'react-dom': path.join(root, 'vendor/react-dom.ts'),
         'react-dom-client': path.join(root, 'vendor/react-dom-client.ts'),
         'react-jsx-runtime': path.join(root, 'vendor/react-jsx-runtime.ts'),
+        'admin-kit': path.join(root, 'vendor/admin-kit.ts'),
       },
       formats: ['es'],
     },
@@ -35,6 +36,12 @@ const result = await build({
       output: {
         entryFileNames: '[name].[hash].js',
         chunkFileNames: 'chunk-[name].[hash].js',
+        // One shared chunk for React and Base UI so the import map entries share a single
+        // React runtime (the acceptance check greps for react.transitional.element).
+        manualChunks(id) {
+          if (id.includes(`${path.sep}node_modules${path.sep}`)) return 'shared';
+          return undefined;
+        },
       },
     },
   },
@@ -44,8 +51,8 @@ const outputs = Array.isArray(result) ? result : [result];
 const entries = outputs
   .flatMap((output) => output.output ?? [])
   .filter((chunk) => chunk.type === 'chunk' && chunk.isEntry);
-if (entries.length < 4) {
-  throw new Error(`vendor build expected 4 entries, got ${entries.length}`);
+if (entries.length < 5) {
+  throw new Error(`vendor build expected 5 entries, got ${entries.length}`);
 }
 
 // Vite already wrote dist/vendor/.vite/manifest.json when manifest: true.

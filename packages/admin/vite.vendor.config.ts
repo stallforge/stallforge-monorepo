@@ -17,6 +17,7 @@ export default defineConfig({
         'react-dom': path.resolve('vendor/react-dom.ts'),
         'react-dom-client': path.resolve('vendor/react-dom-client.ts'),
         'react-jsx-runtime': path.resolve('vendor/react-jsx-runtime.ts'),
+        'admin-kit': path.resolve('vendor/admin-kit.ts'),
       },
       formats: ['es'],
     },
@@ -24,6 +25,10 @@ export default defineConfig({
       output: {
         entryFileNames: '[name].[hash].js',
         chunkFileNames: 'chunk-[name].[hash].js',
+        manualChunks(id) {
+          if (id.includes(`${path.sep}node_modules${path.sep}`)) return 'shared';
+          return undefined;
+        },
       },
     },
   },

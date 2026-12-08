@@ -1,0 +1,196 @@
+:root {
+  --ds-bg: #ffffff;
+  --ds-bg-panel: #f5f5f3;
+  --ds-bg-hover: #ebebe8;
+  --ds-bg-raised: #ffffff;
+  --ds-text: #1a1a19;
+  --ds-text-muted: #52524d;
+  --ds-text-subtle: #64645e;
+  --ds-border: #dededa;
+  --ds-border-control: #7e7e78;
+  --ds-accent-base: #245b8a;
+  --ds-accent: #245b8a;
+  --ds-accent-hover: #1e4d78;
+  --ds-accent-pressed: #184060;
+  --ds-on-accent: #ffffff;
+  --ds-accent-text: #1f5280;
+  --ds-accent-tint: #e4eef7;
+  --ds-focus: #1f5280;
+  --ds-success: #17663a;
+  --ds-success-bg: #e6f4ea;
+  --ds-success-border: #9ccfaf;
+  --ds-warning: #7a4b00;
+  --ds-warning-bg: #fff1d6;
+  --ds-warning-border: #e3c27a;
+  --ds-danger: #b3261e;
+  --ds-danger-bg: #fdecea;
+  --ds-danger-border: #e8a8a3;
+  --ds-danger-fill: #b3261e;
+  --ds-danger-fill-hover: #9b1f18;
+  --ds-on-danger: #ffffff;
+  --ds-scrim: rgb(0 0 0 / 0.45);
+  --ds-shadow-1: 0 4px 12px rgb(26 26 25 / 0.1), 0 1px 3px rgb(26 26 25 / 0.08);
+  --ds-shadow-2: 0 16px 40px rgb(26 26 25 / 0.18), 0 2px 6px rgb(26 26 25 / 0.1);
+  --ds-space-1: 0.25rem;
+  --ds-space-2: 0.5rem;
+  --ds-space-3: 0.75rem;
+  --ds-space-4: 1rem;
+  --ds-space-5: 1.5rem;
+  --ds-space-6: 2rem;
+  --ds-space-7: 3rem;
+  --ds-space-8: 4rem;
+  --ds-size-target-min: 1.5rem;
+  --ds-size-control: 1.75rem;
+  --ds-size-row: 2rem;
+  --ds-size-target-touch: 2.75rem;
+  --ds-size-topbar: 3rem;
+  --ds-size-sidebar: 15rem;
+  --ds-size-rail: 3.5rem;
+  --ds-size-form-max: 45rem;
+  --ds-size-wrap: 75rem;
+  --ds-radius-1: 0.25rem;
+  --ds-radius-2: 0.5rem;
+  --ds-radius-3: 0.75rem;
+  --ds-radius-pill: 9999px;
+  --ds-duration-1: 100ms;
+  --ds-duration-2: 160ms;
+  --ds-duration-3: 240ms;
+  --ds-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ds-z-nav: 10;
+  --ds-z-header: 20;
+  --ds-z-popover: 40;
+  --ds-z-dialog: 50;
+  --ds-z-toast: 60;
+  --ds-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --ds-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --ds-font-display: var(--ds-font-sans);
+  --ds-text-meta-size: 0.75rem;
+  --ds-text-meta: 400 var(--ds-text-meta-size) / 1.5 var(--ds-font-sans);
+  --ds-text-body-size: 0.875rem;
+  --ds-text-body: 400 var(--ds-text-body-size) / 1.5 var(--ds-font-sans);
+  --ds-text-label-size: 0.875rem;
+  --ds-text-label: 600 var(--ds-text-label-size) / 1.5 var(--ds-font-sans);
+  --ds-text-heading-size: 1rem;
+  --ds-text-heading: 600 var(--ds-text-heading-size) / 1.2 var(--ds-font-sans);
+  --ds-text-display-size: 1.25rem;
+  --ds-text-display: 600 var(--ds-text-display-size) / 1.2 var(--ds-font-display);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --ds-bg: #121211;
+  --ds-bg-panel: #1a1a19;
+  --ds-bg-hover: #262625;
+  --ds-bg-raised: #222221;
+  --ds-text: #ececea;
+  --ds-text-muted: #adada7;
+  --ds-text-subtle: #92928c;
+  --ds-border: #2e2e2c;
+  --ds-border-control: #747470;
+  --ds-accent: #5b9bd5;
+  --ds-accent-hover: #7db0de;
+  --ds-accent-pressed: #9cc5ea;
+  --ds-on-accent: #0b1a28;
+  --ds-accent-text: #8dbbe8;
+  --ds-accent-tint: #16293b;
+  --ds-focus: #8dbbe8;
+  --ds-success: #5cc98a;
+  --ds-success-bg: #12301f;
+  --ds-success-border: #2c6b47;
+  --ds-warning: #e8b04a;
+  --ds-warning-bg: #33260a;
+  --ds-warning-border: #6b5420;
+  --ds-danger: #f2877f;
+  --ds-danger-bg: #3a1613;
+  --ds-danger-border: #7a302b;
+  --ds-danger-fill: #e5534b;
+  --ds-danger-fill-hover: #ee6a63;
+  --ds-on-danger: #140605;
+  --ds-scrim: rgb(0 0 0 / 0.6);
+  --ds-shadow-1: 0 8px 24px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
+  --ds-shadow-2: 0 24px 56px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ds-bg: #121211;
+    --ds-bg-panel: #1a1a19;
+    --ds-bg-hover: #262625;
+    --ds-bg-raised: #222221;
+    --ds-text: #ececea;
+    --ds-text-muted: #adada7;
+    --ds-text-subtle: #92928c;
+    --ds-border: #2e2e2c;
+    --ds-border-control: #747470;
+    --ds-accent: #5b9bd5;
+    --ds-accent-hover: #7db0de;
+    --ds-accent-pressed: #9cc5ea;
+    --ds-on-accent: #0b1a28;
+    --ds-accent-text: #8dbbe8;
+    --ds-accent-tint: #16293b;
+    --ds-focus: #8dbbe8;
+    --ds-success: #5cc98a;
+    --ds-success-bg: #12301f;
+    --ds-success-border: #2c6b47;
+    --ds-warning: #e8b04a;
+    --ds-warning-bg: #33260a;
+    --ds-warning-border: #6b5420;
+    --ds-danger: #f2877f;
+    --ds-danger-bg: #3a1613;
+    --ds-danger-border: #7a302b;
+    --ds-danger-fill: #e5534b;
+    --ds-danger-fill-hover: #ee6a63;
+    --ds-on-danger: #140605;
+    --ds-scrim: rgb(0 0 0 / 0.6);
+    --ds-shadow-1: 0 8px 24px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
+    --ds-shadow-2: 0 24px 56px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4);
+    color-scheme: dark;
+  }
+}
+
+[data-surface="storefront"] {
+  --ds-bg: #fbf8f3;
+  --ds-bg-panel: #f3eee6;
+  --ds-bg-hover: #eae3d8;
+  --ds-bg-raised: #ffffff;
+  --ds-text: #231f1a;
+  --ds-text-muted: #5b5348;
+  --ds-text-subtle: #6a6155;
+  --ds-border: #e2dacd;
+  --ds-border-control: #877e70;
+}
+
+[data-surface="storefront"][data-theme="dark"] {
+  --ds-bg: #171410;
+  --ds-bg-panel: #1f1b16;
+  --ds-bg-hover: #2b261f;
+  --ds-bg-raised: #272219;
+  --ds-text: #f1ece4;
+  --ds-text-muted: #bdb3a5;
+  --ds-text-subtle: #9a9082;
+  --ds-border: #35302a;
+  --ds-border-control: #7a7165;
+}
+
+@supports (color: oklch(from red l c h)) {
+  [data-accent="custom"] {
+    --ds-accent: oklch(from var(--ds-accent-base) min(l, 0.55) c h);
+    --ds-accent-hover: oklch(from var(--ds-accent-base) min(l, 0.48) c h);
+    --ds-accent-pressed: oklch(from var(--ds-accent-base) min(l, 0.4) c h);
+    --ds-accent-text: oklch(from var(--ds-accent-base) min(l, 0.48) c h);
+    --ds-accent-tint: oklch(from var(--ds-accent-base) 0.95 0.03 h);
+    --ds-focus: oklch(from var(--ds-accent-base) min(l, 0.48) c h);
+    --ds-on-accent: #ffffff;
+  }
+
+  [data-theme="dark"][data-accent="custom"] {
+    --ds-accent: oklch(from var(--ds-accent-base) max(l, 0.68) c h);
+    --ds-accent-hover: oklch(from var(--ds-accent-base) max(l, 0.74) c h);
+    --ds-accent-pressed: oklch(from var(--ds-accent-base) max(l, 0.8) c h);
+    --ds-accent-text: oklch(from var(--ds-accent-base) max(l, 0.78) c h);
+    --ds-accent-tint: oklch(from var(--ds-accent-base) 0.24 0.03 h);
+    --ds-focus: oklch(from var(--ds-accent-base) max(l, 0.78) c h);
+    --ds-on-accent: #0b1a28;
+  }
+}

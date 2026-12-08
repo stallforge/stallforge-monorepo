@@ -7,6 +7,7 @@ const IMPORT_KEYS = Object.freeze({
   'react-dom': 'react-dom',
   'react-dom-client': 'react-dom/client',
   'react-jsx-runtime': 'react/jsx-runtime',
+  'admin-kit': 'admin-kit',
 });
 
 /**

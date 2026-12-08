@@ -92,6 +92,14 @@
       "formatter": {
         "enabled": false
       }
+    },
+    {
+      "includes": ["packages/design-tokens/theme.css", "packages/admin/src/**/*.css"],
+      "css": {
+        "parser": {
+          "tailwindDirectives": true
+        }
+      }
     }
   ],
   "assist": {

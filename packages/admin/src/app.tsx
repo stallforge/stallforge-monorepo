@@ -1,3 +1,4 @@
+import { Button } from 'admin-kit';
 import { type FormEvent, useEffect, useState } from 'react';
 import { ApiError, createApi } from './lib/api.ts';
 import { loadConfig } from './lib/config.ts';
@@ -136,7 +137,9 @@ export function App() {
           required
         />
       </label>
-      <button type="submit">Sign in</button>
+      <Button type="submit" variant="primary">
+        Sign in
+      </Button>
     </form>
   );
 }

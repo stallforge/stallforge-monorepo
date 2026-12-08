@@ -1,0 +1,85 @@
+@layer components {
+  .ds-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--ds-space-2);
+    min-block-size: var(--ds-size-control);
+    padding-block: 0;
+    padding-inline: var(--ds-space-3);
+    font: var(--ds-text-label);
+    color: var(--ds-text);
+    background: var(--ds-bg);
+    border: 1px solid var(--ds-border-control);
+    border-radius: var(--ds-radius-1);
+    cursor: pointer;
+    transition:
+      background-color var(--ds-duration-1) var(--ds-ease),
+      border-color var(--ds-duration-1) var(--ds-ease);
+  }
+
+  .ds-button[data-shape="icon"] {
+    inline-size: var(--ds-size-control);
+    padding-inline: 0;
+  }
+
+  .ds-button:focus-visible {
+    outline: 2px solid var(--ds-focus);
+    outline-offset: 2px;
+  }
+
+  .ds-button:hover:not([data-disabled]) {
+    background: var(--ds-bg-hover);
+  }
+
+  .ds-button[data-variant="primary"] {
+    color: var(--ds-on-accent);
+    background: var(--ds-accent);
+    border-color: var(--ds-accent);
+  }
+
+  .ds-button[data-variant="primary"]:hover:not([data-disabled]) {
+    background: var(--ds-accent-hover);
+    border-color: var(--ds-accent-hover);
+  }
+
+  .ds-button[data-variant="ghost"] {
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .ds-button[data-variant="danger"] {
+    color: var(--ds-on-danger);
+    background: var(--ds-danger-fill);
+    border-color: var(--ds-danger-fill);
+  }
+
+  .ds-button[data-variant="danger"]:hover:not([data-disabled]) {
+    background: var(--ds-danger-fill-hover);
+  }
+
+  .ds-button[data-disabled] {
+    color: var(--ds-text-subtle);
+    background: var(--ds-bg-hover);
+    border-color: transparent;
+    cursor: not-allowed;
+  }
+
+  @media (pointer: coarse) {
+    .ds-button {
+      min-block-size: var(--ds-size-target-touch);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .ds-button:focus-visible {
+      outline-color: Highlight;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ds-button {
+      transition-duration: 0.01ms;
+    }
+  }
+}

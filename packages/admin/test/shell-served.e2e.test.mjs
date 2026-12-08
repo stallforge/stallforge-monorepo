@@ -85,4 +85,25 @@ test('built admin shell is served under the strict policy with bearer sign-in', 
   const vendor = await h.call('GET', reactUrl.startsWith('/') ? reactUrl : `/admin/${reactPath}`);
   assert.equal(vendor.status, 200, await vendor.clone().text());
   assert.match(vendor.headers.get('cache-control') ?? '', /immutable/);
+
+  assert.ok(importMap.imports['admin-kit'], 'the import map names admin-kit');
+  const kitUrl = importMap.imports['admin-kit'];
+  const kitPath = kitUrl.replace(/^\/admin\//, '');
+  assert.ok(fs.existsSync(path.join(distDir, kitPath)), 'the kit file is in dist/vendor');
+
+  const css = fs
+    .readdirSync(path.join(distDir, 'assets'))
+    .filter((name) => name.endsWith('.css'))
+    .map((name) => fs.readFileSync(path.join(distDir, 'assets', name), 'utf8'))
+    .join('');
+  assert.match(css, /--ds-accent/);
+
+  const withReact = fs
+    .readdirSync(path.join(distDir, 'vendor'))
+    .filter((name) => name.endsWith('.js'))
+    .filter((name) =>
+      fs.readFileSync(path.join(distDir, 'vendor', name), 'utf8').includes('react.transitional.element'),
+    );
+  assert.equal(withReact.length, 1, 'exactly one chunk holds React');
+  assert.equal(/<style[\s>]/i.test(html), false);
 });
