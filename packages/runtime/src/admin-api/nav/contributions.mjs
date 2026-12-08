@@ -14,7 +14,8 @@ function warnOnce(seen, key, log, message, fields) {
   if (log && typeof log.warn === 'function') log.warn(message, fields);
 }
 
-function routeFor(attachTo, plugin, id) {
+function routeFor(attachTo, plugin, id, kind) {
+  if (kind === 'module') return `/modules/${plugin}/${id}`;
   if (NAV_GROUPS[attachTo]) return NAV_GROUPS[attachTo].route(plugin, id);
   if (PAGE_ROUTE[attachTo]) return PAGE_ROUTE[attachTo](plugin, id);
   return null;
@@ -39,9 +40,19 @@ function sortItems(list) {
  *   disabled: Set<string> | Iterable<string>,
  *   points: Map<string, { id: string, accepts?: string[], group?: string }> | object,
  *   log?: { warn?: Function },
+ *   moduleIndex?: { describe: (plugin: string, id: string) => { sha256: string, size: number } | null } | null,
  * }} input
  */
-export async function collectContributions({ plugins, manifestOf, can, hasFeature, disabled, points, log }) {
+export async function collectContributions({
+  plugins,
+  manifestOf,
+  can,
+  hasFeature,
+  disabled,
+  points,
+  log,
+  moduleIndex = null,
+}) {
   const pointMap =
     points instanceof Map
       ? points
@@ -103,6 +114,7 @@ export async function collectContributions({ plugins, manifestOf, can, hasFeatur
       if (!(await can(entry.permission))) continue;
 
       const order = Number.isInteger(entry.order) ? entry.order : 0;
+      /** @type {Record<string, unknown>} */
       const item = {
         id: contribId,
         plugin: plugin.name,
@@ -114,7 +126,12 @@ export async function collectContributions({ plugins, manifestOf, can, hasFeatur
         ...(entry.feature ? { feature: entry.feature } : {}),
         ...(entry.kind === 'screen' ? { screen_id: entry.id } : {}),
       };
-      const route = routeFor(attachTo, plugin.name, entry.id);
+      if (entry.kind === 'module' && moduleIndex && typeof moduleIndex.describe === 'function') {
+        const described = moduleIndex.describe(plugin.name, entry.id);
+        if (described === null) continue;
+        item.module = { sha256: described.sha256, size: described.size };
+      }
+      const route = routeFor(attachTo, plugin.name, entry.id, entry.kind);
       if (route !== null) item.route = route;
 
       if (attachTo === 'nav.sell') groups.sell.push(item);

@@ -4,6 +4,8 @@ import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MODULE_BYTES } from '#contracts/admin/limits';
+import { createModuleIndex } from '../admin/module-index.mjs';
 import { createEdgeChain } from '../admin-api/edge.mjs';
 import { createAdminApiRoutes } from '../admin-api/index.mjs';
 import { ACTOR_TYPES, createAudit } from '../audit/audit.mjs';
@@ -76,6 +78,46 @@ const KERNEL_POLICIES = Object.freeze(['plugin:install', 'system:migrate']);
 
 function defaultAdminDir() {
   return fileURLToPath(new URL('../../admin', import.meta.url));
+}
+
+function pluginsForModuleIndex(loader) {
+  const api = loader?.core ?? loader;
+  if (!api || typeof api.list !== 'function') return [];
+  const out = [];
+  for (const view of api.list()) {
+    const manifest = api.manifestOf?.(view.name) ?? null;
+    const bundle = api.bundleOf?.(view.name) ?? null;
+    if (manifest == null || bundle?.dir == null) continue;
+    out.push({
+      name: view.name,
+      trust: view.trust,
+      enabled: view.state === 'active',
+      dir: bundle.dir,
+      manifest,
+    });
+  }
+  return out;
+}
+
+function createLiveModuleIndex(getLoader) {
+  const index = createModuleIndex({
+    getPlugins: () => pluginsForModuleIndex(getLoader()),
+    // An unreviewed plugin that is active already passed the instance gate when it loaded.
+    getAllowUnreviewed: () => true,
+    maxBytes: MODULE_BYTES,
+  });
+  return {
+    rebuild: () => index.rebuild(),
+    problems: () => index.problems(),
+    find(plugin, hash) {
+      index.rebuild();
+      return index.find(plugin, hash);
+    },
+    describe(plugin, id) {
+      index.rebuild();
+      return index.describe(plugin, id);
+    },
+  };
 }
 
 export async function createKernel(options = {}) {
@@ -496,6 +538,7 @@ export async function createKernel(options = {}) {
         tenancy,
         adminDir,
         adminApiBase: '',
+        moduleIndex: createLiveModuleIndex(() => loader),
       };
       const { wrapFetch } = await createEdgeChain(() => adminServices);
       dispatchFetch = wrapFetch((request, env) => layer.fetch(request, env));

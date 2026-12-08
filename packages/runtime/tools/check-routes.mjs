@@ -62,9 +62,12 @@ export async function checkRoutes(root) {
       if (
         typeof route.policy?.reason === 'string' &&
         route.policy.reason.startsWith('static:') &&
-        file !== 'src/admin-api/static.routes.mjs'
+        file !== 'src/admin-api/static.routes.mjs' &&
+        file !== 'src/admin-api/static-modules.routes.mjs'
       ) {
-        violations.push(`${file}: ${route.id} uses a static: public reason outside src/admin-api/static.routes.mjs`);
+        violations.push(
+          `${file}: ${route.id} uses a static: public reason outside src/admin-api/static.routes.mjs and src/admin-api/static-modules.routes.mjs`,
+        );
       }
       if (seen.has(route.id)) violations.push(`${file}: ${route.id} is also declared in ${seen.get(route.id)}`);
       seen.set(route.id, file);

@@ -1,0 +1,21 @@
+{
+  "manifest_version": 0,
+  "name": "admin-module-plugin",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "example",
+  "sdk": "^0.4.0",
+  "entry": "index.mjs",
+  "capabilities": [],
+  "policies": [{ "resource": "hello", "operations": ["read"] }],
+  "admin": [
+    {
+      "id": "hello",
+      "module": "admin/modules/hello.mjs",
+      "attach_to": "plugin.pages",
+      "permission": "hello:read",
+      "title_key": "hello.title"
+    }
+  ],
+  "translations": { "en": "admin/locales/en.json" }
+}

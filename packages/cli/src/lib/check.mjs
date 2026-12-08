@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { describeProblems, validateAdminModules } from '#contracts/admin/module-validate';
 import { scan } from '#sdk/scan';
 import { BUNDLER, BUNDLER_PIN, BUNDLER_VERSION, buildBundle } from './build.mjs';
 import { sha256 } from './bundle.mjs';
@@ -101,5 +102,9 @@ export async function checkPlugin(dir, { builds = 1 } = {}) {
   result.errors.push(...scanned.errors);
   result.warnings.push(...scanned.warnings);
   result.used = scanned.used;
+  const moduleProblems = validateAdminModules({ manifest: read.manifest, dir });
+  for (const line of describeProblems(moduleProblems)) {
+    result.errors.push(`${read.name}: ${line}`);
+  }
   return result;
 }

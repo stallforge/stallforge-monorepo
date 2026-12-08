@@ -12,6 +12,7 @@ import { checkImagePin } from '../kernel/image-pins.mjs';
 import { silentLogger } from '../obs/log.mjs';
 import { CORE_POLICIES } from '../rbac/policies.mjs';
 import { importSecretsFromEnv } from '../secrets/env-import.mjs';
+import { validateAdminModules } from './admin-modules.mjs';
 import { checkSdkRange, readBundle, readManifest, scanBundle } from './bundle.mjs';
 import { createInstances, createTimeoutGuard } from './instance.mjs';
 import { readPluginList } from './list.mjs';
@@ -227,6 +228,17 @@ export function createPluginBoot(options) {
           'policy_undeclared',
           `route ${route.method} ${route.path} names the policy ${route.policy}, which neither the manifest nor the core declares`,
         );
+      }
+    }
+    // A bad module skips that entry only; it never refuses the whole plugin.
+    if (entry.dir) {
+      for (const problem of validateAdminModules({ manifest, dir: entry.dir })) {
+        log.warn('plugin_admin_module', {
+          plugin: entry.name,
+          id: problem.id,
+          code: problem.code,
+          message: problem.message,
+        });
       }
     }
     Object.assign(record, {

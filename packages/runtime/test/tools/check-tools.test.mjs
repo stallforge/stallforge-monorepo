@@ -61,6 +61,12 @@ test('route check: the real tree passes; a missing policy, hidden declaration, b
   );
 });
 
+test('a static reason in another file fails the route check', async () => {
+  const staticElsewhere = `import { defineRoute } from '${routeModule}';\nexport const routes = [defineRoute({ method: 'GET', path: '/x/static', stages: ['system'], policy: { public: true, reason: 'static: content-addressed thing elsewhere' }, handler: async () => undefined })];\n`;
+  const result = await checkRoutes(tree({ 'src/admin-api/other.routes.mjs': staticElsewhere }));
+  assert.ok(result.violations.some((v) => /static: public reason outside/.test(v)));
+});
+
 test('boundary check: the real tree passes; router, adapter, subpaths, direct calls and helpers are refused; comments are ignored', () => {
   assert.deepEqual(checkBoundaries(runtimeRoot).violations, []);
   assert.equal(

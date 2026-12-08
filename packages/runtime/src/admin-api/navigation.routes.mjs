@@ -103,6 +103,7 @@ export function createRoutes(get) {
             disabled: await readDisabled(services),
             points: POINT_MAP,
             log: services.logger,
+            moduleIndex: services.moduleIndex ?? null,
           });
           pluginGroups = collected.groups;
           contributions = collected.contributions;
