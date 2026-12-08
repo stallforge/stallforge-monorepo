@@ -9,6 +9,7 @@ import { readSurface, sha256File, writeSurface } from './lib/surface.mjs';
 export const CONTRACT_PATTERNS = [
   'schemas/*.json',
   'slots.json',
+  'extension-points.json',
   'error-codes.json',
   'event-catalog.json',
   'specs/*.md',

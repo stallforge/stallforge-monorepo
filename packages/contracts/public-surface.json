@@ -16,6 +16,13 @@
       "stability": "stable"
     },
     {
+      "id": "file:extension-points.json",
+      "kind": "contract-file",
+      "path": "extension-points.json",
+      "signature_hash": "301c5c01778748d0111a6890a9dcb765f4fe3f610a0d23c8b7e63dd621e7c228",
+      "stability": "experimental"
+    },
+    {
       "id": "file:schemas/api-conventions.schema.json",
       "kind": "contract-file",
       "path": "schemas/api-conventions.schema.json",
