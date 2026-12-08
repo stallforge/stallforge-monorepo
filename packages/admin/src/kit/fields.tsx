@@ -114,10 +114,13 @@ export type InputProps = {
   value?: string;
   defaultValue?: string;
   onChange?: (value: string) => void;
-  type?: 'text' | 'email' | 'search' | 'url' | 'tel';
+  type?: 'text' | 'email' | 'search' | 'url' | 'tel' | 'password';
   disabled?: boolean;
+  readOnly?: boolean;
   placeholder?: string;
   autoComplete?: string;
+  spellCheck?: boolean;
+  'aria-label'?: string;
 };
 
 export function Input({ onChange, ...rest }: InputProps) {

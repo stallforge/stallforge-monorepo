@@ -28,6 +28,7 @@ export const CORE_ROUTES: readonly RouteDef[] = [
   { id: 'core.home', pattern: '/', titleKey: 'nav.home' },
   { id: 'core.plugins', pattern: '/platform/plugins', permission: 'plugin:read', titleKey: 'nav.platform.plugins' },
   { id: 'core.users', pattern: '/platform/users', permission: 'actor:read', titleKey: 'nav.platform.users' },
+  { id: 'core.roles', pattern: '/platform/roles', permission: 'role:read', titleKey: 'nav.platform.roles' },
   { id: 'core.settings', pattern: '/platform/settings', permission: 'setting:read', titleKey: 'nav.platform.settings' },
   { id: 'core.jobs', pattern: '/platform/jobs', permission: 'job:read', titleKey: 'nav.platform.jobs' },
   { id: 'core.audit', pattern: '/platform/audit', permission: 'audit:read', titleKey: 'nav.platform.audit' },

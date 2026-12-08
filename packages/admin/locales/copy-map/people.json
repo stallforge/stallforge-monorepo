@@ -1,0 +1,75 @@
+{
+  "count": 32,
+  "map": {
+    "rl_nav": "nav.platform.roles",
+    "rl_x01": "roles.page_body",
+    "rl_x02": "roles.open_users",
+    "rl_x03": "roles.search_placeholder",
+    "rl_x04": "roles.search_label",
+    "rl_x05": ["roles.empty_title", "roles.empty_body"],
+    "rl_x06": "roles.table_scroll",
+    "rl_x07": "roles.results",
+    "rl_x08": ["roles.col_name", "roles.col_users", "roles.col_mfa", "roles.col_actions"],
+    "rl_x09": "roles.system_badge",
+    "rl_x10": ["roles.mfa_required", "roles.mfa_optional"],
+    "rl_x11": ["roles.can_delete", "roles.locked_row"],
+    "rl_x12": "roles.edit_title",
+    "rl_x13": ["roles.self_lockout_title", "roles.self_lockout"],
+    "rl_x14": ["roles.field_name", "roles.field_description"],
+    "rl_x15": ["roles.require_mfa", "roles.require_mfa_help"],
+    "rl_x16": "roles.matrix_label",
+    "rl_x17": "roles.group_empty",
+    "rl_x18": "roles.cell_label",
+    "rl_x19": "roles.cell_platform_only",
+    "rl_x20": ["roles.save", "roles.discard"],
+    "rl_x21": "users.open_roles",
+    "rl_x22": [
+      "users.search_label",
+      "users.status_label",
+      "users.status_all",
+      "users.status_active",
+      "users.status_disabled"
+    ],
+    "rl_x23": ["users.table_scroll", "users.results"],
+    "rl_x24": [
+      "users.col_name",
+      "users.col_email",
+      "users.col_roles",
+      "users.col_mfa",
+      "users.col_last_sign_in",
+      "users.col_status",
+      "users.col_actions"
+    ],
+    "rl_x25": ["users.no_email", "users.never_signed_in"],
+    "rl_x26": ["users.mfa_enabled", "users.mfa_required_not_enrolled", "users.mfa_off"],
+    "rl_x27": ["users.actions", "users.row_menu", "users.deactivate", "users.reactivate", "users.end_sessions"],
+    "rl_x28": [
+      "users.deactivate_title",
+      "users.deactivate_body",
+      "users.reactivate_title",
+      "users.reactivate_body",
+      "users.end_sessions_title",
+      "users.end_sessions_body",
+      "users.confirm",
+      "users.cancel"
+    ],
+    "rl_x29": "users.sessions_revoked",
+    "rl_x30": [
+      "users.create_title",
+      "users.create_body",
+      "users.create_submit",
+      "users.field_name",
+      "users.field_email",
+      "users.field_role",
+      "users.role_none"
+    ],
+    "rl_x31": [
+      "users.otp_title",
+      "users.otp_body",
+      "users.otp_label",
+      "users.otp_copy",
+      "users.otp_copied",
+      "users.otp_done"
+    ]
+  }
+}
