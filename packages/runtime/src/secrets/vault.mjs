@@ -97,6 +97,14 @@ export function createVault({ keyring, newId = defaultNewId, now = nowIso }) {
       return (await tx.run('DELETE FROM secrets WHERE owner = ? AND name = ?', [owner, name])).changes > 0;
     },
 
+    /** Deletes every secret owned by a plugin. Returns how many rows were removed. Never returns values. */
+    async removeByOwner(tx, owner) {
+      if (typeof owner !== 'string' || owner.length === 0) {
+        throw new VaultError('bad_input', 'owner is required');
+      }
+      return Number((await tx.run('DELETE FROM secrets WHERE owner = ?', [owner])).changes ?? 0);
+    },
+
     // Metadata only, never plaintext or ciphertext.
     async list(reader, { owner } = {}) {
       const rows = owner

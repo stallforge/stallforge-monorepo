@@ -106,7 +106,7 @@ export function entryFromPluginDir(dir, overrides = {}, authorKey = null) {
     network_domains: [...(manifest.network?.domains ?? [])],
     payment_origins: manifest.payment_origins ?? { script: [], frame: [], connect: [] },
     dependencies: (manifest.dependencies ?? []).map((dep) => ({
-      name: dep.plugin ?? dep.name,
+      plugin: dep.plugin ?? dep.name,
       range: dep.range ?? dep.version,
     })),
     bundle: { sha256: bundleSha, bytes: bundleBytes },

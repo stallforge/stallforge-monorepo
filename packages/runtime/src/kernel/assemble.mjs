@@ -49,13 +49,17 @@ import { createReadiness } from '../obs/readiness.mjs';
 import { createActivation } from '../plugin-admin/activation.mjs';
 import { createActivationRoutes } from '../plugin-admin/activation.routes.mjs';
 import { createRbac } from '../rbac/index.mjs';
+import { createDetachManager } from '../registry/detach.mjs';
 import { createGuardedFetch } from '../registry/guarded-fetch.mjs';
 import { createRegistryHousekeeping } from '../registry/housekeeping.mjs';
 import { createInstaller } from '../registry/install.mjs';
+import { createInstalledList } from '../registry/installed.mjs';
 import { createInstalls } from '../registry/installs.mjs';
+import { createRemoveData } from '../registry/remove-data.mjs';
 import { loadRootKeys } from '../registry/root.mjs';
 import { createRegistryService } from '../registry/service.mjs';
 import { createSweeps } from '../registry/sweeps.mjs';
+import { createUpgradeManager } from '../registry/upgrade.mjs';
 import { createUploadService } from '../registry/upload.mjs';
 import { isFirstInstall, resolveKeyring } from '../secrets/keyring.mjs';
 import { createVault } from '../secrets/vault.mjs';
@@ -486,6 +490,14 @@ export async function createKernel(options = {}) {
     let installer = null;
     /** @type {ReturnType<typeof createUploadService> | null} */
     let upload = null;
+    /** @type {ReturnType<typeof createUpgradeManager> | null} */
+    let upgrade = null;
+    /** @type {ReturnType<typeof createDetachManager> | null} */
+    let detach = null;
+    /** @type {ReturnType<typeof createRemoveData> | null} */
+    let removeData = null;
+    /** @type {ReturnType<typeof createInstalledList> | null} */
+    let installed = null;
     const installs = createInstalls({ store, clock });
     /** @type {ReturnType<typeof createMaintenance> | null} */
     let maintenance = null;
@@ -558,6 +570,18 @@ export async function createKernel(options = {}) {
         },
         get upload() {
           return upload;
+        },
+        get upgrade() {
+          return upgrade;
+        },
+        get detach() {
+          return detach;
+        },
+        get removeData() {
+          return removeData;
+        },
+        get installed() {
+          return installed;
         },
         manifestOf: (name) => loader?.manifestOf?.(name) ?? loader?.core?.manifestOf?.(name) ?? null,
         slots: loader?.host?.slots ?? null,
@@ -687,6 +711,7 @@ export async function createKernel(options = {}) {
         });
         return result;
       },
+      replace: (...args) => activationCore.replace(...args),
     });
     installer = createInstaller({
       registry,
@@ -701,6 +726,50 @@ export async function createKernel(options = {}) {
       unreviewedGate: loader.core?.unreviewedGate ?? null,
       sdkVersion: SDK_VERSION,
       fetchBytes: registryFetch,
+      imageDir,
+    });
+    upgrade = createUpgradeManager({
+      registry,
+      installs,
+      activation,
+      loader,
+      store,
+      audit,
+      paths: config.paths,
+      clock,
+      unreviewedGate: loader.core?.unreviewedGate ?? null,
+      sdkVersion: SDK_VERSION,
+      fetchBytes: registryFetch,
+      imageDir,
+      runLocked: installer.runLocked,
+    });
+    detach = createDetachManager({
+      installs,
+      activation,
+      loader,
+      store,
+      audit,
+      paths: config.paths,
+      unreviewedGate: loader.core?.unreviewedGate ?? null,
+      imageDir,
+      clock,
+    });
+    removeData = createRemoveData({
+      installs,
+      store,
+      audit,
+      settings,
+      vault,
+      paths: config.paths,
+      imageDir,
+      loader,
+    });
+    installed = createInstalledList({
+      installs,
+      loader,
+      registry,
+      paths: config.paths,
+      sdkVersion: SDK_VERSION,
       imageDir,
     });
     upload = createUploadService({

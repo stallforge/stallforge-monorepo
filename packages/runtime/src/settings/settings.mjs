@@ -120,5 +120,12 @@ export function createSettings({ audit, vault, newId = defaultNewId, now = nowIs
       });
       return { keyId: saved.keyId };
     },
+
+    /** Deletes every settings row owned by a plugin. Returns how many rows were removed. */
+    async removeByOwner(tx, owner) {
+      if (typeof owner !== 'string' || owner.length === 0) throw new SettingsError('bad_input', 'owner is required');
+      const result = await tx.run('DELETE FROM settings WHERE owner = ?', [owner]);
+      return Number(result.changes ?? 0);
+    },
   };
 }

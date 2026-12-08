@@ -70,3 +70,7 @@ List trust comes only from the signed index label (`reviewed` or `unreviewed`). 
 ## Offline upload
 
 Operators can also install from a packed bundle file without a registry. See [registry-upload.md](./registry-upload.md).
+
+## After install
+
+Upgrade, detach, attach, remove data and the installed list are covered in [registry-manage.md](./registry-manage.md).

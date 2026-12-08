@@ -14,6 +14,17 @@ export function createInstalls({ store, clock = () => new Date(), newId = defaul
 
   const list = (reader = store) => reader.all(`SELECT ${COLUMNS} FROM plugin_installs ORDER BY plugin, version`);
 
+  /** Latest non-detached install row for a plugin, or null. */
+  const current = (plugin, reader = store) =>
+    reader.get(
+      `SELECT ${COLUMNS} FROM plugin_installs WHERE plugin = ? AND detached_at IS NULL ORDER BY installed_at DESC LIMIT 1`,
+      [plugin],
+    );
+
+  /** Latest install row including detached ones. */
+  const latest = (plugin, reader = store) =>
+    reader.get(`SELECT ${COLUMNS} FROM plugin_installs WHERE plugin = ? ORDER BY installed_at DESC LIMIT 1`, [plugin]);
+
   /** @param {any} tx @param {object} row */
   async function record(tx, row) {
     const id = row.id ?? newId();
@@ -53,6 +64,10 @@ export function createInstalls({ store, clock = () => new Date(), newId = defaul
     await tx.run(`UPDATE plugin_installs SET detached_at = ? WHERE plugin = ? AND version = ?`, [at, plugin, version]);
   }
 
+  async function clearDetached(tx, plugin, version) {
+    await tx.run(`UPDATE plugin_installs SET detached_at = NULL WHERE plugin = ? AND version = ?`, [plugin, version]);
+  }
+
   async function markRevoked(tx, plugin, version, { critical = false, reason = null, at = nowIso(clock()) } = {}) {
     await tx.run(
       `UPDATE plugin_installs SET revoked_at = ?, revoke_critical = ?, revoke_reason = ? WHERE plugin = ? AND version = ?`,
@@ -60,5 +75,5 @@ export function createInstalls({ store, clock = () => new Date(), newId = defaul
     );
   }
 
-  return { record, get, list, remove, markDetached, markRevoked };
+  return { record, get, list, current, latest, remove, markDetached, clearDetached, markRevoked };
 }

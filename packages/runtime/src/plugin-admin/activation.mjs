@@ -53,16 +53,16 @@ export function createActivation({ loader, swap, stage, mode = 'swap' }) {
     return report(name, { activation: 'swap', state: 'active', generation: result.generation, routes: result.routes });
   }
 
-  async function deactivate(name, { actor }) {
+  async function deactivate(name, { actor, remove = false } = {}) {
     checkStage(name);
     if (mode === 'restart') {
-      await core.requestDisable(name, { actor });
+      await core.requestDisable(name, { actor, remove });
       return report(name, { activation: 'restart', state: core.get(name)?.state ?? null, restart_required: true });
     }
     const result = await swap.replace({
       state: { exclude: [name] },
       prepare: () => core.checkDisable(name, { replacement: null }),
-      afterSwap: () => core.requestDisable(name, { actor }),
+      afterSwap: () => core.requestDisable(name, { actor, remove }),
     });
     if (result.after?.ok === false)
       throw new Error(
@@ -76,5 +76,63 @@ export function createActivation({ loader, swap, stage, mode = 'swap' }) {
     });
   }
 
-  return Object.freeze({ activate, deactivate });
+  /**
+   * One application swap that deactivates the old version, points the list at a new folder, and activates.
+   * On failure, restore() runs and the previous version is reactivated.
+   * The new app must include the plugin (no exclude): prepare activates the new folder first.
+   */
+  async function replace(name, { actor, switchTo, restore }) {
+    checkStage(name);
+    if (mode === 'restart') {
+      throw new LoaderError(
+        'precondition_failed',
+        'upgrades need the application swap; this instance runs in restart mode',
+      );
+    }
+    const result = await swap.replace({
+      prepare: async () => {
+        // Same-name replacement: dependents stay bound to the name; exclusive-slot checks do not apply.
+        await loader.deactivate(name, {
+          actor,
+          reason: 'operator',
+          message: 'replaced by a new version',
+        });
+        let switched = false;
+        try {
+          await Promise.resolve(switchTo());
+          switched = true;
+          const view = await loader.activate(name, { actor });
+          if (view.state !== 'active') {
+            await Promise.resolve(restore());
+            switched = false;
+            await loader.activate(name, { actor }).catch(() => undefined);
+            throw new LoaderError(
+              'precondition_failed',
+              `plugin ${name} is ${view.state} (${view.reason ?? 'no reason given'}); the old version was restored`,
+              { state: view.state, reason: view.reason, message: view.message },
+            );
+          }
+          return view;
+        } catch (error) {
+          if (switched) {
+            await Promise.resolve(restore()).catch(() => undefined);
+            await loader.activate(name, { actor }).catch(() => undefined);
+          }
+          throw error;
+        }
+      },
+      compensate: async () => {
+        await Promise.resolve(restore());
+        await loader.activate(name, { actor });
+      },
+    });
+    return report(name, {
+      activation: 'swap',
+      state: 'active',
+      generation: result.generation,
+      routes: result.routes,
+    });
+  }
+
+  return Object.freeze({ activate, deactivate, replace });
 }

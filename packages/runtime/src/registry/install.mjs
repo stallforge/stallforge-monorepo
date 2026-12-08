@@ -758,6 +758,7 @@ export function createInstaller(deps) {
     review,
     install,
     installDirectory: (input) => withLock(() => installDirectory(input)),
+    runLocked: withLock,
     stageFiles,
     verifyStaged,
     commitStaged,
