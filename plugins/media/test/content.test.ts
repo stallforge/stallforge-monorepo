@@ -50,6 +50,23 @@ test('private asset rejects missing, malformed, expired, flipped and cross-asset
   }
 });
 
+test('unknown asset id with a bad signature answers 403 without revealing not_found', async () => {
+  const { call, close } = await mediaHost();
+  try {
+    const id = '01unknown000000000000000000';
+    const past = Math.floor(Date.now() / 1000) + 60;
+    const fake = createHmac('sha256', SIGNING_KEY).update(`${id}:${past}`).digest('hex');
+    const flipped = `${fake.slice(0, -1)}${fake.endsWith('a') ? 'b' : 'a'}`;
+    const bad = await call('GET', `/content/${id}`, { id }, null, {
+      expires: String(past),
+      sig: flipped,
+    });
+    assert.equal(bad.status, 403);
+  } finally {
+    await close();
+  }
+});
+
 test('public asset answers without signature; private carries private cache-control', async () => {
   const { call, close } = await mediaHost();
   try {

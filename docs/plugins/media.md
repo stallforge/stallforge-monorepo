@@ -28,7 +28,7 @@ Setting `max_bytes` (default `10485760`) is checked on every chunk as the sum of
 
 A private asset is marked by `is_private`, not by a special storage path. The provider still chooses the committed path. Staff with `assets:read` call `GET /plugins/media/assets/:id/signed-url` to mint a link. The answer includes `url`, `expires`, `sig`, and `expires_at`. The secret setting `signing_key` has no default and no fallback; when it is unset, minting answers `secret_not_set` (409).
 
-`GET /plugins/media/content/:id` is a publishable embed route. For a private asset it requires valid `expires` and `sig` query values. A missing, malformed, expired, tampered, or cross-asset signature answers 403. Public managed assets answer without a signature. Private answers send `cache-control: private, no-store`; public answers send a short public cache header.
+`GET /plugins/media/content/:id` is a publishable embed route. For a private asset it requires valid `expires` and `sig` query values. A missing, malformed, expired, tampered, or cross-asset signature answers 403. When `expires` or `sig` is present, the signature is checked before the asset row is loaded, so an unknown id with a bad signature also answers 403. Public managed assets answer without a signature. Private answers send `cache-control: private, no-store`; public answers send a short public cache header.
 
 Because plugin route answers carry only JSON today, the content route returns base64 chunks of at most 262144 bytes (`content_base64`, `content_type`, `size`, `etag`, `offset`, `next_offset`). A plain `<img src>` pointing at a private link shows nothing; a storefront server must fetch and assemble the bytes.
 

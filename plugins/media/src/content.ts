@@ -63,13 +63,18 @@ export async function signedUrl(request: Record<string, Plain>, ctx: PluginConte
 export async function serveContent(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
   const id = idOf(asRecord(request?.params)?.id, 'id');
   const query = asRecord(request?.query) ?? {};
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const hasSigAttempt = query.expires !== undefined || query.sig !== undefined;
+  // Check a provided signature before loading so an unknown id and a bad signature both answer 403.
+  let sigOk = false;
+  if (hasSigAttempt) {
+    sigOk = await linkIsValid(ctx, id, query.expires, query.sig, nowSeconds);
+    if (!sigOk) throw fail('forbidden', 'You may not do this.');
+  }
   const asset = await loadAsset(ctx, id);
   const isPrivate = asset.is_private === true;
-  if (isPrivate) {
-    const nowSeconds = Math.floor(Date.now() / 1000);
-    if (!(await linkIsValid(ctx, id, query.expires, query.sig, nowSeconds))) {
-      throw fail('forbidden', 'You may not do this.');
-    }
+  if (isPrivate && !sigOk) {
+    throw fail('forbidden', 'You may not do this.');
   }
   const source = await pickSource(ctx, asset, query.variant);
   const offset = intOf(query.offset, 0, 0, Number.MAX_SAFE_INTEGER);
