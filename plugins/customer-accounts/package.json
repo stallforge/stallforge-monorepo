@@ -1,6 +1,6 @@
 {
   "name": "@stallforge/customer-accounts",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Core customer-accounts plugin: registration, sign-in, credentials and account self-service",
   "license": "Apache-2.0",

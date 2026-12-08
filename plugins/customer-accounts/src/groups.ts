@@ -1,5 +1,5 @@
 import type { Plain, PluginContext } from '#sdk';
-import { deleteAll } from './privacy.ts';
+import { groupIdsOf, MAX_GROUPS_PER_CUSTOMER, syncCustomerGroups } from './group-sync.ts';
 import { bodyOf, fail, isCode, onlyKeys, type RouteRequest, type Row, reply, sdkOf } from './support.ts';
 
 const CREATE_KEYS = ['name', 'description'] as const;
@@ -127,7 +127,16 @@ export async function updateGroup(request: RouteRequest, ctx: PluginContext) {
 export async function deleteGroup(request: RouteRequest, ctx: PluginContext) {
   const sdk = sdkOf(ctx);
   const id = textParam(request.params, 'id');
-  await deleteAll(ctx, 'group_memberships', { group_id: id });
+  for (;;) {
+    const page = await sdk.data.list({ table: 'group_memberships', where: { group_id: id }, limit: 50 });
+    if (page.items.length === 0) break;
+    for (const row of page.items) {
+      await syncCustomerGroups(ctx, String(row.customer_id), id);
+    }
+    await sdk.data.batch({
+      operations: page.items.map((row) => ({ op: 'delete', table: 'group_memberships', id: row.id })),
+    });
+  }
   try {
     await sdk.data.delete({ table: 'customer_groups', id });
   } catch (error) {
@@ -186,6 +195,11 @@ export async function addGroupMember(request: RouteRequest, ctx: PluginContext) 
     throw error;
   }
 
+  const current = await groupIdsOf(ctx, customerId);
+  if (!current.includes(id) && current.length >= MAX_GROUPS_PER_CUSTOMER) {
+    throw fail('conflict', 'customer already belongs to the maximum number of groups', { reason: 'group_limit' });
+  }
+
   const result = await sdk.data.insert_if_absent({
     table: 'group_memberships',
     key: ['group_id', 'customer_id'],
@@ -198,6 +212,7 @@ export async function addGroupMember(request: RouteRequest, ctx: PluginContext) 
       details: { customer_id: customerId },
     });
   }
+  await syncCustomerGroups(ctx, customerId);
   return reply(200, { added: true });
 }
 
@@ -211,6 +226,7 @@ export async function removeGroupMember(request: RouteRequest, ctx: PluginContex
     limit: 1,
   });
   const row = listed.items[0];
+  await syncCustomerGroups(ctx, customerId, id);
   if (row) {
     await sdk.data.delete({ table: 'group_memberships', id: row.id });
     await sdk.audit.record({

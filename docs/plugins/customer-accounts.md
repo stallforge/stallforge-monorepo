@@ -79,6 +79,10 @@ The privacy plugin turns that event into `privacy.erasure_requested`. Every plug
 
 `POST /customers/me/export-data` returns `{ generated_at, customer, addresses, orders, orders_truncated, groups, account }` for the actor only. Orders are read in pages of 50 up to 20 pages; `orders_truncated` is true when more remain. `account` holds `email_verified_at` and `password_changed_at` and never a password hash, token or token hash. The bundle covers only data reachable through declared services (customer profile and addresses, orders `list_by_customer`, and this plugin's own group memberships). Other plugins that hold personal data are not asked. The audit entry holds only the customer id.
 
+## Keep Tax Context Current
+
+Every membership change and every erasure pushes the customer's full group id list to the cart through `set_customer_groups`. A customer may belong to at most 50 groups; joining a 51st returns 409 with reason `group_limit`. Re-adding a group the customer already belongs to still succeeds and repeats the push, so a retry with the same idempotency key repairs an interrupted call.
+
 ## Customer Groups
 
 Staff manage groups through permissioned routes. Policies are `customer-groups:read` and `customer-groups:write`. Price-table use of groups is not part of this plugin.

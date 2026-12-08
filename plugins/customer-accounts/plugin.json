@@ -1,7 +1,7 @@
 {
   "manifest_version": 0,
   "name": "customer-accounts",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "Apache-2.0",
   "type": "customer-accounts",
   "sdk": "^0.4.0",
@@ -20,7 +20,7 @@
   "dependencies": [
     { "plugin": "customers", "range": "^0.2.0" },
     { "plugin": "orders", "range": "^0.2.0" },
-    { "plugin": "cart", "range": "^0.2.0" },
+    { "plugin": "cart", "range": "^0.2.1" },
     { "plugin": "notification-templates", "range": "^0.1.0" }
   ],
   "events": {

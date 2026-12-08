@@ -1,4 +1,5 @@
 import type { Plain, PluginContext } from '#sdk';
+import { syncCustomerGroups } from './group-sync.ts';
 import {
   type AccountsSdk,
   actorIdOf,
@@ -180,6 +181,7 @@ export async function onErasureRequested(payload: Record<string, Plain>, ctx: Pl
 
   await deleteAll(ctx, 'customer_tokens', { customer_id: customerId });
   await deleteAll(ctx, 'group_memberships', { customer_id: customerId });
+  await syncCustomerGroups(ctx, customerId);
   await deleteAll(ctx, 'customer_credentials', { customer_id: customerId });
   await sdkOf(ctx).sessions.revoke_customer({ customer_id: customerId });
   await sdkOf(ctx).audit.record({
