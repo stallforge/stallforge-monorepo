@@ -765,6 +765,9 @@ test('two-tenant commerce: parallel and sequential core flows on PostgreSQL with
     p_tax_manual__tax_classes: { a: 1, b: 1 },
     p_tax_manual__tax_rates: { a: 2, b: 2 },
     p_notification_local__messages: { a: 2, b: 2 },
+    p_notification_templates__notification_outbox: { a: 2, b: 2 },
+    p_notification_templates__notification_templates: { a: 5, b: 5 },
+    p_notification_templates__template_seed: { a: 1, b: 1 },
     p_payment_manual__sessions: { a: 2, b: 2 },
     p_payment_manual__refunds: { a: 2, b: 2 },
   };
