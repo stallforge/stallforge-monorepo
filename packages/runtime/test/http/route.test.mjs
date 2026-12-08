@@ -22,6 +22,20 @@ test('missing policy is null; the three forms are accepted', () => {
   assert.equal(isRoute({}), false);
 });
 
+test('static public reason is accepted; other prefixes are refused', () => {
+  assert.deepEqual(
+    defineRoute({
+      ...base,
+      policy: { public: true, reason: 'static: serves the built admin files and the page shell' },
+    }).policy,
+    { public: true, reason: 'static: serves the built admin files and the page shell' },
+  );
+  assert.throws(
+    () => defineRoute({ ...base, policy: { public: true, reason: 'other: something long enough here' } }),
+    TypeError,
+  );
+});
+
 test('publishable is a fourth explicit policy form', () => {
   const route = defineRoute({ ...base, policy: { publishable: true }, publicFields: keep });
   assert.deepEqual(route.policy, { publishable: true });

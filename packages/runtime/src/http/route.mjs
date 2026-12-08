@@ -4,7 +4,7 @@ export const STAGES = Object.freeze(['setup', 'system', 'commerce']);
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 const SEGMENT = /^(?:[A-Za-z0-9._~-]{1,64}|:[a-z][A-Za-z0-9_]{0,31})$/;
 const PERMISSION = /^[a-z][a-z0-9_-]{0,63}:[a-z][a-z0-9_-]{0,63}$/;
-const PUBLIC_REASON = /^(?:setup|sign-in|health|webhook): .{8,200}$/;
+const PUBLIC_REASON = /^(?:setup|sign-in|health|webhook|static): .{8,200}$/;
 export const isRoute = (value) => typeof value === 'object' && value !== null && value[ROUTE] === true;
 
 function normalizePolicy(policy, id) {
@@ -18,7 +18,7 @@ function normalizePolicy(policy, id) {
     return Object.freeze({ public: true, reason: policy.reason });
   }
   throw new TypeError(
-    `${id}: policy must be { permission }, { authenticated: true }, { publishable: true }, { customer: true } or { public: true, reason: 'setup|sign-in|health|webhook: text' }`,
+    `${id}: policy must be { permission }, { authenticated: true }, { publishable: true }, { customer: true } or { public: true, reason: 'setup|sign-in|health|webhook|static: text' }`,
   );
 }
 

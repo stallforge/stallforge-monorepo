@@ -38,5 +38,7 @@ export const SETTINGS = Object.freeze(
     { key: 'jobs', name: 'JOBS', kind: 'enum', values: ['inline', 'worker'], default: 'inline' },
     { key: 'workerHealthPort', name: 'WORKER_HEALTH_PORT', kind: 'int', min: 1, max: 65535, default: 8081 },
     { key: 'cachePollMs', name: 'CACHE_POLL_MS', kind: 'int', min: 0, max: 60_000, default: 1000 },
+    { key: 'adminServe', name: 'ADMIN_SERVE', kind: 'bool', default: true },
+    { key: 'adminDir', name: 'ADMIN_DIR', kind: 'path', default: null },
   ].map((entry) => Object.freeze(entry)),
 );

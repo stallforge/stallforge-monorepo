@@ -3,6 +3,9 @@
 import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createEdgeChain } from '../admin-api/edge.mjs';
+import { createAdminApiRoutes } from '../admin-api/index.mjs';
 import { ACTOR_TYPES, createAudit } from '../audit/audit.mjs';
 import { routes as authRoutes } from '../auth/auth.routes.mjs';
 import { chainAuthenticators } from '../auth/authenticate.mjs';
@@ -19,6 +22,7 @@ import { createActiveStore } from '../database/active.mjs';
 import { createBootCall, createLateBoundCall } from '../database/boot-call.mjs';
 import { decideBoot } from '../database/boot-decision.mjs';
 import { createProviderStore } from '../database/provider.mjs';
+import { createFeatureRegistry } from '../features/index.mjs';
 import { createWriteGate } from '../gate/gate.mjs';
 import { createGatedStore } from '../gate/gated-store.mjs';
 import { createMaintenance } from '../gate/maintenance.mjs';
@@ -63,6 +67,10 @@ const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const SYSTEM = Object.freeze({ type: 'system' });
 const KERNEL_POLICIES = Object.freeze(['plugin:install', 'system:migrate']);
+
+function defaultAdminDir() {
+  return fileURLToPath(new URL('../../admin', import.meta.url));
+}
 
 export async function createKernel(options = {}) {
   const {
@@ -379,6 +387,42 @@ export async function createKernel(options = {}) {
         limiter: services.publicLimiter,
         bindScope: (scope, fn) => services.scopeResolver.run(scope, fn),
       });
+      /** @type {(request: Request, env: unknown) => Promise<Response>} */
+      let dispatchFetch = (request, env) => layer.fetch(request, env);
+      const adminDir = config.adminDir ?? defaultAdminDir();
+      const adminServices = {
+        store,
+        audit,
+        auth,
+        rbac,
+        settings,
+        vault,
+        config,
+        clock,
+        loader,
+        manifestOf: (name) => loader?.manifestOf(name) ?? null,
+        slots: loader?.host?.slots ?? null,
+        get features() {
+          return loader ? createFeatureRegistry({ loader }) : { list: () => ({ features: [] }), has: () => false };
+        },
+        dispatch: (request, env) => dispatchFetch(request, env),
+        imageDir,
+        clientIp: services.clientIp,
+        logger,
+        outbox: services.outbox,
+        scope: () => services.scopeSupplier('core'),
+        tenancy,
+        adminDir,
+        adminApiBase: '',
+      };
+      const { wrapFetch } = await createEdgeChain(() => adminServices);
+      dispatchFetch = wrapFetch((request, env) => layer.fetch(request, env));
+      const edgedLayer = {
+        register: layer.register.bind(layer),
+        routes: layer.routes.bind(layer),
+        build: layer.build.bind(layer),
+        fetch: dispatchFetch,
+      };
       registerRoutes(layer, [
         ...createCoreRoutes(() => ({
           store,
@@ -395,16 +439,17 @@ export async function createKernel(options = {}) {
           gate: mediaGate,
           scope: () => services.scopeSupplier('core'),
           clock,
-          dispatch: (request, env) => layer.fetch(request, env),
+          dispatch: (request, env) => dispatchFetch(request, env),
         })),
         ...authRoutes,
         ...setupRoutes,
         ...activationRoutes,
         ...maintenanceRoutes,
         ...databaseRoutes,
+        ...createAdminApiRoutes(() => adminServices),
       ]);
       registerRoutes(layer, loader?.appRoutes?.(state) ?? []);
-      return { layer, routeCount: layer.routes().length };
+      return { layer: edgedLayer, routeCount: layer.routes().length };
     }
 
     const swap = createAppSwap({

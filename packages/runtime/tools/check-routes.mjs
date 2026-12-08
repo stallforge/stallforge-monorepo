@@ -59,6 +59,13 @@ export async function checkRoutes(root) {
       }
       routeCount += 1;
       if (route.policy === null) violations.push(`${file}: ${route.id} declares no access policy`);
+      if (
+        typeof route.policy?.reason === 'string' &&
+        route.policy.reason.startsWith('static:') &&
+        file !== 'src/admin-api/static.routes.mjs'
+      ) {
+        violations.push(`${file}: ${route.id} uses a static: public reason outside src/admin-api/static.routes.mjs`);
+      }
       if (seen.has(route.id)) violations.push(`${file}: ${route.id} is also declared in ${seen.get(route.id)}`);
       seen.set(route.id, file);
       if (route.policy?.publishable === true) {

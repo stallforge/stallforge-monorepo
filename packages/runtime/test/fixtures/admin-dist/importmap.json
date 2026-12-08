@@ -1,0 +1,5 @@
+{
+  "imports": {
+    "react": "/admin/assets/react.fixture.js"
+  }
+}
