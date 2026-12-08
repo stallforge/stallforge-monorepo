@@ -18,6 +18,7 @@
     "lint": "biome check --error-on-warnings .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test \"test/**/*.test.mjs\"",
+    "test:a11y": "node --test test/a11y/storefront.a11y.mjs",
     "brand:check": "node ../../scripts/brand-check.mjs --root ../..",
     "plan-ids:check": "node ../../scripts/no-plan-ids.mjs --root ../.."
   },
@@ -29,9 +30,12 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@types/node": "26.6.11",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "axe-core": "4.14.1",
+    "playwright": "1.65.2",
     "typescript": "7.0.2"
   }
 }
