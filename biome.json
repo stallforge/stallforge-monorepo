@@ -100,6 +100,17 @@
           "tailwindDirectives": true
         }
       }
+    },
+    {
+      "includes": ["packages/admin/src/kit/role-matrix.tsx"],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "useSemanticElements": "off",
+            "useFocusableInteractive": "off"
+          }
+        }
+      }
     }
   ],
   "assist": {

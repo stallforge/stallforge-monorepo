@@ -100,7 +100,7 @@ test('the committed barrel files equal what a scan writes', () => {
   }
 });
 
-test('every contract name is exported', { skip: process.env.KIT_COMPLETE !== '1' }, () => {
+test('every contract name is exported', () => {
   assert.deepEqual(
     CONTRACT.filter((name) => !build(ROOT).names.includes(name)),
     [],

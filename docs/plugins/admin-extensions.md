@@ -126,3 +126,17 @@ The `translations` map points each locale at a JSON file. Each file is a flat ob
 ## Permission rule
 
 Every `screens` and `admin` entry declares the permission needed to see it. The shell drops contributions the signed-in actor cannot use.
+
+## Design tokens
+
+Admin and starter styling come from `@stallforge/design-tokens`. Plugin modules import the shared kit through the import map specifier `admin-kit` and use CSS variables; they ship no CSS, fonts or icons of their own.
+
+```js
+import { Button, Stack } from 'admin-kit';
+```
+
+Layout primitives `Stack`, `Inline`, `Grid` and `Box` accept token props `gap`, `padding`, `paddingInline` and `paddingBlock` with values `1` through `8`. Light and dark are chosen by the admin surface, never by the module.
+
+Token names a plugin may use:
+
+`--ds-bg`, `--ds-bg-panel`, `--ds-bg-hover`, `--ds-bg-raised`, `--ds-text`, `--ds-text-muted`, `--ds-text-subtle`, `--ds-border`, `--ds-border-control`, `--ds-accent`, `--ds-accent-hover`, `--ds-accent-pressed`, `--ds-on-accent`, `--ds-accent-text`, `--ds-accent-tint`, `--ds-focus`, `--ds-success`, `--ds-success-bg`, `--ds-success-border`, `--ds-warning`, `--ds-warning-bg`, `--ds-warning-border`, `--ds-danger`, `--ds-danger-bg`, `--ds-danger-border`, `--ds-danger-fill`, `--ds-danger-fill-hover`, `--ds-on-danger`, `--ds-scrim`, `--ds-space-1`, `--ds-space-2`, `--ds-space-3`, `--ds-space-4`, `--ds-space-5`, `--ds-space-6`, `--ds-space-7`, `--ds-space-8`, `--ds-size-target-min`, `--ds-size-control`, `--ds-size-row`, `--ds-size-target-touch`, `--ds-size-topbar`, `--ds-size-sidebar`, `--ds-size-rail`, `--ds-size-form-max`, `--ds-size-wrap`, `--ds-radius-1`, `--ds-radius-2`, `--ds-radius-3`, `--ds-radius-pill`, `--ds-shadow-1`, `--ds-shadow-2`, `--ds-duration-1`, `--ds-duration-2`, `--ds-duration-3`, `--ds-ease`, `--ds-font-sans`, `--ds-font-mono`, `--ds-font-display`, `--ds-text-meta`, `--ds-text-body`, `--ds-text-label`, `--ds-text-heading`, `--ds-text-display`.

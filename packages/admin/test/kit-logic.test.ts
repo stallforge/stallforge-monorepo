@@ -81,3 +81,127 @@ test('buildErrorSummary empty and distinct messages', () => {
   );
   assert.equal(entries.length, 2);
 });
+
+import {
+  cellState,
+  matrixState,
+  nextCell,
+  rowState,
+  summarize,
+  toggleCell,
+  toggleRow,
+} from '../src/kit/logic/matrix.ts';
+import { visibleColumns } from '../src/kit/logic/table-columns.ts';
+
+const columns = [
+  { id: 'a', priority: 1 as const },
+  { id: 'b', priority: 2 as const },
+  { id: 'c', priority: 3 as const },
+  { id: 'd', priority: 2 as const },
+];
+
+test('visibleColumns keeps priority 1 at every width', () => {
+  for (let width = 0; width <= 200; width += 10) {
+    const { hidden } = visibleColumns(columns, width);
+    assert.equal(
+      hidden.some((c) => c.priority === 1),
+      false,
+    );
+  }
+});
+
+test('visibleColumns thresholds 48 and 64', () => {
+  assert.deepEqual(
+    visibleColumns(columns, 30).shown.map((c) => c.id),
+    ['a'],
+  );
+  assert.deepEqual(
+    visibleColumns(columns, 50).shown.map((c) => c.id),
+    ['a', 'b', 'd'],
+  );
+  assert.deepEqual(
+    visibleColumns(columns, 70).shown.map((c) => c.id),
+    ['a', 'b', 'c', 'd'],
+  );
+});
+
+test('visibleColumns forced ids and order', () => {
+  const { shown, hidden } = visibleColumns(columns, 10, new Set(['c']));
+  assert.deepEqual(
+    shown.map((c) => c.id),
+    ['a', 'c'],
+  );
+  assert.deepEqual(
+    hidden.map((c) => c.id),
+    ['b', 'd'],
+  );
+  const input = [...columns];
+  visibleColumns(input, 10);
+  assert.deepEqual(input, columns);
+});
+
+test('matrix row and cell states', () => {
+  const resource = { id: 'orders', operations: ['read', 'write', 'refund'] };
+  const none = new Set<string>();
+  assert.equal(rowState(resource, none), 'none');
+  const some = new Set(['orders:read']);
+  assert.equal(rowState(resource, some), 'some');
+  assert.equal(cellState(resource, some, 'read'), 'on');
+  assert.equal(cellState(resource, some, 'write'), 'off');
+  assert.equal(cellState(resource, some, 'ship'), 'absent');
+  const all = new Set(['orders:*']);
+  assert.equal(rowState(resource, all), 'all');
+  assert.equal(cellState(resource, all, 'refund'), 'on');
+});
+
+test('toggleCell and toggleRow do not mutate input', () => {
+  const resource = { id: 'orders', operations: ['read', 'write', 'refund'] };
+  const held = new Set(['orders:*', 'catalog:read']);
+  const before = [...held].sort();
+  const offWrite = toggleCell(resource, held, 'write');
+  assert.deepEqual([...held].sort(), before);
+  assert.equal(offWrite.has('orders:*'), false);
+  assert.equal(offWrite.has('orders:read'), true);
+  assert.equal(offWrite.has('orders:refund'), true);
+  assert.equal(offWrite.has('orders:write'), false);
+  assert.equal(offWrite.has('catalog:read'), true);
+  const absent = toggleCell(resource, held, 'ship');
+  assert.deepEqual([...absent].sort(), before);
+  const cleared = toggleRow(resource, held);
+  assert.equal(cleared.has('orders:*'), false);
+  assert.equal(cleared.has('catalog:read'), true);
+  const fromNone = toggleRow(resource, new Set());
+  assert.equal(fromNone.has('orders:*'), true);
+});
+
+test('matrixState and summarize', () => {
+  const resources = [
+    { id: 'orders', operations: ['read', 'write', 'refund'] },
+    { id: 'catalog', operations: ['read'] },
+  ];
+  const held = new Set(['orders:read', 'orders:refund']);
+  const state = matrixState(resources, held);
+  assert.equal(state.orders.row, 'some');
+  assert.equal(state.catalog.row, 'none');
+  const orders = resources[0];
+  assert.ok(orders);
+  assert.deepEqual(summarize(orders, held), {
+    resource: 'orders',
+    view: true,
+    edit: false,
+    extras: ['refund'],
+  });
+});
+
+test('nextCell navigation skips absent and respects rtl', () => {
+  const focusable = [
+    [true, true, false],
+    [true, false, true],
+  ];
+  assert.deepEqual(nextCell(focusable, { row: 0, col: 0 }, 'ArrowRight'), { row: 0, col: 1 });
+  assert.deepEqual(nextCell(focusable, { row: 0, col: 1 }, 'ArrowRight'), { row: 0, col: 1 });
+  assert.deepEqual(nextCell(focusable, { row: 0, col: 0 }, 'ArrowDown'), { row: 1, col: 0 });
+  assert.deepEqual(nextCell(focusable, { row: 1, col: 0 }, 'End'), { row: 1, col: 2 });
+  assert.deepEqual(nextCell(focusable, { row: 1, col: 2 }, 'Home', { ctrl: true }), { row: 0, col: 0 });
+  assert.deepEqual(nextCell(focusable, { row: 0, col: 1 }, 'ArrowLeft', { rtl: true }), { row: 0, col: 1 });
+});

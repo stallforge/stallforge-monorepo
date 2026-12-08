@@ -5,7 +5,10 @@
     "lib": ["es2023", "dom", "dom.iterable"],
     "types": [],
     "rootDir": ".",
-    "noEmit": true
+    "noEmit": true,
+    "paths": {
+      "admin-kit": ["./src/kit/index.ts"]
+    }
   },
   "include": [
     "src/**/*.ts",
