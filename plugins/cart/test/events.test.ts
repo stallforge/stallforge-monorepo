@@ -4,8 +4,17 @@ import { putStoreLine, rejectsWith, seedVariant, storeCart, usAddress, withComme
 
 type Host = Parameters<Parameters<typeof withCommerce>[0]>[0];
 
-async function cartUpdated(host: Host) {
-  return (await host.emitted()).filter((event) => event.name === 'cart.updated');
+type CartUpdatedPayload = {
+  cart_id: string;
+  change: string;
+  has_email: boolean;
+  customer_id?: string;
+};
+
+type Emitted = { name: string; payload: CartUpdatedPayload };
+
+async function cartUpdated(host: Host): Promise<Emitted[]> {
+  return (await host.emitted()).filter((event) => event.name === 'cart.updated') as Emitted[];
 }
 
 async function putAddresses(host: Host, cart: { cartId: string; token: string }, body: Record<string, unknown>) {
