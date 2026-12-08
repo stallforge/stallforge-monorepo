@@ -17,7 +17,7 @@ The built-in privacy and retention plugin tracks customer erasure requests, stor
 
 ## Expected Erasure Plugins
 
-Setting `expected_erasure_plugins` is a comma-separated list of plugin names. The default is `customers,orders,customer-accounts,notification-templates,fulfillment-records`. An empty or malformed value keeps requests `pending` and surfaces `expected_erasure_plugins_empty` or `expected_erasure_plugins_invalid` in the status answer. Operators trim the list when a named plugin is not installed.
+Setting `expected_erasure_plugins` is a comma-separated list of plugin names. The default is `customers,orders,customer-accounts,notification-templates,fulfillment-records,invoicing,returns`. An empty or malformed value keeps requests `pending` and surfaces `expected_erasure_plugins_empty` or `expected_erasure_plugins_invalid` in the status answer. Operators trim the list when a named plugin is not installed.
 
 ## Request Statuses
 

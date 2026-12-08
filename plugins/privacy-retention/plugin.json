@@ -1,7 +1,7 @@
 {
   "manifest_version": 0,
   "name": "privacy-retention",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "Apache-2.0",
   "type": "privacy",
   "sdk": "^0.4.0",
@@ -13,7 +13,7 @@
     {
       "key": "expected_erasure_plugins",
       "type": "string",
-      "default": "customers,orders,customer-accounts,notification-templates,fulfillment-records",
+      "default": "customers,orders,customer-accounts,notification-templates,fulfillment-records,invoicing,returns",
       "label": "Plugins that must report erasure (comma separated plugin names)"
     }
   ],

@@ -1,6 +1,6 @@
 {
   "name": "@stallforge/privacy-retention",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Core privacy and retention plugin (erasure tracking, consent, retention policies, ledger)",
   "license": "Apache-2.0",

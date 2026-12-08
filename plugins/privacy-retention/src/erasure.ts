@@ -206,29 +206,40 @@ export async function evaluate(ctx: PluginContext, requestId: string): Promise<{
   return { status: 'completed', warnings: [] };
 }
 
-export async function reconcile(ctx: PluginContext): Promise<{ dispatched: number; evaluated: number }> {
-  let dispatched = 0;
-  let evaluated = 0;
-  for (const status of ['received', 'blocked'] as const) {
+async function forEachRequestPage(
+  ctx: PluginContext,
+  status: string,
+  visit: (row: Row) => Promise<void>,
+): Promise<number> {
+  let count = 0;
+  let cursor: string | null = null;
+  do {
     const page = await ctx.sdk.data.list({
       table: 'erasure_requests',
       where: { status },
       limit: 100,
+      ...(cursor ? { cursor } : {}),
     });
     for (const item of page.items) {
-      await dispatch(ctx, String((item as Row).id));
-      dispatched += 1;
+      await visit(item as Row);
+      count += 1;
     }
+    cursor = page.next_cursor;
+  } while (cursor !== null);
+  return count;
+}
+
+export async function reconcile(ctx: PluginContext): Promise<{ dispatched: number; evaluated: number }> {
+  let dispatched = 0;
+  let evaluated = 0;
+  for (const status of ['received', 'blocked'] as const) {
+    dispatched += await forEachRequestPage(ctx, status, async (row) => {
+      await dispatch(ctx, String(row.id));
+    });
   }
-  const pending = await ctx.sdk.data.list({
-    table: 'erasure_requests',
-    where: { status: 'pending' },
-    limit: 100,
+  evaluated += await forEachRequestPage(ctx, 'pending', async (row) => {
+    await evaluate(ctx, String(row.id));
   });
-  for (const item of pending.items) {
-    await evaluate(ctx, String((item as Row).id));
-    evaluated += 1;
-  }
   return { dispatched, evaluated };
 }
 

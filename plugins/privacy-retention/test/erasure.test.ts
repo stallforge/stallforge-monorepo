@@ -211,7 +211,138 @@ test('default expected setting leaves request pending with missing plugins', asy
     const item = (listed.body as { items: Array<Record<string, unknown>> }).items[0];
     assert.equal(item.status, 'pending');
     assert.deepEqual(item.reported, ['customers']);
-    assert.deepEqual(item.missing, ['customer-accounts', 'fulfillment-records', 'notification-templates', 'orders']);
+    assert.deepEqual(item.missing, [
+      'customer-accounts',
+      'fulfillment-records',
+      'invoicing',
+      'notification-templates',
+      'orders',
+      'returns',
+    ]);
+  });
+});
+
+test('seven-plugin default stays pending until returns reports', async () => {
+  await withHost(async (host) => {
+    host.setSetting(
+      'privacy-retention',
+      'expected_erasure_plugins',
+      'customers,orders,customer-accounts,notification-templates,fulfillment-records,invoicing,returns',
+    );
+    const customerId = await createCustomer(host, 'seven.plugins@example.com');
+    await emitExternal(host, 'customer.deletion_requested', {
+      customer_id: customerId,
+      requested_at: '2026-12-08T09:00:00.000Z',
+    });
+    let got = await privacyRoute(host, 'GET', '/privacy/erasure-requests');
+    let item = (got.body as { items: Array<Record<string, unknown>> }).items[0];
+    assert.equal(item.status, 'pending');
+    for (const plugin of [
+      'orders',
+      'customer-accounts',
+      'notification-templates',
+      'fulfillment-records',
+      'invoicing',
+    ]) {
+      await emitExternal(host, 'privacy.erasure_completed', { request_id: item.id, plugin });
+    }
+    got = await privacyRoute(host, 'GET', `/privacy/erasure-requests/${item.id}`, null, {
+      id: String(item.id),
+    });
+    item = got.body as Record<string, unknown>;
+    assert.equal(item.status, 'pending');
+    assert.deepEqual(item.missing, ['returns']);
+
+    await emitExternal(host, 'privacy.erasure_completed', { request_id: item.id, plugin: 'returns' });
+    got = await privacyRoute(host, 'GET', `/privacy/erasure-requests/${item.id}`, null, {
+      id: String(item.id),
+    });
+    item = got.body as Record<string, unknown>;
+    assert.equal(item.status, 'completed');
+    assert.deepEqual(item.missing, []);
+  });
+});
+
+test('reconcile pages through more than one hundred blocked requests', async () => {
+  await withHost(async (host) => {
+    host.setSetting('privacy-retention', 'expected_erasure_plugins', 'customers');
+    await privacyRoute(
+      host,
+      'PUT',
+      '/privacy/retention-policies/customers',
+      { action: 'keep' },
+      { data_class: 'customers' },
+    );
+    for (let i = 0; i < 150; i += 1) {
+      const customerId = await createCustomer(host, `blocked.page.${i}@example.com`);
+      await emitExternal(host, 'customer.deletion_requested', {
+        customer_id: customerId,
+        requested_at: `2026-12-08T10:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}.000Z`,
+      });
+    }
+    const newestId = await createCustomer(host, 'blocked.page.newest@example.com');
+    await emitExternal(host, 'customer.deletion_requested', {
+      customer_id: newestId,
+      requested_at: '2026-12-08T12:00:00.000Z',
+    });
+    let listed = await privacyRoute(host, 'GET', '/privacy/erasure-requests', null, {}, { status: 'blocked' });
+    let blocked = (listed.body as { items: Array<Record<string, unknown>> }).items;
+    // Walk every page so we know 151 are blocked before reconcile.
+    let blockedCount = blocked.length;
+    let cursor = (listed.body as { next_cursor: string | null }).next_cursor;
+    while (cursor) {
+      listed = await privacyRoute(
+        host,
+        'GET',
+        '/privacy/erasure-requests',
+        null,
+        {},
+        {
+          status: 'blocked',
+          cursor,
+        },
+      );
+      blocked = (listed.body as { items: Array<Record<string, unknown>> }).items;
+      blockedCount += blocked.length;
+      cursor = (listed.body as { next_cursor: string | null }).next_cursor;
+    }
+    assert.equal(blockedCount, 151);
+
+    await privacyRoute(
+      host,
+      'PUT',
+      '/privacy/retention-policies/customers',
+      { action: 'anonymize', retention_days: 30 },
+      { data_class: 'customers' },
+    );
+    const job = (await host.runJob('privacy-retention', 'reconcile-erasure')) as {
+      dispatched: number;
+      evaluated: number;
+    };
+    assert.ok(job.dispatched >= 151, JSON.stringify(job));
+
+    listed = await privacyRoute(host, 'GET', '/privacy/erasure-requests', null, {}, { status: 'blocked' });
+    assert.equal((listed.body as { items: unknown[] }).items.length, 0);
+    listed = await privacyRoute(host, 'GET', '/privacy/erasure-requests', null, {}, { status: 'completed' });
+    let completed = 0;
+    cursor = (listed.body as { next_cursor: string | null }).next_cursor;
+    completed += (listed.body as { items: unknown[] }).items.length;
+    while (cursor) {
+      listed = await privacyRoute(
+        host,
+        'GET',
+        '/privacy/erasure-requests',
+        null,
+        {},
+        {
+          status: 'completed',
+          cursor,
+        },
+      );
+      completed += (listed.body as { items: unknown[] }).items.length;
+      cursor = (listed.body as { next_cursor: string | null }).next_cursor;
+    }
+    assert.equal(completed, 151);
   });
 });
 
