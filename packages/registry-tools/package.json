@@ -1,7 +1,7 @@
 {
   "name": "@stallforge/registry-tools",
   "version": "0.1.0",
-  "description": "Maintainer tools: generate registry keys, certify the signing key, build and sign the index.",
+  "description": "Maintainer tools: generate registry keys, certify the signing key, prepare pointer entries, run the listing gate, and build and sign the index.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -23,7 +23,11 @@
     "stallforge-registry": "./bin/registry-tools.mjs"
   },
   "imports": {
-    "#contracts/*": "@stallforge/contracts/*"
+    "#contracts/*": "@stallforge/contracts/*",
+    "#cli": "@stallforge/cli",
+    "#cli/*": "@stallforge/cli/*",
+    "#sdk": "@stallforge/plugin-sdk",
+    "#sdk/*": "@stallforge/plugin-sdk/*"
   },
   "publishConfig": {
     "access": "public",

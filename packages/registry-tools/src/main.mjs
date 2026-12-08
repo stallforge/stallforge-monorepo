@@ -1,8 +1,17 @@
 // Hand-written argument parser for the registry maintainer tool. Keys and paths come only from argv.
+import fs from 'node:fs';
+import path from 'node:path';
 import { brand } from '#contracts/brand';
+import { parseIndex } from '#contracts/src/registry/index-format.mjs';
 import { indexBuild } from './build-index.mjs';
 import { keysCertify } from './certify.mjs';
+import { parsePointer } from './entries/pointer.mjs';
+import { prepareAll, prepareFromPointerFile, prepareVersion } from './entries/prepare.mjs';
+import { readBoundedFile } from './fs-safe.mjs';
+import { runGate } from './gate/gate.mjs';
+import { formatGateReport } from './gate/report.mjs';
 import { keysGenerate } from './keys.mjs';
+import { defaultRunners } from './runners.mjs';
 import { indexSign } from './sign-index.mjs';
 import { indexVerify } from './verify-index.mjs';
 
@@ -17,6 +26,10 @@ function usage() {
     '  index build    --entries <dir> --out <dir> --signing-key-id <id> [--reviews <dir>] [--previous <index.json>] [--lifetime-days 14]',
     '  index sign     --index <file> --signing-key <pem> --cert <signing-key.json> --cert-sig <file> --root-keys <root-keys.json>',
     '  index verify   --dir <dir> --root-keys <file> [--last-version n]',
+    '  entries prepare --pointer <file> --version <v> --work <dir> --out <dir> [--previous <index.json>]',
+    '  entries prepare-all --entries <dir> --work <dir> --out <dir> [--previous <index.json>]',
+    '  gate run       --pointer <file> --version <v> --work <dir> [--previous <index.json>] [--format text|json]',
+    '  gate run-all   --entries <dir> --work <dir> [--previous <index.json>] [--format text|json]',
   ].join('\n');
 }
 
@@ -39,6 +52,196 @@ export function parseArgs(argv) {
   return { group, command, flags };
 }
 
+/** @returns {any} */
+function loadPrevious(file) {
+  if (!file) return null;
+  const parsed = parseIndex(readBoundedFile(file, { label: 'previous index' }));
+  if (!parsed.ok) throw new Error(`previous index is invalid: ${parsed.errors[0]}`);
+  return parsed.index;
+}
+
+function mapGitRepository(runners, repository, localPath) {
+  return {
+    ...runners,
+    git: (args, options) => {
+      const mapped = args.map((arg) => (arg === repository ? localPath : arg));
+      return runners.git(mapped, options);
+    },
+  };
+}
+
+async function entriesPrepare(flags, ctx) {
+  if (!flags.pointer || !flags.version || !flags.work || !flags.out) {
+    throw Object.assign(new Error('entries prepare needs --pointer, --version, --work and --out'), {
+      code: 'ERR_USAGE',
+    });
+  }
+  /** @type {any} */
+  const previous = loadPrevious(flags.previous);
+  const result = await prepareFromPointerFile({
+    pointerFile: flags.pointer,
+    version: flags.version,
+    workDir: flags.work,
+    outDir: flags.out,
+    previousIndex: previous,
+    runners: ctx.runners ?? defaultRunners,
+    now: ctx.now,
+    checkPlugin: ctx.checkPlugin,
+    readFile: ctx.readFile ?? ((file) => fs.readFileSync(file)),
+  });
+  return { code: result.code, out: result.out };
+}
+
+async function entriesPrepareAll(flags, ctx) {
+  if (!flags.entries || !flags.work || !flags.out) {
+    throw Object.assign(new Error('entries prepare-all needs --entries, --work and --out'), {
+      code: 'ERR_USAGE',
+    });
+  }
+  /** @type {any} */
+  const previous = loadPrevious(flags.previous);
+  const result = await prepareAll({
+    entriesDir: flags.entries,
+    workDir: flags.work,
+    outDir: flags.out,
+    previousIndex: previous,
+    runners: ctx.runners ?? defaultRunners,
+    now: ctx.now,
+    checkPlugin: ctx.checkPlugin,
+  });
+  return { code: result.code, out: result.out };
+}
+
+async function gateRun(flags, ctx) {
+  if (!flags.pointer || !flags.version || !flags.work) {
+    throw Object.assign(new Error('gate run needs --pointer, --version and --work'), {
+      code: 'ERR_USAGE',
+    });
+  }
+  const format = flags.format ?? 'text';
+  if (format !== 'text' && format !== 'json') {
+    throw Object.assign(new Error('--format must be text or json'), { code: 'ERR_USAGE' });
+  }
+  const previous = loadPrevious(flags.previous);
+  const readFile = ctx.readFile ?? ((file) => fs.readFileSync(file));
+  const parsed = parsePointer(readFile(flags.pointer));
+  if (!parsed.ok || !parsed.pointer) {
+    return { code: 1, out: parsed.errors.join('\n') };
+  }
+  const runners = ctx.runners ?? defaultRunners;
+  const pointer = parsed.pointer;
+  const prepared = await prepareVersion({
+    pointer,
+    version: flags.version,
+    workDir: flags.work,
+    runners,
+    previousIndex: previous,
+    now: ctx.now,
+    checkPlugin: ctx.checkPlugin,
+  });
+  if (!prepared.ok || !prepared.entry || !prepared.bundleDir || !prepared.sourceDir) {
+    const fake = {
+      ok: false,
+      name: pointer.name,
+      version: flags.version,
+      checks: [
+        {
+          id: 'manifest',
+          status: 'fail',
+          message: (prepared.problems ?? ['prepare failed'])[0],
+        },
+      ],
+    };
+    return { code: 1, out: formatGateReport(fake, format) };
+  }
+  const gate = await runGate({
+    pointer,
+    version: flags.version,
+    sourceDir: prepared.sourceDir,
+    bundleDir: prepared.bundleDir,
+    entry: prepared.entry,
+    previousIndex: previous,
+    runners,
+    checkPlugin: ctx.checkPlugin,
+    checkResult: prepared.checkResult,
+    runSlotSuite: ctx.runSlotSuite,
+    hasSuite: ctx.hasSuite,
+  });
+  return { code: gate.ok ? 0 : 1, out: formatGateReport(gate, format) };
+}
+
+async function gateRunAll(flags, ctx) {
+  if (!flags.entries || !flags.work) {
+    throw Object.assign(new Error('gate run-all needs --entries and --work'), { code: 'ERR_USAGE' });
+  }
+  const format = flags.format ?? 'text';
+  if (format !== 'text' && format !== 'json') {
+    throw Object.assign(new Error('--format must be text or json'), { code: 'ERR_USAGE' });
+  }
+  const previous = loadPrevious(flags.previous);
+  const { listJsonFiles } = await import('./fs-safe.mjs');
+  const files = listJsonFiles(flags.entries, { label: 'entries folder' });
+  const blocks = [];
+  let failed = 0;
+  for (const file of files) {
+    const parsed = parsePointer(readBoundedFile(file));
+    if (!parsed.ok || !parsed.pointer) {
+      failed += 1;
+      blocks.push(`${path.basename(file)}: pointer invalid: ${parsed.errors[0]}`);
+      continue;
+    }
+    /** @type {NonNullable<typeof parsed.pointer>} */
+    const pointer = parsed.pointer;
+    for (const row of pointer.versions) {
+      const versionWork = path.join(flags.work, `${pointer.name}-${row.version}`);
+      fs.rmSync(versionWork, { recursive: true, force: true });
+      fs.mkdirSync(versionWork, { recursive: true });
+      const runners = ctx.runners ?? defaultRunners;
+      const prepared = await prepareVersion({
+        pointer,
+        version: row.version,
+        workDir: versionWork,
+        runners,
+        previousIndex: previous,
+        now: ctx.now,
+        checkPlugin: ctx.checkPlugin,
+      });
+      if (!prepared.ok || !prepared.entry || !prepared.bundleDir || !prepared.sourceDir) {
+        failed += 1;
+        blocks.push(`${pointer.name}@${row.version}: prepare failed: ${(prepared.problems ?? ['unknown'])[0]}`);
+        continue;
+      }
+      const gate = await runGate({
+        pointer,
+        version: row.version,
+        sourceDir: prepared.sourceDir,
+        bundleDir: prepared.bundleDir,
+        entry: prepared.entry,
+        previousIndex: previous,
+        runners,
+        checkPlugin: ctx.checkPlugin,
+        checkResult: prepared.checkResult,
+        runSlotSuite: ctx.runSlotSuite,
+        hasSuite: ctx.hasSuite,
+      });
+      if (!gate.ok) failed += 1;
+      const failures = gate.checks.filter((check) => check.status === 'fail');
+      if (failures.length > 0) {
+        blocks.push(
+          `${gate.name}@${gate.version}:\n${failures.map((check) => `  fail ${check.id}: ${check.message}`).join('\n')}`,
+        );
+      } else {
+        blocks.push(`${gate.name}@${gate.version}: gate passed`);
+      }
+    }
+  }
+  const out =
+    format === 'json'
+      ? `${JSON.stringify({ ok: failed === 0, failed, reports: blocks }, null, 2)}\n`
+      : blocks.join('\n\n');
+  return { code: failed > 0 ? 1 : 0, out };
+}
+
 export async function run(argv, overrides = {}) {
   const outLines = [];
   const errLines = [];
@@ -53,6 +256,11 @@ export async function run(argv, overrides = {}) {
     },
     now: overrides.now ?? new Date(),
     readFile: overrides.readFile,
+    runners: overrides.runners,
+    checkPlugin: overrides.checkPlugin,
+    runSlotSuite: overrides.runSlotSuite,
+    hasSuite: overrides.hasSuite,
+    mapGitRepository,
     ...overrides,
   };
 
@@ -83,6 +291,14 @@ export async function run(argv, overrides = {}) {
       result = indexSign(flags, { now: ctx.now, readFile: ctx.readFile });
     } else if (group === 'index' && command === 'verify') {
       result = indexVerify(flags, { now: ctx.now });
+    } else if (group === 'entries' && command === 'prepare') {
+      result = await entriesPrepare(flags, ctx);
+    } else if (group === 'entries' && command === 'prepare-all') {
+      result = await entriesPrepareAll(flags, ctx);
+    } else if (group === 'gate' && command === 'run') {
+      result = await gateRun(flags, ctx);
+    } else if (group === 'gate' && command === 'run-all') {
+      result = await gateRunAll(flags, ctx);
     } else {
       ctx.err(`unknown command "${group ?? ''} ${command ?? ''}"`.trim());
       ctx.err(usage());
