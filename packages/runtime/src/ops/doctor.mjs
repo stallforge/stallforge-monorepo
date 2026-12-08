@@ -457,6 +457,9 @@ export async function runDoctor({
   node = assessNode(),
   imageDir = defaultImageDir(),
   clock = {},
+  config: providedConfig = undefined,
+  store: providedStore = undefined,
+  loader: _loader = undefined,
 } = {}) {
   const checks = [];
   const disabled = [...node.disabled];
@@ -479,24 +482,38 @@ export async function runDoctor({
     };
   };
   let config;
-  try {
-    config = loadConfig(env);
+  if (providedConfig !== undefined && providedConfig !== null) {
+    config = providedConfig;
     checks.push(line('config', 'ok', 'every setting is valid'));
-  } catch (error) {
-    checks.push(
-      line(
-        'config',
-        'fail',
-        error instanceof ConfigError
-          ? error.problems.map((item) => `${item.variable}: ${item.rule}`).join('; ')
-          : reasonOf(error),
-      ),
-    );
-    return finish();
+  } else {
+    try {
+      config = loadConfig(env);
+      checks.push(line('config', 'ok', 'every setting is valid'));
+    } catch (error) {
+      checks.push(
+        line(
+          'config',
+          'fail',
+          error instanceof ConfigError
+            ? error.problems.map((item) => `${item.variable}: ${item.rule}`).join('; ')
+            : reasonOf(error),
+        ),
+      );
+      return finish();
+    }
   }
   checks.push(checkDataDir(config.paths));
   let store = /** @type {any} */ (null);
-  if (!fs.existsSync(config.paths.systemDb)) {
+  let openedStore = false;
+  if (providedStore !== undefined && providedStore !== null) {
+    store = providedStore;
+    checks.push(line('store', 'ok', `${store.info?.engine ?? 'store'} already open`));
+    try {
+      await checkMigrations(store, checks);
+    } catch (error) {
+      checks.push(line('migrations', 'fail', reasonOf(error)));
+    }
+  } else if (!fs.existsSync(config.paths.systemDb)) {
     checks.push(
       line('store', 'ok', 'there is no system store yet; the first start creates it'),
       line('migrations', 'ok', 'nothing applied yet'),
@@ -504,6 +521,7 @@ export async function runDoctor({
   } else {
     try {
       store = await openSystemStore({ dataDir: config.paths.dataDir });
+      openedStore = true;
       checks.push(line('store', 'ok', `${store.info.engine} ${store.info.version} at ${config.paths.systemDb}`));
       await checkMigrations(store, checks);
     } catch (error) {
@@ -518,7 +536,7 @@ export async function runDoctor({
     await checkDatabasePostgres(config, store, checks, { imageDir });
     await checkPlugins(config, store, imageDir, checks);
   } finally {
-    if (store !== null) await store.close();
+    if (openedStore && store !== null) await store.close();
   }
   checks.push(
     cookieModeFor(config.publicUrl)

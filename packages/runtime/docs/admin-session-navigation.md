@@ -36,3 +36,5 @@ Set `<PREFIX>_ADMIN_ORIGINS` to a comma-separated list of exact origins (for exa
 For a listed origin the API answers preflight with the exact origin, credentials allowed, and the header list `Content-Type, Authorization, Idempotency-Key, X-Admin-Request`. An unlisted origin gets no CORS headers. `Origin: null` and malformed origins are treated as unlisted.
 
 A cookie-authenticated `POST`, `PUT`, `PATCH` or `DELETE` from a foreign origin is refused unless that origin is listed and the request carries `x-admin-request`. Bearer tokens are not ambient, so they skip that check. The session cookie stays `SameSite=Strict`, so a different-site admin signs in with bearer mode.
+
+See also [admin-jobs-audit-health.md](admin-jobs-audit-health.md) for the Jobs, Audit and Health read models.

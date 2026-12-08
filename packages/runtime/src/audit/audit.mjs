@@ -199,6 +199,102 @@ export function createAudit({
     return (await reader.all(`SELECT ${COLUMNS} FROM audit_log ${clause} ORDER BY id LIMIT ${size}`, args)).map(fromDb);
   }
 
+  function escapeLike(prefix) {
+    return String(prefix).replace(/([\\%_])/g, '\\$1');
+  }
+
+  function parseBound(label, value) {
+    if (value === undefined || value === null || value === '') return null;
+    const textValue = String(value);
+    const ms = Date.parse(textValue);
+    if (!Number.isFinite(ms)) throw bad(`${label} must be an ISO-8601 date`);
+    return new Date(ms).toISOString();
+  }
+
+  async function get(id, reader = store) {
+    if (typeof id !== 'string' || id.length === 0) return null;
+    const row = await reader.get(`SELECT ${COLUMNS} FROM audit_log WHERE id = ?`, [id]);
+    return row === null ? null : fromDb(row);
+  }
+
+  async function listPage(
+    { actorId, actorType, actionPrefix, targetPrefix, outcome, from, to, before, after, limit = 50 } = {},
+    reader = store,
+  ) {
+    if (outcome !== undefined && outcome !== null && outcome !== '' && !OUTCOMES.includes(outcome)) {
+      throw bad(`outcome must be one of ${OUTCOMES.join(', ')}`);
+    }
+    const fromAt = parseBound('from', from);
+    const toAt = parseBound('to', to);
+    const size = Math.min(Math.max(Math.trunc(Number(limit)) || 50, 1), 200);
+    const where = [];
+    const args = [];
+    if (actorId) {
+      where.push('actor_id = ?');
+      args.push(actorId);
+    }
+    if (actorType) {
+      where.push('actor_type = ?');
+      args.push(actorType);
+    }
+    if (actionPrefix) {
+      where.push(`action LIKE ? ESCAPE '\\'`);
+      args.push(`${escapeLike(actionPrefix)}%`);
+    }
+    if (targetPrefix) {
+      where.push(`target LIKE ? ESCAPE '\\'`);
+      args.push(`${escapeLike(targetPrefix)}%`);
+    }
+    if (outcome) {
+      where.push('outcome = ?');
+      args.push(outcome);
+    }
+    if (fromAt) {
+      where.push('occurred_at >= ?');
+      args.push(fromAt);
+    }
+    if (toAt) {
+      where.push('occurred_at <= ?');
+      args.push(toAt);
+    }
+
+    const goingOlder = Boolean(before);
+    const goingNewer = Boolean(after) && !before;
+    if (goingOlder || goingNewer) {
+      const pivot = await reader.get(`SELECT id, occurred_at FROM audit_log WHERE id = ?`, [before || after]);
+      if (pivot === null) throw bad('cursor does not match an audit entry');
+      if (goingOlder) {
+        where.push('(occurred_at < ? OR (occurred_at = ? AND id < ?))');
+      } else {
+        where.push('(occurred_at > ? OR (occurred_at = ? AND id > ?))');
+      }
+      args.push(pivot.occurred_at, pivot.occurred_at, pivot.id);
+    }
+
+    const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const order = goingNewer ? 'ORDER BY occurred_at ASC, id ASC' : 'ORDER BY occurred_at DESC, id DESC';
+    const rows = await reader.all(`SELECT ${COLUMNS} FROM audit_log ${clause} ${order} LIMIT ?`, [...args, size + 1]);
+    const hasMore = rows.length > size;
+    let page = rows.slice(0, size).map(fromDb);
+    if (goingNewer) page = page.reverse();
+
+    let next_before = null;
+    let prev_after = null;
+    if (page.length > 0) {
+      if (goingNewer) {
+        next_before = page[page.length - 1].id;
+        prev_after = hasMore ? page[0].id : null;
+      } else if (goingOlder) {
+        next_before = hasMore ? page[page.length - 1].id : null;
+        prev_after = page[0].id;
+      } else {
+        next_before = hasMore ? page[page.length - 1].id : null;
+        prev_after = null;
+      }
+    }
+    return { entries: page, next_before, prev_after };
+  }
+
   // Removes entries older than the retention and records what was removed. Retention 0 keeps everything.
   async function prune() {
     if (retentionDays === 0) return { removed: 0 };
@@ -222,6 +318,8 @@ export function createAudit({
     recordBuffered,
     flush,
     list,
+    listPage,
+    get,
     prune,
     addSink(sink) {
       if (!sink || typeof sink.name !== 'string' || sink.name === '' || typeof sink.handle !== 'function') {
