@@ -55,8 +55,21 @@ export const routes = [
         userAgent: ctx.headers['user-agent'],
         requestId: ctx.requestId,
       });
+      if (session.mfa?.challenge) {
+        return {
+          status: 200,
+          body: {
+            mfa_required: true,
+            challenge: session.mfa.challenge,
+            expires_at: session.mfa.expiresAt.toISOString(),
+            methods: ['totp', 'recovery'],
+          },
+        };
+      }
       const out = shape(session, mode);
-      return { status: 200, headers: out.headers, body: { identity: view(session.identity), ...out.body } };
+      const body = { identity: view(session.identity), ...out.body };
+      if (session.mfa?.enroll_required) body.mfa = { enroll_required: true };
+      return { status: 200, headers: out.headers, body };
     }),
   }),
   defineRoute({

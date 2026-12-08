@@ -22,6 +22,7 @@ export function createSessionAuthenticator({ sessions, cookieName = SESSION_COOK
       type: found.identity.actorType,
       sessionId: found.session.id,
       authEpoch: found.identity.authEpoch,
+      limited: found.session.scope === 'enroll',
     };
   };
 }

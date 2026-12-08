@@ -12,7 +12,15 @@ const invalid = () => new AuthError('auth_invalid_credentials', 'The email or pa
 const SELECT = `SELECT i.id, i.email, i.display_name, i.actor_type, i.email_verified, i.status, i.auth_epoch, c.hash
   FROM identities i LEFT JOIN credentials c ON c.identity_id = i.id AND c.kind = 'password'`;
 
-export function createSignIn({ store, audit, sessions, ipLimiter, clock = () => new Date(), lockout = {} }) {
+export function createSignIn({
+  store,
+  audit,
+  sessions,
+  ipLimiter,
+  clock = () => new Date(),
+  lockout = {},
+  mfa = null,
+}) {
   const policy = { ...LOCKOUT_DEFAULTS, ...lockout };
   const byId = (id) => store.get(`${SELECT} WHERE i.id = ?`, [id]);
   const byEmail = (email) =>
@@ -122,18 +130,52 @@ export function createSignIn({ store, audit, sessions, ipLimiter, clock = () => 
 
   async function signIn({ email, password, ip, userAgent, requestId }) {
     const { identity, value } = await verify({ email, password, ip, requestId }, async (tx, who, { rehashed }) => {
-      const created = await sessions.create(tx, { identityId: who.id, authEpoch: who.authEpoch, ip, userAgent });
+      if (mfa !== null && (await mfa.hasActiveFactor(who.id, tx))) {
+        const challenge = await mfa.createChallenge(tx, who.id);
+        await audit.record(tx, {
+          actor: { type: who.actorType, id: who.id },
+          action: 'auth.mfa_challenge',
+          target: `identity:${who.id}`,
+          outcome: 'success',
+          details: { ip, rehashed },
+          requestId,
+        });
+        return { kind: 'mfa', challenge: challenge.challenge, expiresAt: challenge.expiresAt };
+      }
+      const enrollRequired = mfa !== null && (await mfa.requiredFor(who.id, tx));
+      const scope = enrollRequired ? 'enroll' : 'full';
+      const created = await sessions.create(tx, {
+        identityId: who.id,
+        authEpoch: who.authEpoch,
+        ip,
+        userAgent,
+        scope,
+      });
       await audit.record(tx, {
         actor: { type: who.actorType, id: who.id },
         action: 'auth.sign_in',
         target: `session:${created.id}`,
         outcome: 'success',
-        details: { ip, rehashed },
+        details: { ip, rehashed, scope, enroll_required: enrollRequired },
         requestId,
       });
-      return created;
+      return {
+        kind: enrollRequired ? 'enroll' : 'session',
+        ...created,
+        enrollRequired,
+      };
     });
-    return { identity, token: value.token, expiresAt: value.expiresAt, maxAgeSeconds: value.maxAgeSeconds };
+    if (value.kind === 'mfa') {
+      return { identity, mfa: { challenge: value.challenge, expiresAt: value.expiresAt } };
+    }
+    const session = {
+      identity,
+      token: value.token,
+      expiresAt: value.expiresAt,
+      maxAgeSeconds: value.maxAgeSeconds,
+    };
+    if (value.kind === 'enroll') session.mfa = { enroll_required: true };
+    return session;
   }
 
   return { verify, signIn };

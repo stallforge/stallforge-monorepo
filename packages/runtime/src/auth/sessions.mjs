@@ -14,7 +14,7 @@ export async function revokeAllForIdentity(tx, identityId, nowText) {
   return done.changes;
 }
 
-const RESOLVE = `SELECT s.id, s.identity_id, s.auth_epoch AS session_epoch, s.last_seen_at, s.expires_at, s.revoked_at,
+const RESOLVE = `SELECT s.id, s.identity_id, s.auth_epoch AS session_epoch, s.last_seen_at, s.expires_at, s.revoked_at, s.scope,
   i.email, i.display_name, i.actor_type, i.email_verified, i.status, i.auth_epoch
   FROM sessions s JOIN identities i ON i.id = s.identity_id WHERE s.token_hash = ?`;
 
@@ -26,13 +26,14 @@ export function createSessions({
   touchMs = SESSION_DEFAULTS.touchMs,
   keepMs = null,
 }) {
-  async function create(tx, { identityId, authEpoch, ip, userAgent }) {
+  async function create(tx, { identityId, authEpoch, ip, userAgent, scope = 'full' }) {
     const now = clock();
     const token = randomToken(32);
     const id = newId();
     const expiresAt = new Date(now.getTime() + absoluteMs);
+    const sessionScope = scope === 'enroll' ? 'enroll' : 'full';
     await tx.run(
-      'INSERT INTO sessions (id, identity_id, token_hash, auth_epoch, created_at, last_seen_at, expires_at, revoked_at, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO sessions (id, identity_id, token_hash, auth_epoch, created_at, last_seen_at, expires_at, revoked_at, ip, user_agent, scope) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         id,
         identityId,
@@ -44,9 +45,10 @@ export function createSessions({
         null,
         ip ?? null,
         userAgent ? String(userAgent).slice(0, 200) : null,
+        sessionScope,
       ],
     );
-    return { id, token, expiresAt, maxAgeSeconds: Math.floor(absoluteMs / 1000) };
+    return { id, token, expiresAt, maxAgeSeconds: Math.floor(absoluteMs / 1000), scope: sessionScope };
   }
 
   async function resolve(token) {
@@ -64,7 +66,12 @@ export function createSessions({
     if (now - Date.parse(row.last_seen_at) >= touchMs)
       await store.run('UPDATE sessions SET last_seen_at = ? WHERE id = ?', [nowIso(new Date(now)), row.id]);
     return {
-      session: { id: row.id, identityId: row.identity_id, expiresAt: new Date(row.expires_at) },
+      session: {
+        id: row.id,
+        identityId: row.identity_id,
+        expiresAt: new Date(row.expires_at),
+        scope: row.scope === 'enroll' ? 'enroll' : 'full',
+      },
       identity: {
         id: row.identity_id,
         email: row.email,

@@ -45,6 +45,18 @@
       "reason": "instance-level session store for authentication"
     },
     {
+      "table": "mfa_factors",
+      "reason": "instance-level MFA factors keyed by identity like sessions; no store data"
+    },
+    {
+      "table": "mfa_challenges",
+      "reason": "instance-level MFA challenges keyed by identity like sessions; no store data"
+    },
+    {
+      "table": "mfa_recovery_codes",
+      "reason": "instance-level recovery code hashes keyed by identity like sessions; no store data"
+    },
+    {
       "table": "auth_tokens",
       "reason": "instance-level auth token ledger"
     },

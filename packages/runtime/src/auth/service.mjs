@@ -22,6 +22,7 @@ export function createAuthService({
   linkBases = {},
   beforeDisable,
   afterCreate,
+  mfa = null,
 }) {
   const now = () => clock().getTime();
   const ipLimiter = createRateLimiter({ ...ipLimit, clock: now });
@@ -36,7 +37,7 @@ export function createAuthService({
   });
   const outbox = createOutbox({ clock });
   const links = createLinks({ store, audit, identities, outbox, resetLimiter, clock, linkBases });
-  const { signIn } = createSignIn({ store, audit, sessions, ipLimiter, clock, lockout });
+  const { signIn } = createSignIn({ store, audit, sessions, ipLimiter, clock, lockout, mfa });
 
   async function signOut({ sessionId, actor, requestId }) {
     if (sessionId === undefined) return false;

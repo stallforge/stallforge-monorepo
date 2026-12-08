@@ -47,6 +47,7 @@ function viewRole(role, userCount = 0) {
     name: role.name,
     description: role.description,
     is_system: role.isSystem === true,
+    require_mfa: role.requireMfa === true,
     policies: role.policies,
     user_count: userCount,
   };
@@ -172,6 +173,34 @@ export function createRoutes(get) {
           throw error;
         }
         return { status: 204, body: null };
+      }),
+    }),
+    defineRoute({
+      method: 'PUT',
+      path: '/api/roles/:id/require-mfa',
+      stages: afterSetup,
+      policy: { permission: 'security:write' },
+      idempotency: 'required',
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['required'],
+          properties: { required: { type: 'boolean' } },
+        },
+      },
+      handler: wrap(async (ctx) => {
+        const { mfa, store } = get();
+        if (!mfa) throw new HttpError('internal_error', 'MFA is not configured.');
+        const role = await store.get('SELECT id FROM roles WHERE id = ?', [ctx.params.id]);
+        if (role === null) throw new HttpError('not_found', 'No such role.');
+        const result = await store.transaction((tx) =>
+          mfa.setRoleRequirement(tx, ctx.params.id, ctx.body.required === true, {
+            actor: actorOf(ctx),
+            requestId: ctx.requestId,
+          }),
+        );
+        return { body: result };
       }),
     }),
   ];

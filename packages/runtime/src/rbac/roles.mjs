@@ -34,6 +34,7 @@ const shape = (row, links) => ({
   name: row.name,
   description: row.description,
   isSystem: row.is_system === 1,
+  requireMfa: Number(row.require_mfa ?? 0) === 1,
   policies: links.map((link) => link.policy),
 });
 
@@ -41,7 +42,7 @@ export function createRoles({ audit, bump, clock = () => new Date() }) {
   const stamp = () => nowIso(clock());
 
   async function get(reader, id) {
-    const row = await reader.get('SELECT id, name, description, is_system FROM roles WHERE id = ?', [id]);
+    const row = await reader.get('SELECT id, name, description, is_system, require_mfa FROM roles WHERE id = ?', [id]);
     return row === null
       ? null
       : shape(row, await reader.all('SELECT policy FROM role_policies WHERE role_id = ? ORDER BY policy', [id]));
@@ -51,7 +52,7 @@ export function createRoles({ audit, bump, clock = () => new Date() }) {
     return row === null ? null : get(reader, row.id);
   }
   async function list(reader) {
-    const roles = await reader.all('SELECT id, name, description, is_system FROM roles ORDER BY name');
+    const roles = await reader.all('SELECT id, name, description, is_system, require_mfa FROM roles ORDER BY name');
     const links = await reader.all('SELECT role_id, policy FROM role_policies ORDER BY policy');
     return roles.map((row) =>
       shape(

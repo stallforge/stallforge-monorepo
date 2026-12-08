@@ -12,6 +12,7 @@ test('every role route declares its policy', () => {
     'POST /api/roles': { permission: 'role:write' },
     'PUT /api/roles/:id': { permission: 'role:write' },
     'DELETE /api/roles/:id': { permission: 'role:write' },
+    'PUT /api/roles/:id/require-mfa': { permission: 'security:write' },
   });
 });
 

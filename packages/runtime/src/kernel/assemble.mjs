@@ -35,6 +35,7 @@ import { createPublishableGate } from '../http/publishable.mjs';
 import { startServer } from '../http/server.mjs';
 import { createAppSwap } from '../http/swap.mjs';
 import { createLogger } from '../log/index.mjs';
+import { createMfa } from '../mfa/service.mjs';
 import { createMetrics } from '../obs/metrics.mjs';
 import { createReadiness } from '../obs/readiness.mjs';
 import { createActivation } from '../plugin-admin/activation.mjs';
@@ -287,6 +288,19 @@ export async function createKernel(options = {}) {
     });
     await rbac.syncGeneration();
 
+    const mfaIssuer = async () => {
+      const row = await store.get(
+        `SELECT name FROM stores WHERE status = 'active' ORDER BY default_marker IS NULL, created_at, id LIMIT 1`,
+      );
+      return row?.name ?? 'store';
+    };
+    const mfa = createMfa({
+      store,
+      vault,
+      audit,
+      clock,
+      issuer: mfaIssuer,
+    });
     const auth = createAuthService({
       store,
       audit,
@@ -298,6 +312,7 @@ export async function createKernel(options = {}) {
       beforeDisable: rbac.assertIdentityNotLastSuperuser,
       afterCreate: (tx, identity) =>
         rbac.actors.create(tx, { type: identity.actorType, id: identity.id, displayName: identity.displayName }),
+      mfa,
     });
     const stage = createStageState({ store, clock });
     await stage.refresh();
@@ -389,7 +404,7 @@ export async function createKernel(options = {}) {
         bindScope: (scope, fn) => services.scopeResolver.run(scope, fn),
         resolveStoreScope: createStoreScopeResolver({ store, rbac, requestScope: services.requestScope }),
         warnings: () => instanceWarnings,
-        services: { auth, setup, readiness, metricsToken: tokenMatcher(config.metricsToken) },
+        services: { auth, setup, readiness, audit, metricsToken: tokenMatcher(config.metricsToken) },
       });
       const mediaGate = createPublishableGate({
         store,
@@ -406,6 +421,15 @@ export async function createKernel(options = {}) {
         rbac,
         settings,
         vault,
+        mfa,
+        mfaStatus: async (identityId, ctx) => {
+          const status = await mfa.status(identityId);
+          return {
+            enrolled: status.enrolled,
+            required: status.required,
+            limited: ctx?.actor?.limited === true,
+          };
+        },
         config,
         clock,
         loader,

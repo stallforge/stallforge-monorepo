@@ -3,6 +3,7 @@ import { SpanKind } from '@opentelemetry/api';
 import { Hono } from 'hono';
 import { negotiateVersion } from '#contracts/src/api/conventions.mjs';
 import { uuidv7 } from '#contracts/src/ids.mjs';
+import { isAllowedWhileLimited } from '../auth/limited.mjs';
 import { silentLogger } from '../obs/log.mjs';
 import { registerHttpMetrics } from '../obs/metrics.mjs';
 import { finishSpan, withSpan } from '../obs/trace.mjs';
@@ -12,6 +13,7 @@ import { HttpError, toHttpError } from './errors.mjs';
 import { isRoute } from './route.mjs';
 import { unionVary } from './vary.mjs';
 
+const limitedDeniedOnce = new Set();
 const REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
 const IDEMPOTENCY_KEY = /^[\x21-\x7e]{1,255}$/;
 const RESERVED = new Set([
@@ -308,6 +310,32 @@ export function createRouteLayer(options = {}) {
         state.actorId = actor?.id ?? null;
         if (actor === null)
           throw await deny(route, null, requestId, 'unauthenticated', 'unauthenticated', 'Sign in to use this route.');
+        if (actor.limited === true && !isAllowedWhileLimited(route.method, route.path)) {
+          const key = `${actor.sessionId ?? actor.id}:${route.method} ${route.path}`;
+          if (!limitedDeniedOnce.has(key)) {
+            limitedDeniedOnce.add(key);
+            try {
+              await handlerServices.audit?.recordNow?.({
+                actor: { type: actor.type, id: actor.id },
+                action: 'auth.limited_denied',
+                target: `route:${route.id}`,
+                outcome: 'denied',
+                details: { path: route.path, method: route.method },
+                requestId,
+              });
+            } catch (error) {
+              logger.warn('limited_denial_audit_failed', { error });
+            }
+          }
+          throw await deny(
+            route,
+            actor,
+            requestId,
+            'limited',
+            'forbidden',
+            'Two-step verification must be set up before using this route.',
+          );
+        }
         if (route.scoped === true && route.scope === undefined && typeof resolveStoreScope === 'function') {
           resolvedStore = await resolveStoreScope({ headers, actor });
         }

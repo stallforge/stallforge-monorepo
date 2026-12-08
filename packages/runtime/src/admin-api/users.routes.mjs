@@ -61,7 +61,7 @@ const wrap = (fn) =>
     }
   });
 
-async function viewUser(store, actor) {
+async function viewUser(store, actor, mfa = null) {
   const identity =
     actor.type === 'staff' ? await store.get('SELECT email FROM identities WHERE id = ?', [actor.id]) : null;
   const assignments = await store.all(
@@ -78,6 +78,15 @@ async function viewUser(store, actor) {
         (SELECT MAX(created_at) FROM sessions WHERE identity_id = ?) AS last_sign_in_at`,
     [actor.id, actor.id],
   );
+  let mfaView = { enrolled: false, required: false, state: 'off' };
+  if (mfa && actor.type === 'staff') {
+    const status = await mfa.status(actor.id);
+    mfaView = {
+      enrolled: status.enrolled,
+      required: status.required,
+      state: status.state,
+    };
+  }
   return {
     id: actor.id,
     type: actor.type,
@@ -91,6 +100,7 @@ async function viewUser(store, actor) {
       scope: row.scope_key,
       narrowing: row.narrowing_json === null ? null : JSON.parse(row.narrowing_json),
     })),
+    mfa: mfaView,
     last_sign_in_at: sessions?.last_sign_in_at ?? null,
     sessions: Number(sessions?.n ?? 0),
   };
@@ -119,7 +129,7 @@ export function createRoutes(get) {
       },
       coerceQuery: true,
       handler: wrap(async (ctx) => {
-        const { rbac, store } = get();
+        const { rbac, store, mfa } = get();
         const type = ctx.query.type;
         const limit = Math.min(Math.max(Number(ctx.query.limit ?? 50), 1), 100);
         const after = ctx.query.after;
@@ -134,7 +144,7 @@ export function createRoutes(get) {
         }
         const page = newest.slice(start, start + limit);
         const users = [];
-        for (const actor of page) users.push(await viewUser(store, actor));
+        for (const actor of page) users.push(await viewUser(store, actor, mfa));
         return {
           body: {
             users,
@@ -149,10 +159,10 @@ export function createRoutes(get) {
       stages: afterSetup,
       policy: read,
       handler: wrap(async (ctx) => {
-        const { rbac, store } = get();
+        const { rbac, store, mfa } = get();
         const actor = await rbac.actors.get(store, ctx.params.id);
         if (actor === null) throw new HttpError('not_found', 'No such user.');
-        return { body: await viewUser(store, actor) };
+        return { body: await viewUser(store, actor, mfa) };
       }),
     }),
     defineRoute({
@@ -163,7 +173,7 @@ export function createRoutes(get) {
       idempotency: 'required',
       schema: { body: createBody },
       handler: wrap(async (ctx) => {
-        const { auth, rbac, store } = get();
+        const { auth, rbac, store, mfa } = get();
         const roleIds = ctx.body.role_ids ?? [];
         if (roleIds.length > 10) throw new HttpError('bad_input', 'at most 10 role ids are allowed');
         const password = oneTimePassword();
@@ -188,7 +198,7 @@ export function createRoutes(get) {
           }
           return created;
         });
-        const user = await viewUser(store, await rbac.actors.get(store, identity.id));
+        const user = await viewUser(store, await rbac.actors.get(store, identity.id), mfa);
         return { status: 201, body: { user, one_time_password: password } };
       }),
     }),
@@ -200,7 +210,7 @@ export function createRoutes(get) {
       idempotency: 'required',
       schema: { body: updateBody },
       handler: wrap(async (ctx) => {
-        const { auth, rbac, store } = get();
+        const { auth, rbac, store, mfa } = get();
         const actor = actorOf(ctx);
         await rbac.tx(async (tx) => {
           const existing = await rbac.actors.get(tx, ctx.params.id);
@@ -233,7 +243,7 @@ export function createRoutes(get) {
             }
           }
         });
-        return { body: await viewUser(store, await rbac.actors.get(store, ctx.params.id)) };
+        return { body: await viewUser(store, await rbac.actors.get(store, ctx.params.id), mfa) };
       }),
     }),
     defineRoute({
@@ -267,7 +277,7 @@ export function createRoutes(get) {
       idempotency: 'required',
       schema: { body: assignBody },
       handler: wrap(async (ctx) => {
-        const { rbac, store } = get();
+        const { rbac, store, mfa } = get();
         const actor = actorOf(ctx);
         const made = await rbac.tx((tx) =>
           rbac.actors.assign(tx, {
@@ -283,7 +293,7 @@ export function createRoutes(get) {
           status: 201,
           body: {
             assignment_id: made.id,
-            user: await viewUser(store, await rbac.actors.get(store, ctx.params.id)),
+            user: await viewUser(store, await rbac.actors.get(store, ctx.params.id), mfa),
           },
         };
       }),
@@ -295,7 +305,7 @@ export function createRoutes(get) {
       policy: assign,
       idempotency: 'required',
       handler: wrap(async (ctx) => {
-        const { rbac, store } = get();
+        const { rbac, store, mfa } = get();
         const actor = actorOf(ctx);
         await rbac.tx(async (tx) => {
           const row = await tx.get('SELECT actor_id FROM assignments WHERE id = ?', [ctx.params.assignmentId]);
@@ -306,7 +316,7 @@ export function createRoutes(get) {
             requestId: ctx.requestId,
           });
         });
-        return { body: await viewUser(store, await rbac.actors.get(store, ctx.params.id)) };
+        return { body: await viewUser(store, await rbac.actors.get(store, ctx.params.id), mfa) };
       }),
     }),
   ];
