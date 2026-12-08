@@ -1,7 +1,11 @@
 // Runs actionlint and zizmor over GitHub workflow files, reporting missing tools as exit 2 (NOT RUN).
 import { spawnSync } from 'node:child_process';
 
-export const DEFAULT_WORKFLOWS = Object.freeze(['.github/workflows/release.yml', '.github/workflows/pages.yml']);
+export const DEFAULT_WORKFLOWS = Object.freeze([
+  '.github/workflows/release.yml',
+  '.github/workflows/pages.yml',
+  '.github/workflows/admin-browser.yml',
+]);
 
 /**
  * @param {string} tool

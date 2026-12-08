@@ -1,0 +1,55 @@
+name: admin-browser
+on:
+  pull_request:
+    paths:
+      - "packages/admin/**"
+      - "packages/runtime/src/admin-api/**"
+      - "packages/runtime/test/fixtures/**"
+      - "package-lock.json"
+      - ".github/workflows/admin-browser.yml"
+  push:
+    branches: [active-dev, main]
+    paths:
+      - "packages/admin/**"
+      - "packages/runtime/src/admin-api/**"
+      - "packages/runtime/test/fixtures/**"
+      - "package-lock.json"
+      - ".github/workflows/admin-browser.yml"
+permissions:
+  contents: read
+concurrency:
+  group: admin-browser-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  admin-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version-file: .node-version }
+      - name: Keep the browser, the report and the traces outside the repository
+        run: |
+          echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/playwright-browsers" >> "$GITHUB_ENV"
+          echo "ADMIN_BROWSER_OUT=$RUNNER_TEMP/admin-browser-out" >> "$GITHUB_ENV"
+      - run: npm ci --ignore-scripts
+        timeout-minutes: 3
+      - name: Install the pinned Chromium
+        # The one download step. It runs the pinned package from the lockfile and writes only to the cache folder above.
+        run: npx playwright install chromium
+        timeout-minutes: 5
+      - run: npm run build -w @stallforge/admin
+        timeout-minutes: 5
+      - name: Run the browser specs
+        # Exit 1 is a failed spec, 3 is "no browser", 2 is "the stack did not start". Every non-zero code fails the job.
+        run: npm run test:browser -w @stallforge/admin
+        timeout-minutes: 20
+      - name: Upload the report and traces
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 verified
+        with:
+          name: admin-browser-report
+          path: ${{ runner.temp }}/admin-browser-out
+          if-no-files-found: warn
+          retention-days: 14
