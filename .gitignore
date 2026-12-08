@@ -20,3 +20,4 @@ docs/.vitepress/dist/
 packages/admin/dist-static/
 .next/
 next-env.d.ts
+*.tsbuildinfo
