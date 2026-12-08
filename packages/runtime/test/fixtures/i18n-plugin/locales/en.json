@@ -1,0 +1,5 @@
+{
+  "i18n-demo.greeting": "Hello, {name}",
+  "i18n-demo.items_one": "{count} item",
+  "i18n-demo.items_other": "{count} items"
+}

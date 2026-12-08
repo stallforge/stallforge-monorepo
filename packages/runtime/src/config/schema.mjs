@@ -40,5 +40,12 @@ export const SETTINGS = Object.freeze(
     { key: 'adminServe', name: 'ADMIN_SERVE', kind: 'bool', default: true },
     { key: 'adminDir', name: 'ADMIN_DIR', kind: 'path', default: null },
     { key: 'adminOrigins', name: 'ADMIN_ORIGINS', kind: 'origins', default: Object.freeze([]) },
+    {
+      key: 'adminDefaultLocale',
+      name: 'ADMIN_DEFAULT_LOCALE',
+      kind: 'pattern',
+      pattern: '^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$',
+      default: 'en',
+    },
   ].map((entry) => Object.freeze(entry)),
 );

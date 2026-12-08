@@ -1,0 +1,5 @@
+{
+  "i18n-demo.greeting": "नमस्ते, {name}",
+  "i18n-demo.items_one": "{count} वस्तु",
+  "i18n-demo.items_other": "{count} वस्तुएँ"
+}

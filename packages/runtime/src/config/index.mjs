@@ -122,6 +122,13 @@ function parseValue(setting, raw) {
       }
       return { value: Object.freeze(values) };
     }
+    case 'pattern': {
+      if (typeof setting.pattern !== 'string' || setting.pattern === '') {
+        throw new Error(`pattern setting ${setting.key} needs a pattern`);
+      }
+      const re = new RegExp(setting.pattern);
+      return re.test(raw) ? { value: raw } : { problem: `must match ${setting.pattern}` };
+    }
     default:
       throw new Error(`unknown setting kind ${setting.kind}`);
   }
