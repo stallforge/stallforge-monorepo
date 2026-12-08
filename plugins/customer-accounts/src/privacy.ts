@@ -39,6 +39,85 @@ export async function deleteAll(ctx: PluginContext, table: string, where: Record
   return removed;
 }
 
+export async function exportMyData(request: RouteRequest, ctx: PluginContext) {
+  const sdk = sdkOf(ctx);
+  const customerId = actorIdOf(request);
+
+  const got = (await sdk.plugins.call({
+    plugin: 'customers',
+    service: 'get_customer',
+    input: { customer_id: customerId },
+  })) as { customer: CustomerView };
+
+  const addresses = (await sdk.plugins.call({
+    plugin: 'customers',
+    service: 'list_addresses',
+    input: { customer_id: customerId },
+  })) as { items: Plain[] };
+
+  const orders: Plain[] = [];
+  let cursor: string | null = null;
+  let ordersTruncated = false;
+  for (let page = 0; page < 20; page += 1) {
+    const listed = (await sdk.plugins.call({
+      plugin: 'orders',
+      service: 'list_by_customer',
+      input: {
+        customer_id: customerId,
+        limit: 50,
+        ...(cursor ? { cursor } : {}),
+      },
+    })) as { items: Plain[]; next_cursor: string | null };
+    orders.push(...(listed.items ?? []));
+    cursor = listed.next_cursor ?? null;
+    if (cursor === null) break;
+    if (page === 19) ordersTruncated = true;
+  }
+
+  const memberships = await sdk.data.list({
+    table: 'group_memberships',
+    where: { customer_id: customerId },
+    limit: 200,
+  });
+  const groups: Array<{ id: string; name: string }> = [];
+  for (const membership of memberships.items) {
+    const groupId = String(membership.group_id);
+    try {
+      const group = await sdk.data.get({ table: 'customer_groups', id: groupId });
+      groups.push({ id: group.id, name: String(group.name ?? '') });
+    } catch (error) {
+      if ((error as { code?: string })?.code !== 'not_found') throw error;
+    }
+  }
+
+  const credentials = await credentialsFor(sdk, customerId);
+  const passwordChangedAt =
+    typeof credentials?.password_changed_at === 'string' ? credentials.password_changed_at : null;
+
+  const bundle = {
+    generated_at: now().toISOString(),
+    customer: {
+      id: got.customer.id,
+      email: got.customer.email,
+      first_name: got.customer.first_name,
+      last_name: got.customer.last_name,
+      phone: got.customer.phone,
+      marketing_opt_in: got.customer.marketing_opt_in,
+    },
+    addresses: addresses.items ?? [],
+    orders,
+    orders_truncated: ordersTruncated,
+    groups,
+    account: {
+      email_verified_at: got.customer.email_verified_at,
+      password_changed_at: passwordChangedAt,
+    },
+  };
+
+  await sdk.audit.record({ action: 'customer.data_exported', target: customerId });
+  return reply(200, bundle);
+}
+
 export async function requestDeletion(request: RouteRequest, ctx: PluginContext) {
   const sdk = sdkOf(ctx);
   const customerId = actorIdOf(request);

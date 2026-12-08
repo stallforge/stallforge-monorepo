@@ -257,6 +257,14 @@
       "idempotency": "required"
     },
     {
+      "method": "POST",
+      "path": "/customers/me/export-data",
+      "handler": "exportMyData",
+      "policy": "customer",
+      "public_fields": "public-fields.json",
+      "idempotency": "required"
+    },
+    {
       "method": "GET",
       "path": "/groups",
       "handler": "listGroups",

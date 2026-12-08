@@ -35,6 +35,8 @@ Every route below uses policy `customer`. The customer id comes only from `reque
 | `GET` | `/customers/me/orders/:id` | — | Forwards to `get_order_for_customer`. |
 | `POST` | `/customers/me/claim-guest-orders` | optional | Requires a verified email even when sign-in verification is off. |
 | `POST` | `/customers/request-email-verification` | — | Queues a verification link for the signed-in customer. |
+| `POST` | `/customers/me/deletion-request` | required | Needs the current password. Emits `customer.deletion_requested` once. |
+| `POST` | `/customers/me/export-data` | required | Returns one self-service data bundle for the actor only. |
 
 ## Cookie Model
 
@@ -64,3 +66,36 @@ The storefront must serve the link pages at the configured paths. Claiming guest
 ## Guest Cart Merge
 
 When sign-in includes `guest_cart_id`, the plugin calls cart `merge_cart` with the `x-cart-token` header value as `guest_cart_token`. A merge failure leaves sign-in at `200` with `cart_merge: "failed"` and still sets the session cookie.
+
+## Deletion Request and Erasure
+
+A signed-in customer starts erasure with `POST /customers/me/deletion-request` and their current password. A wrong password answers like any other wrong password and does not change the lockout counter. A successful request sets `deletion_requested_at`, audits with the customer id only, and emits `customer.deletion_requested` with `customer_id`, `requested_at`, and `email_hash` (SHA-256 of the lowercased, trimmed email). A repeated request returns the same pending answer and emits nothing more.
+
+`email_hash` is guessable: anyone who can read the event can test a candidate email against it. It travels so other plugins can anonymize guest rows that match the email. This plugin holds no email of its own and ignores the hash during erasure.
+
+The privacy plugin turns that event into `privacy.erasure_requested`. Every plugin that holds personal data anonymizes its own tables and emits `privacy.erasure_completed` with its own plugin name. This plugin deletes credentials, tokens and group memberships for that customer, revokes sessions, and reports completion on every delivery (including retries). It never walks another plugin's tables and never names another plugin in the erasure handler.
+
+## Self-Service Export
+
+`POST /customers/me/export-data` returns `{ generated_at, customer, addresses, orders, orders_truncated, groups, account }` for the actor only. Orders are read in pages of 50 up to 20 pages; `orders_truncated` is true when more remain. `account` holds `email_verified_at` and `password_changed_at` and never a password hash, token or token hash. The bundle covers only data reachable through declared services (customer profile and addresses, orders `list_by_customer`, and this plugin's own group memberships). Other plugins that hold personal data are not asked. The audit entry holds only the customer id.
+
+## Customer Groups
+
+Staff manage groups through permissioned routes. Policies are `customer-groups:read` and `customer-groups:write`. Price-table use of groups is not part of this plugin.
+
+| Method | Path | Policy | Idempotency | Notes |
+| --- | --- | --- | --- | --- |
+| `GET` | `/groups` | `customer-groups:read` | — | Cursor pagination, limit 1–50 (default 20). |
+| `POST` | `/groups` | `customer-groups:write` | required | Unique name (1–80 characters). |
+| `GET` | `/groups/:id` | `customer-groups:read` | — | Includes a capped `member_count`. |
+| `PATCH` | `/groups/:id` | `customer-groups:write` | required | Rename or change description. |
+| `DELETE` | `/groups/:id` | `customer-groups:write` | required | Removes the group and every membership in batches. |
+| `GET` | `/groups/:id/members` | `customer-groups:read` | — | Returns `{ items: [{ customer_id }], next_cursor }`. |
+| `POST` | `/groups/:id/members` | `customer-groups:write` | required | Checks the customer exists; duplicate add is a no-op. |
+| `DELETE` | `/groups/:id/members/:customer_id` | `customer-groups:write` | required | Idempotent remove. |
+
+Staff routes take ids from the path or body on purpose. Customer session routes never do.
+
+## Settings
+
+This plugin adds no settings beyond the email verification, storefront link, reset/verify TTL and lockout settings listed above. Export, deletion and groups introduce no new settings.

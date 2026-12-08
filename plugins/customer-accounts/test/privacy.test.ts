@@ -267,3 +267,119 @@ test('erasure source names no other plugin', () => {
   }
   assert.match(erasure, /ctx\.plugin\.name/);
 });
+
+function containsForbiddenKey(value: unknown): boolean {
+  if (value === null || typeof value !== 'object') return false;
+  if (Array.isArray(value)) return value.some(containsForbiddenKey);
+  for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+    if (key === 'password_hash' || key === 'token_hash' || key === 'token') return true;
+    if (containsForbiddenKey(nested)) return true;
+  }
+  return false;
+}
+
+const sampleAddress = {
+  first_name: 'Ada',
+  last_name: 'Lovelace',
+  line1: '1 Main St',
+  city: 'London',
+  postal_code: 'SW1A 2AA',
+  country: 'GB',
+};
+
+test('exportMyData returns only the actor bundle without credential fields', async () => {
+  await withAccounts(async (host) => {
+    const a = await registerAndActor(host, 'export-a@example.com');
+    const b = await registerAndActor(host, 'export-b@example.com');
+
+    const addr = await call(host, 'POST', '/customers/me/addresses', sampleAddress, { actor: a.actor });
+    assert.equal(addr.status, 201, JSON.stringify(addr.body));
+    await call(
+      host,
+      'POST',
+      '/customers/me/addresses',
+      { ...sampleAddress, line1: '2 Other St' },
+      {
+        actor: b.actor,
+      },
+    );
+
+    const group = await host.callRoute('customer-accounts', {
+      method: 'POST',
+      path: '/groups',
+      params: {},
+      query: {},
+      headers: {},
+      body: { name: 'ExportShared' },
+    });
+    const groupId = (group.body as { id: string }).id;
+    for (const customerId of [a.id, b.id]) {
+      await host.callRoute('customer-accounts', {
+        method: 'POST',
+        path: `/groups/${groupId}/members`,
+        params: { id: groupId },
+        query: {},
+        headers: {},
+        body: { customer_id: customerId },
+      });
+    }
+
+    await host.callHandler('orders', 'setAnswer', {
+      service: 'list_by_customer',
+      answer: {
+        __sequence: [
+          {
+            items: [{ id: 'ord_a1', customer_marker: a.id }],
+            next_cursor: 'page2',
+          },
+          {
+            items: [{ id: 'ord_a2', customer_marker: a.id }],
+            next_cursor: null,
+          },
+        ],
+      },
+    });
+
+    const exported = await call(host, 'POST', '/customers/me/export-data', {}, { actor: a.actor });
+    assert.equal(exported.status, 200, JSON.stringify(exported.body));
+    const bundle = exported.body as {
+      generated_at: string;
+      customer: { id: string; email: string };
+      addresses: Array<{ line1?: string }>;
+      orders: Array<{ id: string }>;
+      orders_truncated: boolean;
+      groups: Array<{ id: string; name: string }>;
+      account: { email_verified_at: string | null; password_changed_at: string | null };
+    };
+
+    assert.equal(bundle.customer.id, a.id);
+    assert.equal(bundle.customer.email, 'export-a@example.com');
+    assert.equal(bundle.addresses.length, 1);
+    assert.equal(bundle.addresses[0]?.line1, '1 Main St');
+    assert.equal(bundle.orders.length, 2);
+    assert.equal(bundle.orders_truncated, false);
+    assert.equal(bundle.groups.length, 1);
+    assert.equal(bundle.groups[0]?.name, 'ExportShared');
+    assert.equal('password_hash' in bundle.account, false);
+    assert.ok(typeof bundle.account.password_changed_at === 'string' || bundle.account.password_changed_at === null);
+    assert.equal(containsForbiddenKey(bundle), false);
+    assert.equal(JSON.stringify(bundle).includes(b.id), false);
+    assert.equal(JSON.stringify(bundle).includes('2 Other St'), false);
+    assert.equal(JSON.stringify(bundle).includes('export-b@example.com'), false);
+  });
+});
+
+test('exportMyData sets orders_truncated after twenty pages', async () => {
+  await withAccounts(async (host) => {
+    const { actor } = await registerAndActor(host, 'export-trunc@example.com');
+    await host.callHandler('orders', 'setAnswer', {
+      service: 'list_by_customer',
+      answer: { items: [{ id: 'ord_keep' }], next_cursor: 'never-ends' },
+    });
+    const exported = await call(host, 'POST', '/customers/me/export-data', {}, { actor });
+    assert.equal(exported.status, 200, JSON.stringify(exported.body));
+    const bundle = exported.body as { orders: unknown[]; orders_truncated: boolean };
+    assert.equal(bundle.orders.length, 20 * 1);
+    assert.equal(bundle.orders_truncated, true);
+  });
+});

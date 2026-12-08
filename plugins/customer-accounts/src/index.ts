@@ -10,7 +10,7 @@ import {
   removeGroupMember,
   updateGroup,
 } from './groups.ts';
-import { onErasureRequested, requestDeletion } from './privacy.ts';
+import { exportMyData, onErasureRequested, requestDeletion } from './privacy.ts';
 import {
   claimGuestOrders,
   createAddress,
@@ -58,6 +58,7 @@ export const handlers = {
   getMyOrder,
   claimGuestOrders,
   requestDeletion,
+  exportMyData,
   onErasureRequested,
   listGroups,
   createGroup,

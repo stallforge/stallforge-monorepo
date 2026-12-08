@@ -47,6 +47,8 @@ async function ${toHandlerName(name)}(input, ctx) {
 const defaults = ${escapeJs(defaults)};
 const answers = { ...defaults };
 
+const sequenceIndex = Object.create(null);
+
 async function recordCall(ctx, service, input) {
   await ctx.sdk.data.insert({ table: 'calls', row: { service, payload: input ?? null } });
   const answer = answers[service];
@@ -55,6 +57,12 @@ async function recordCall(ctx, service, input) {
       code: answer.code ?? 'bad_input',
       details: answer.details ?? null,
     });
+  }
+  if (answer && typeof answer === 'object' && Array.isArray(answer.__sequence)) {
+    const index = sequenceIndex[service] ?? 0;
+    sequenceIndex[service] = index + 1;
+    const page = answer.__sequence[Math.min(index, answer.__sequence.length - 1)];
+    return page === undefined ? null : page;
   }
   return answer === undefined ? null : answer;
 }

@@ -15,6 +15,12 @@
     "deleted",
     "claimed_count",
     "order_ids",
-    "status"
+    "status",
+    "generated_at",
+    "addresses",
+    "orders",
+    "orders_truncated",
+    "groups",
+    "account"
   ]
 }
