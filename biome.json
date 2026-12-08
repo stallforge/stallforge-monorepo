@@ -51,6 +51,16 @@
   },
   "overrides": [
     {
+      "includes": ["packages/admin/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "usePlaywrightValidDescribeCallback": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["scripts/**", "**/tools/**", "**/test/**", "**/*.test.mjs"],
       "linter": {
         "rules": {

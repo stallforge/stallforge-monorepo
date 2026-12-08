@@ -9,21 +9,28 @@
     "node": ">=24.15.0"
   },
   "scripts": {
-    "build": "node tools/vendor-build.mjs && vite build && node tools/hex-hash-names.mjs && node tools/importmap.mjs",
+    "build": "node tools/vendor-build.mjs && vite build && node tools/cjs-require-externals.mjs && node tools/hex-hash-names.mjs && node tools/importmap.mjs",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test \"test/**/*.test.ts\" \"test/**/*.test.mjs\""
+    "test": "node --test \"test/**/*.test.ts\" \"test/**/*.test.mjs\"",
+    "test:browser": "node test/browser/start-stack.mjs",
+    "budgets": "node tools/budgets.mjs --check",
+    "budgets:measure": "node tools/budgets.mjs --measure"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@base-ui/react": "1.9.0",
+    "@playwright/test": "1.65.2",
+    "@stallforge/contracts": "0.4.0",
     "@stallforge/design-tokens": "0.1.0",
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "19.3.1",
     "@types/react-dom": "19.3.0",
+    "axe-core": "4.14.1",
+    "playwright": "1.65.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwindcss": "4.3.5",
-    "vite": "8.4.1",
-    "@stallforge/contracts": "0.4.0"
+    "vite": "8.4.1"
   },
   "repository": {
     "type": "git",

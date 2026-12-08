@@ -1,100 +1,154 @@
+// Size budgets: measure the built admin in gzip bytes, derive limits from a measurement, and fail on an overrun or on a
+// page chunk that has no budget. Node built-ins only.
+//   node tools/budgets.mjs --measure   writes budgets.json from the current dist (measured plus 10 percent, next kilobyte)
+//   node tools/budgets.mjs --check     reads budgets.json and dist, prints every overrun, exits 1 on any
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { MODULE_BYTES } from '../../contracts/src/admin/limits.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, '..');
+
+export const gzipBytes = (file) => gzipSync(readFileSync(file), { level: 9 }).length;
+
+/** Measured bytes plus 10 percent, rounded up to the next whole kilobyte (1024 bytes). */
+export const withMargin = (bytes) => Math.ceil((bytes * 1.1) / 1024) * 1024;
 
 /**
- * @param {string} filePath
- * @returns {number}
+ * Every file a manifest entry needs, following static imports, minus the files in `exclude`. A dynamic import is not
+ * followed: it is its own budget line. Returns file names relative to the dist folder.
  */
-function gzipSize(filePath) {
-  return gzipSync(readFileSync(filePath)).length;
-}
-
-/**
- * @param {string} dir
- * @param {(name: string) => boolean} predicate
- */
-function findFile(dir, predicate) {
-  if (!existsSync(dir)) return null;
-  for (const name of readdirSync(dir)) {
-    if (predicate(name)) return path.join(dir, name);
-  }
-  return null;
-}
-
-/**
- * @param {string} distDir
- */
-export function measure(distDir) {
-  const assets = path.join(distDir, 'assets');
-  const vendor = path.join(distDir, 'vendor');
-  const shell = findFile(assets, (name) => name.startsWith('index.') && name.endsWith('.js'));
-  const css = findFile(assets, (name) => name.startsWith('index.') && name.endsWith('.css'));
-  const react = findFile(vendor, (name) => /^react\.[0-9a-f]+\.js$/i.test(name));
-  if (shell === null || css === null || react === null) {
-    throw new Error('dist is missing shell, css, or vendor react; run the admin build first');
-  }
-  return {
-    shell_js_gzip: gzipSize(shell),
-    vendor_react_gzip: gzipSize(react),
-    css_gzip: gzipSize(css),
+export function closure(manifest, key, exclude = new Set()) {
+  const files = new Set();
+  const seen = new Set();
+  const visit = (k) => {
+    if (seen.has(k) || manifest[k] === undefined) return;
+    seen.add(k);
+    const chunk = manifest[k];
+    if (!exclude.has(chunk.file)) files.add(chunk.file);
+    for (const css of chunk.css ?? []) if (!exclude.has(css)) files.add(css);
+    for (const next of chunk.imports ?? []) visit(next);
   };
+  visit(key);
+  return files;
 }
 
-/**
- * @param {number} value
- */
-export function budgetCeiling(value) {
-  return Math.ceil((value * 1.15) / 100) * 100;
-}
-
-/**
- * @param {Record<string, number>} measured
- * @param {Record<string, number>} budgets
- * @returns {string[]}
- */
-export function check(measured, budgets) {
-  /** @type {string[]} */
-  const over = [];
-  for (const [key, limit] of Object.entries(budgets)) {
-    const actual = measured[key];
-    if (typeof actual !== 'number') {
-      over.push(`${key}: missing measured value`);
+/** Splits the manifest into the initial-load files and one set of files per lazy page folder. */
+export function plan(manifest, folders) {
+  const entry = Object.keys(manifest).find((k) => manifest[k].isEntry);
+  if (entry === undefined) throw new Error('the manifest has no entry chunk');
+  const initial = closure(manifest, entry);
+  const byFolder = {};
+  const parts = {};
+  for (const [key, chunk] of Object.entries(manifest)) {
+    if (!chunk.isDynamicEntry) continue;
+    const folder = folders.find((f) => key.startsWith(`src/pages/${f.folder}/`));
+    // A chunk another chunk of the same page folder imports on demand (a QR encoder, a diff view) is a part with its own line.
+    const nested =
+      folder !== undefined &&
+      Object.entries(manifest).some(
+        ([other, c]) =>
+          other !== key && other.startsWith(`src/pages/${folder.folder}/`) && (c.dynamicImports ?? []).includes(key),
+      );
+    if (folder === undefined || nested) {
+      parts[key] = closure(manifest, key, initial);
       continue;
     }
-    if (actual > limit) over.push(`${key}: ${actual} bytes gzip exceeds budget ${limit}`);
+    byFolder[folder.folder] ??= new Set();
+    for (const file of closure(manifest, key, initial)) byFolder[folder.folder].add(file);
   }
-  return over;
+  // Every registered page id gets a budget line; ids that share a folder share the measured bytes.
+  const pages = {};
+  for (const { id, folder } of folders) {
+    pages[id] = new Set(byFolder[folder] ?? []);
+  }
+  return { initial, pages, parts };
 }
 
-function main(argv = process.argv.slice(2)) {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const root = path.resolve(here, '..');
-  const distDir = path.join(root, 'dist');
-  const budgetsPath = path.join(root, 'budgets.json');
+const sum = (distDir, files) => [...files].reduce((n, f) => n + gzipBytes(join(distDir, f)), 0);
 
-  if (argv.includes('--measure')) {
-    const measured = measure(distDir);
-    const budgets = Object.fromEntries(Object.entries(measured).map(([key, value]) => [key, budgetCeiling(value)]));
-    writeFileSync(budgetsPath, `${JSON.stringify(budgets, null, 2)}\n`);
-    process.stdout.write(`${JSON.stringify({ measured, budgets }, null, 2)}\n`);
-    return;
-  }
+/** Measures one build. `folders` is `[{ id, folder }]` from the page registrations. */
+export function measureAll(distDir, folders) {
+  const manifest = JSON.parse(readFileSync(join(distDir, '.vite/manifest.json'), 'utf8')); // VERIFY: the app build writes a manifest like the vendor build
+  const { initial, pages, parts } = plan(manifest, folders);
+  const out = {
+    initial_js_gzip: sum(
+      distDir,
+      [...initial].filter((f) => f.endsWith('.js')),
+    ),
+    initial_css_gzip: sum(
+      distDir,
+      [...initial].filter((f) => f.endsWith('.css')),
+    ),
+    kit_vendor_gzip: 0,
+    module_cap_bytes: MODULE_BYTES,
+  };
+  const vendor = join(distDir, 'vendor');
+  if (existsSync(vendor))
+    out.kit_vendor_gzip = readdirSync(vendor)
+      .filter((f) => f.endsWith('.js'))
+      .reduce((n, f) => n + gzipBytes(join(vendor, f)), 0);
+  for (const [id, files] of Object.entries(pages)) out[`page:${id}`] = sum(distDir, files);
+  for (const [key, files] of Object.entries(parts)) out[`part:${key}`] = sum(distDir, files);
+  return out;
+}
 
-  if (argv.includes('--check')) {
-    const budgets = JSON.parse(readFileSync(budgetsPath, 'utf8'));
-    const measured = measure(distDir);
-    const over = check(measured, budgets);
-    if (over.length > 0) {
-      process.stderr.write(`${over.join('\n')}\n`);
-      process.exitCode = 1;
-      return;
+/** Budgets from a measurement. The module cap is a constant, not a measurement, so it is copied as it is. */
+export function deriveBudgets(measured) {
+  return Object.fromEntries(
+    Object.entries(measured).map(([k, v]) => [k, k === 'module_cap_bytes' ? v : withMargin(v)]),
+  );
+}
+
+/** Lines for every key over its budget, and for every measured key that has no budget. Empty means pass. */
+export function checkAll(measured, budgets) {
+  const problems = [];
+  for (const [key, bytes] of Object.entries(measured)) {
+    if (key === 'module_cap_bytes') {
+      if (budgets[key] !== bytes)
+        problems.push(`${key}: budget ${budgets[key]} differs from the contract limit ${bytes}`);
+      continue;
     }
-    process.stdout.write('budgets ok\n');
+    if (budgets[key] === undefined)
+      problems.push(`${key}: no budget (${bytes} bytes measured); add one with --measure`);
+    else if (bytes > budgets[key]) problems.push(`${key}: ${bytes} bytes is over the budget of ${budgets[key]}`);
   }
+  for (const key of Object.keys(budgets))
+    if (measured[key] === undefined) problems.push(`${key}: budget has no matching chunk; remove it`);
+  return problems;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  main();
+/** Page ids and folders from the registrations, with no build step. */
+export async function pageFolders(pagesDir = join(root, 'src/pages')) {
+  const out = [];
+  for (const entry of readdirSync(pagesDir, { withFileTypes: true })) {
+    const file = join(pagesDir, entry.name, 'register.ts');
+    if (!entry.isDirectory() || !existsSync(file)) continue;
+    const { default: page } = await import(pathToFileURL(file).href);
+    const list = Array.isArray(page) ? page : [page];
+    for (const item of list) {
+      if (item?.id) out.push({ id: item.id, folder: entry.name });
+    }
+  }
+  return out;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const dist = join(root, 'dist');
+  const measured = measureAll(dist, await pageFolders());
+  if (process.argv.includes('--measure')) {
+    writeFileSync(join(root, 'budgets.json'), `${JSON.stringify(deriveBudgets(measured), null, 2)}\n`);
+    console.log(`wrote budgets.json with ${Object.keys(measured).length} keys`);
+  } else {
+    const problems = checkAll(measured, JSON.parse(readFileSync(join(root, 'budgets.json'), 'utf8')));
+    for (const line of problems) console.log(line);
+    console.log(
+      problems.length === 0
+        ? `budgets: ${Object.keys(measured).length} keys within budget`
+        : `budgets: ${problems.length} problem(s)`,
+    );
+    process.exitCode = problems.length === 0 ? 0 : 1;
+  }
 }
