@@ -2,6 +2,7 @@
 import { createSessionAuthenticator } from './authenticate.mjs';
 import { cookieModeFor } from './cookies.mjs';
 import { createIdentities } from './identities.mjs';
+import { ipNotAllowed } from './ip-allow.mjs';
 import { createLinks } from './links.mjs';
 import { createOutbox } from './outbox.mjs';
 import { createRateLimiter } from './rate-limit.mjs';
@@ -23,6 +24,7 @@ export function createAuthService({
   beforeDisable,
   afterCreate,
   mfa = null,
+  ipAllowed = null,
 }) {
   const now = () => clock().getTime();
   const ipLimiter = createRateLimiter({ ...ipLimit, clock: now });
@@ -37,7 +39,13 @@ export function createAuthService({
   });
   const outbox = createOutbox({ clock });
   const links = createLinks({ store, audit, identities, outbox, resetLimiter, clock, linkBases });
-  const { signIn } = createSignIn({ store, audit, sessions, ipLimiter, clock, lockout, mfa });
+  const { signIn: checkedSignIn } = createSignIn({ store, audit, sessions, ipLimiter, clock, lockout, mfa });
+
+  // Before the password, before the attempt charge, before any lookup by email, so the answer is the same for every account.
+  const signIn = async (input) => {
+    if (ipAllowed !== null && !(await ipAllowed({ type: 'staff', ip: input.ip ?? null }))) throw ipNotAllowed(input.ip);
+    return checkedSignIn(input);
+  };
 
   async function signOut({ sessionId, actor, requestId }) {
     if (sessionId === undefined) return false;
@@ -71,7 +79,7 @@ export function createAuthService({
     signOut,
     whoAmI,
     purge,
-    authenticate: createSessionAuthenticator({ sessions }),
+    authenticate: createSessionAuthenticator({ sessions, ipAllowed }),
     cookieMode: cookieModeFor(publicUrl),
   });
 }

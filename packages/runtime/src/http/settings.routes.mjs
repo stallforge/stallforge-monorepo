@@ -81,7 +81,7 @@ async function plainView(settings, store, { owner, declared, scope }) {
 }
 
 function declarationsOf(owner, manifest) {
-  if (owner === 'core') return CORE_SETTINGS;
+  if (owner === 'core') return CORE_SETTINGS.filter((item) => item.managed_by === undefined);
   return manifest?.settings ?? [];
 }
 

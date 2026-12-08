@@ -18,10 +18,22 @@ export const CORE_SETTINGS = Object.freeze([
     default: '',
     scope: 'platform',
   },
+  // Written only by PUT /api/security/ip-allowlist, which refuses a list that would lock the saver out.
+  {
+    key: 'security.admin_ip_allowlist',
+    type: 'string',
+    label: 'Admin IP allow-list',
+    default: '',
+    scope: 'platform',
+    managed_by: 'security',
+  },
 ]);
 
 export function declaredFor(owner, manifest, key) {
-  if (owner === 'core') return CORE_SETTINGS.find((item) => item.key === key) ?? null;
+  if (owner === 'core') {
+    const found = CORE_SETTINGS.find((item) => item.key === key) ?? null;
+    return found?.managed_by === undefined ? found : null;
+  }
   return (manifest?.settings ?? []).find((item) => item.key === key) ?? null;
 }
 

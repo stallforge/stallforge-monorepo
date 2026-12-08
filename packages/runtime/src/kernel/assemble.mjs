@@ -9,6 +9,7 @@ import { createAdminApiRoutes } from '../admin-api/index.mjs';
 import { ACTOR_TYPES, createAudit } from '../audit/audit.mjs';
 import { routes as authRoutes } from '../auth/auth.routes.mjs';
 import { chainAuthenticators } from '../auth/authenticate.mjs';
+import { createAllowlistReader, createIpAllowed } from '../auth/ip-allow.mjs';
 import { createRateLimiter } from '../auth/rate-limit.mjs';
 import { createAuthService } from '../auth/service.mjs';
 import { derivePaths, loadConfig } from '../config/index.mjs';
@@ -277,6 +278,8 @@ export async function createKernel(options = {}) {
     const vault = createVault({ keyring });
     await vault.assertReadable(store);
     const audit = createAudit({ store, retentionDays: config.auditRetentionDays });
+    const settings = createSettings({ audit, vault });
+    const ipAllowlist = createAllowlistReader({ store, settings });
     const rbac = createRbac({ store, audit, clock });
     lifecycle.addShutdownHook('final-flush', async () => {
       await rbac.close();
@@ -313,6 +316,7 @@ export async function createKernel(options = {}) {
       afterCreate: (tx, identity) =>
         rbac.actors.create(tx, { type: identity.actorType, id: identity.id, displayName: identity.displayName }),
       mfa,
+      ipAllowed: createIpAllowed(ipAllowlist),
     });
     const stage = createStageState({ store, clock });
     await stage.refresh();
@@ -420,6 +424,7 @@ export async function createKernel(options = {}) {
         auth,
         rbac,
         settings,
+        ipAllowlist,
         vault,
         mfa,
         mfaStatus: async (identityId, ctx) => {
@@ -527,7 +532,6 @@ export async function createKernel(options = {}) {
     }));
     readiness.add('write-gate', async () => ({ ok: true, detail: gate.status() }));
 
-    const settings = createSettings({ audit, vault });
     const tenancy = createTenancy({ store, settings, audit, env });
     maintenance = createMaintenance({ gate, settings, store, logger });
     await maintenance.load();
