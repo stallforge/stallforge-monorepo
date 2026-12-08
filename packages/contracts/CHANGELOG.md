@@ -10,10 +10,11 @@ Versions follow semantic versioning. Before 1.0 a minor version may break an int
 - Event catalog entries `cache.purge_requested` (route tags and the source event, for CDN plugins) and `housekeeping.run` (the host interval elapsed, for plugins that prune their own tables).
 - Event catalog entries `invoice.issued`, `invoice.voided`, `credit_note.issued` and `credit_note.voided` (RFC 0022) with identifier-only payloads for the optional invoicing plugin.
 - Tax slot contract version 0.4.0: optional `customer` (`customer_id`, `group_ids`) on `calculate` input (RFC 0021).
+- Event catalog entries `cart.updated` and `stock.low` (RFC 0020) with strict payload schemas.
 
 ### Migration notes
 
-Existing plugins need no change. Plugins that participate in erasure declare `privacy.erasure_requested` under `events.subscribes` and `privacy.erasure_completed` under `events.emits`. A CDN plugin lists `cache.purge_requested`, and a plugin with its own operational tables lists `housekeeping.run`, under `events.subscribes`. Plugins that react to invoicing list the four invoice and credit-note events under `events.subscribes`. Existing tax providers need no change for the optional `customer` key on `calculate`.
+Existing plugins need no change. Plugins that participate in erasure declare `privacy.erasure_requested` under `events.subscribes` and `privacy.erasure_completed` under `events.emits`. A CDN plugin lists `cache.purge_requested`, and a plugin with its own operational tables lists `housekeeping.run`, under `events.subscribes`. Plugins that react to invoicing list the four invoice and credit-note events under `events.subscribes`. Existing tax providers need no change for the optional `customer` key on `calculate`. Plugins that emit or subscribe to `cart.updated` or `stock.low` list those names under `events.emits` or `events.subscribes`.
 
 ## 0.4.0
 

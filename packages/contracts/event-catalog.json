@@ -255,6 +255,41 @@
           "number": { "type": "string", "minLength": 1, "maxLength": 100 }
         }
       }
+    },
+    {
+      "name": "cart.updated",
+      "slot": null,
+      "status": "experimental",
+      "description": "A cart was created or changed. The payload carries ids and a flag, never an email address.",
+      "payload_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cart_id", "change", "has_email"],
+        "properties": {
+          "cart_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "change": {
+            "enum": ["created", "lines", "contact", "addresses", "shipping", "adjustments", "merged"]
+          },
+          "has_email": { "type": "boolean" },
+          "customer_id": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    {
+      "name": "stock.low",
+      "slot": null,
+      "status": "experimental",
+      "description": "The total stock of a variant fell to or below its low-stock threshold.",
+      "payload_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["variant_id", "available", "threshold"],
+        "properties": {
+          "variant_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "available": { "type": "integer" },
+          "threshold": { "type": "integer", "minimum": 0 }
+        }
+      }
     }
   ]
 }

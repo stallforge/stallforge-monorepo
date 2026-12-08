@@ -8,6 +8,7 @@ import {
   taxDestination,
 } from './addresses.ts';
 import { evaluateRules, parseRule, type RuleLine } from './discounts.ts';
+import { announceCart } from './events.ts';
 import { parseGroupIds, readGroupIds, writeGroupIds } from './tax-context.ts';
 import { totals } from './totals.ts';
 
@@ -589,6 +590,7 @@ export const handlers = {
         last_touched_at: new Date().toISOString(),
       },
     })) as Row;
+    await announceCart(ctx, created, 'created');
     return { status: 201, body: created };
   },
 
@@ -646,6 +648,7 @@ export const handlers = {
         expected_version: prior.version,
       })) as Row;
       await touchCart(ctx, cartId);
+      await announceCart(ctx, cart, 'lines');
       return { status: 200, body: updated };
     }
 
@@ -659,6 +662,7 @@ export const handlers = {
       row: { cart_id: cartId, variant_id: variantId, quantity },
     })) as Row;
     await touchCart(ctx, cartId);
+    await announceCart(ctx, cart, 'lines');
     return { status: 201, body: created };
   },
 
@@ -687,6 +691,7 @@ export const handlers = {
         expected_version: prior.version,
       })) as Row;
       await touchCart(ctx, cartId);
+      await announceCart(ctx, cart, 'lines');
       return { status: 200, body: updated };
     }
     const all = await linesFor(ctx, cartId);
@@ -698,6 +703,7 @@ export const handlers = {
       row: { cart_id: cartId, variant_id: variantId, quantity },
     })) as Row;
     await touchCart(ctx, cartId);
+    await announceCart(ctx, cart, 'lines');
     return { status: 201, body: created };
   },
 
@@ -705,7 +711,7 @@ export const handlers = {
     const params = asRecord(request?.params) ?? {};
     const cartId = textOf(params.id, 'id');
     const variantId = textOf(params.variant_id, 'variant_id');
-    await loadCart(ctx, cartId);
+    const cart = await loadCart(ctx, cartId);
     const existing = await ctx.sdk.data.list({
       table: 'cart_lines',
       where: { cart_id: cartId, variant_id: variantId },
@@ -715,6 +721,7 @@ export const handlers = {
     if (!prior) throw fail('not_found', `line for variant ${variantId} was not found`, { variant_id: variantId });
     await ctx.sdk.data.delete({ table: 'cart_lines', id: String(prior.id) });
     await touchCart(ctx, cartId);
+    await announceCart(ctx, cart, 'lines');
     return { status: 200, body: { deleted: true, variant_id: variantId } };
   },
 
@@ -726,7 +733,9 @@ export const handlers = {
     onlyKeys(body, ['email', 'shipping_address', 'billing_address'], 'body');
 
     const patch: Record<string, Plain> = {};
-    if (body.email !== undefined && body.email !== null) {
+    if (body.email === null) {
+      patch.email = null;
+    } else if (body.email !== undefined) {
       patch.email = normalizeEmail(body.email);
     }
     if (body.shipping_address !== undefined && body.shipping_address !== null) {
@@ -754,6 +763,8 @@ export const handlers = {
       expected_version: cart.version,
     })) as Row;
     await touchCart(ctx, cartId);
+    const change = Object.keys(patch).length === 1 && Object.hasOwn(patch, 'email') ? 'contact' : 'addresses';
+    await announceCart(ctx, updated, change);
     return { status: 200, body: updated };
   },
 
@@ -781,6 +792,7 @@ export const handlers = {
       expected_version: cart.version,
     })) as Row;
     await touchCart(ctx, cartId);
+    await announceCart(ctx, updated, 'shipping');
     return { status: 200, body: updated };
   },
 
@@ -1106,7 +1118,25 @@ export const handlers = {
       );
     }
     await touchCart(ctx, cartId);
+    const cart = await loadCart(ctx, cartId);
+    await announceCart(ctx, cart, 'adjustments');
     return { cart_id: cartId, source, adjustments: inserted };
+  },
+
+  /** Service: what an abandoned-cart plugin needs and the event omits. */
+  async getCartContact(input: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    const body = asRecord(input) ?? {};
+    onlyKeys(body, ['cart_id'], 'input');
+    const cart = await loadCart(ctx, textOf(body.cart_id, 'cart_id'));
+    const lines = await linesFor(ctx, String(cart.id));
+    return {
+      cart_id: String(cart.id),
+      email: typeof cart.email === 'string' ? cart.email : null,
+      customer_id: typeof cart.customer_id === 'string' ? cart.customer_id : null,
+      currency: String(cart.currency),
+      line_count: lines.length,
+      last_touched_at: typeof cart.last_touched_at === 'string' ? cart.last_touched_at : null,
+    };
   },
 
   /** Service: the customer-accounts plugin pushes a customer's full group list here. */
@@ -1234,6 +1264,8 @@ export const handlers = {
     });
     await touchCart(ctx, targetId);
     await touchCart(ctx, guestId);
+    const customerCart = await loadCart(ctx, targetId);
+    await announceCart(ctx, customerCart, 'merged');
     return { cart_id: targetId, merged_count: mergedCount };
   },
 
@@ -1275,6 +1307,7 @@ export const handlers = {
         last_touched_at: new Date().toISOString(),
       },
     })) as Row;
+    await announceCart(ctx, created, 'created');
 
     const view = await storeCartView(ctx, String(created.id));
     return {

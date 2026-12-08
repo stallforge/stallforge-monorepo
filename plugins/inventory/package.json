@@ -1,6 +1,6 @@
 {
   "name": "@stallforge/inventory",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Core inventory plugin (guarded stock holds)",
   "license": "Apache-2.0",

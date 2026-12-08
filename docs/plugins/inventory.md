@@ -26,6 +26,10 @@ During a hold, each line claims stock from the highest-priority active location 
 | `commit` | Hold commits after placement | `0` |
 | `return`, `cancel`, `restock` | `restock` service adds units once per `ref` | Positive quantity |
 
+## Warn on Low Stock
+
+Operators set a per-variant threshold with `PUT /thresholds` (`variant_id`, `low_stock_threshold` as an integer of 0 or more, or `null` to clear). `GET /thresholds?variant_id=` returns the stored row. The plugin sums `available` across every location for that variant. When the total falls from above the threshold to at or below it, the plugin emits `stock.low` once with `{ variant_id, available, threshold }`. The alert re-arms only after the total rises above the threshold again. Setting a threshold while the variant is already at or below it emits nothing and starts in the low state.
+
 ## Configure Backorders and Unmanaged Variants
 
 - Setting `manage_inventory` to `false` on any level for a variant skips stock checks and reservations for that variant.

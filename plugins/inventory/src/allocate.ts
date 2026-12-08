@@ -1,4 +1,5 @@
 import type { Plain, Sdk } from '#sdk';
+import { evaluateLowStock } from './lowstock.ts';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
 type BatchInput = Parameters<Sdk['data']['batch']>[0];
@@ -221,6 +222,7 @@ export async function announce(sdk: Sdk, variantIds: string[]): Promise<void> {
       .filter((row) => text(row, 'variant_id') === variantId)
       .reduce((sum, row) => sum + whole(row, 'available'), 0);
     await sdk.events.emit('stock.changed', { variant_id: variantId, available: total });
+    await evaluateLowStock(sdk, variantId, total);
   }
 }
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 0,
   "name": "inventory",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "license": "Apache-2.0",
   "type": "inventory",
   "sdk": "^0.4.0",
@@ -81,9 +81,18 @@
         { "name": "quantity", "type": "integer" }
       ],
       "unique": [["ref"]]
+    },
+    {
+      "name": "thresholds",
+      "columns": [
+        { "name": "variant_id", "type": "text" },
+        { "name": "low_stock_threshold", "type": "integer" },
+        { "name": "is_low", "type": "boolean" }
+      ],
+      "unique": [["variant_id"]]
     }
   ],
-  "events": { "emits": ["stock.changed"] },
+  "events": { "emits": ["stock.changed", "stock.low"] },
   "routes": [
     {
       "method": "PUT",
@@ -115,6 +124,19 @@
       "method": "GET",
       "path": "/locations",
       "handler": "getLocations",
+      "policy": "inventory:read"
+    },
+    {
+      "method": "PUT",
+      "path": "/thresholds",
+      "handler": "putThreshold",
+      "policy": "inventory:write",
+      "idempotency": "optional"
+    },
+    {
+      "method": "GET",
+      "path": "/thresholds",
+      "handler": "getThresholds",
       "policy": "inventory:read"
     }
   ],

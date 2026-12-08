@@ -10,6 +10,7 @@ import {
   settleHold,
 } from './allocate.ts';
 import { DEFAULT_SWEEP_LIMIT, expireHolds } from './expiry.ts';
+import { totalFor } from './lowstock.ts';
 import { parseRestock, restock as restockStock } from './restock.ts';
 
 type Row = { id: string; version: number; created_at: string; updated_at: string } & Record<string, Plain>;
@@ -221,5 +222,46 @@ export const handlers = {
     await ensureMainLocation(ctx);
     const page = await ctx.sdk.data.list({ table: 'locations', limit: PAGE_CAP });
     return { status: 200, body: { items: page.items as Plain[] } };
+  },
+
+  async putThreshold(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureMainLocation(ctx);
+    const body = isRecord(request.body) ? request.body : null;
+    if (body === null) throw fail('bad_input', 'the body must be an object');
+    for (const key of Object.keys(body)) {
+      if (!['variant_id', 'low_stock_threshold'].includes(key)) {
+        throw fail('bad_input', `unknown field ${key}`);
+      }
+    }
+    const variantId = textOf(body.variant_id, 'variant_id');
+    if (body.low_stock_threshold === null) {
+      const found = await ctx.sdk.data.list({ table: 'thresholds', where: { variant_id: variantId }, limit: 1 });
+      const row = found.items[0] as Row | undefined;
+      if (row !== undefined) await ctx.sdk.data.delete({ table: 'thresholds', id: row.id });
+      return { status: 200, body: { variant_id: variantId, low_stock_threshold: null } };
+    }
+    const threshold = nonNegInt(body.low_stock_threshold, 'low_stock_threshold');
+    const total = await totalFor(ctx.sdk, variantId);
+    const isLow = total <= threshold;
+    const found = await ctx.sdk.data.list({ table: 'thresholds', where: { variant_id: variantId }, limit: 1 });
+    const row = found.items[0] as Row | undefined;
+    if (row !== undefined) {
+      await ctx.sdk.data.adjust({
+        table: 'thresholds',
+        id: row.id,
+        set: { low_stock_threshold: threshold, is_low: isLow },
+      });
+    } else {
+      await ctx.sdk.data.insert({
+        table: 'thresholds',
+        row: { variant_id: variantId, low_stock_threshold: threshold, is_low: isLow },
+      });
+    }
+    return { status: 200, body: { variant_id: variantId, low_stock_threshold: threshold, is_low: isLow } };
+  },
+
+  async getThresholds(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    await ensureMainLocation(ctx);
+    return listByVariant(ctx, 'thresholds', queryText(request, 'variant_id'));
   },
 };

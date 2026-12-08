@@ -25,7 +25,11 @@ Staff routes (`cart:write` and `cart:read`) expose `POST /carts`, `GET /carts/:i
 
 ## Validate Addresses and Email
 
-`PUT /carts/:id/addresses` accepts `email`, `shipping_address`, and `billing_address`. Each address passes through `customers.validate_address` and stores a normalized object with `formatted` text; invalid input fails with `bad_input` and saves nothing.
+`PUT /carts/:id/addresses` accepts `email`, `shipping_address`, and `billing_address`. Each address passes through `customers.validate_address` and stores a normalized object with `formatted` text; invalid input fails with `bad_input` and saves nothing. Sending `email: null` clears the stored email.
+
+## Announce Cart Changes
+
+Every successful cart write emits `cart.updated` once with `{ cart_id, change, has_email, customer_id? }`. `change` is one of `created`, `lines`, `contact`, `addresses`, `shipping`, `adjustments`, or `merged`. The payload never includes an email address. The service `get_cart_contact` returns `{ cart_id, email, customer_id, currency, line_count, last_touched_at }` so an abandoned-cart plugin can read what the event omits.
 
 ## Pass the Customer to Tax
 
@@ -70,6 +74,8 @@ The `snapshot` service is the single source of cart totals. A pure totals helper
 | `set_adjustments` | `{ cart_id, source, adjustments }` | `{ cart_id, source, adjustments }` |
 | `authorize_cart` | `{ cart_id, token }` | `{ cart_id, currency, customer_id }`; a wrong or missing token fails with `forbidden` |
 | `merge_cart` | `{ guest_cart_id, customer_id, customer_cart_id?, guest_cart_token? }` | `{ cart_id, merged_count }` |
+| `set_customer_groups` | `{ customer_id, group_ids }` | `{ customer_id, group_ids }` sorted and de-duplicated |
+| `get_cart_contact` | `{ cart_id }` | `{ cart_id, email, customer_id, currency, line_count, last_touched_at }` |
 
 `merge_cart` moves a guest cart's lines into a customer's cart when the customer signs in. While storefront carts need a token, `guest_cart_token` must be the guest's `x-cart-token` value. Merge rules:
 

@@ -7,7 +7,15 @@
   "sdk": "^0.4.0",
   "entry": "src/index.ts",
   "required": true,
-  "capabilities": ["data:own", "slots:call", "plugins:call", "crypto:use", "settings:read", "events:subscribe"],
+  "capabilities": [
+    "data:own",
+    "slots:call",
+    "plugins:call",
+    "crypto:use",
+    "settings:read",
+    "events:subscribe",
+    "events:emit"
+  ],
   "dependencies": [
     { "plugin": "catalog", "range": "^0.1.0" },
     { "plugin": "pricing", "range": "^0.1.0" },
@@ -22,7 +30,7 @@
     }
   ],
   "policies": [{ "resource": "cart", "operations": ["read", "write"] }],
-  "events": { "subscribes": ["housekeeping.run"] },
+  "events": { "subscribes": ["housekeeping.run"], "emits": ["cart.updated"] },
   "tables": [
     {
       "name": "carts",
@@ -179,6 +187,7 @@
     { "name": "set_adjustments", "handler": "setAdjustments" },
     { "name": "authorize_cart", "handler": "authorizeCart" },
     { "name": "merge_cart", "handler": "mergeCart" },
-    { "name": "set_customer_groups", "handler": "setCustomerGroups" }
+    { "name": "set_customer_groups", "handler": "setCustomerGroups" },
+    { "name": "get_cart_contact", "handler": "getCartContact" }
   ]
 }

@@ -12,7 +12,7 @@
       "id": "file:event-catalog.json",
       "kind": "contract-file",
       "path": "event-catalog.json",
-      "signature_hash": "0966d626cde9f917b838d00e911b31a31ae025ce1e5e2a2fe2b92a2880134163",
+      "signature_hash": "c221be8465b64a454169b8ec78baf09df6d20811b329dc7622c1870df10d7873",
       "stability": "stable"
     },
     {
@@ -194,7 +194,7 @@
       "id": "file:slots.json",
       "kind": "contract-file",
       "path": "slots.json",
-      "signature_hash": "a8a8cc1312348fdd769527770e798adc6d6e0415fdeb6c75cf56f82aebdd3be4",
+      "signature_hash": "b6331966e736dacd180ff8b3d4204423e2e364619c398f44fde53ed23d857105",
       "stability": "experimental"
     },
     {
