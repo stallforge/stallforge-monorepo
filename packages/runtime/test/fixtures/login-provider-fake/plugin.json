@@ -1,0 +1,54 @@
+{
+  "manifest_version": 0,
+  "name": "login-provider-fake",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "login-provider",
+  "sdk": "^0.4.0",
+  "entry": "index.mjs",
+  "capabilities": [],
+  "settings": [
+    {
+      "key": "accepted_email",
+      "type": "string",
+      "label": "Accepted email",
+      "required": true
+    },
+    {
+      "key": "accepted_password",
+      "type": "string",
+      "label": "Accepted password",
+      "required": true
+    },
+    {
+      "key": "subject",
+      "type": "string",
+      "label": "Provider subject",
+      "default": "fake-subject-1"
+    },
+    {
+      "key": "email_verified",
+      "type": "boolean",
+      "label": "Mark email verified",
+      "default": true
+    },
+    {
+      "key": "mfa_satisfied",
+      "type": "boolean",
+      "label": "Provider satisfied MFA",
+      "default": false
+    },
+    {
+      "key": "force_unavailable",
+      "type": "boolean",
+      "label": "Force unavailable errors",
+      "default": false
+    }
+  ],
+  "slots": [
+    {
+      "slot": "login-provider",
+      "mode": "exclusive"
+    }
+  ]
+}

@@ -9,7 +9,9 @@ import { createAdminApiRoutes } from '../admin-api/index.mjs';
 import { ACTOR_TYPES, createAudit } from '../audit/audit.mjs';
 import { routes as authRoutes } from '../auth/auth.routes.mjs';
 import { chainAuthenticators } from '../auth/authenticate.mjs';
+import { createIdentityLinks } from '../auth/identity-links.mjs';
 import { createAllowlistReader, createIpAllowed } from '../auth/ip-allow.mjs';
+import { createLoginProviders } from '../auth/login-provider.mjs';
 import { createRateLimiter } from '../auth/rate-limit.mjs';
 import { createAuthService } from '../auth/service.mjs';
 import { derivePaths, loadConfig } from '../config/index.mjs';
@@ -304,6 +306,15 @@ export async function createKernel(options = {}) {
       clock,
       issuer: mfaIssuer,
     });
+    const identityLinks = createIdentityLinks({ clock });
+    // Slot area is filled when the app is built; active() still reads the setting before then.
+    const loginProviderSlots = { current: null };
+    const loginProviders = createLoginProviders({
+      settings,
+      store,
+      slots: () => loginProviderSlots.current,
+      logger,
+    });
     const auth = createAuthService({
       store,
       audit,
@@ -317,6 +328,9 @@ export async function createKernel(options = {}) {
         rbac.actors.create(tx, { type: identity.actorType, id: identity.id, displayName: identity.displayName }),
       mfa,
       ipAllowed: createIpAllowed(ipAllowlist),
+      loginProviders,
+      identityLinks,
+      settings,
     });
     const stage = createStageState({ store, clock });
     await stage.refresh();
@@ -418,6 +432,7 @@ export async function createKernel(options = {}) {
       /** @type {(request: Request, env: unknown) => Promise<Response>} */
       let dispatchFetch = (request, env) => layer.fetch(request, env);
       const adminDir = config.adminDir ?? defaultAdminDir();
+      loginProviderSlots.current = loader?.host?.slots ?? null;
       const adminServices = {
         store,
         audit,
@@ -425,6 +440,8 @@ export async function createKernel(options = {}) {
         rbac,
         settings,
         ipAllowlist,
+        identityLinks,
+        loginProviders,
         vault,
         mfa,
         mfaStatus: async (identityId, ctx) => {

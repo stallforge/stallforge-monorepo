@@ -19,6 +19,8 @@ const API_CODE = Object.freeze({
   auth_identity_exists: 'conflict',
   auth_not_found: 'not_found',
   auth_guard: 'precondition_failed',
+  auth_not_linked: 'forbidden',
+  auth_provider_unavailable: 'unavailable',
 });
 
 export function toHttpError(error) {
