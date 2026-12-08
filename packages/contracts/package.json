@@ -26,10 +26,13 @@
     "./types/*": {
       "types": "./types/*.d.ts"
     },
+    "./admin/components": "./src/admin/components.mjs",
+    "./admin/limits": "./src/admin/limits.mjs",
     "./manifest": {
       "types": "./types/manifest.d.ts",
       "default": "./src/manifest/validate.mjs"
     },
+
     "./manifest/sdk-range": {
       "default": "./src/manifest/sdk-range.mjs"
     },

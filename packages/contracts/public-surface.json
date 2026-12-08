@@ -44,10 +44,24 @@
       "stability": "stable"
     },
     {
+      "id": "file:schemas/screen-tree.schema.json",
+      "kind": "contract-file",
+      "path": "schemas/screen-tree.schema.json",
+      "signature_hash": "aa450ea9fc8f171cfe01443ba16ff3676b974b6a108ae878cbe3366d26f9beef",
+      "stability": "experimental"
+    },
+    {
       "id": "file:schemas/slot-shape.schema.json",
       "kind": "contract-file",
       "path": "schemas/slot-shape.schema.json",
       "signature_hash": "375bc655fc8c33706a703514cba5cbd43ccc5e9623d195c3b2902130b5957526",
+      "stability": "experimental"
+    },
+    {
+      "id": "file:schemas/ui-schema.schema.json",
+      "kind": "contract-file",
+      "path": "schemas/ui-schema.schema.json",
+      "signature_hash": "8a95ebe30f0b981c0a671b7758601dcb54f2d3b8e16cfd6250d0ae7997c13184",
       "stability": "experimental"
     },
     {

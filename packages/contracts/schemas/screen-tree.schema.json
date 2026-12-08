@@ -2,6 +2,88 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:screen-tree:0",
   "title": "Screen tree",
+  "description": "Allow-listed admin screen tree. Per-component prop rules are enforced by checkScreenTree.",
   "type": "object",
-  "additionalProperties": true
+  "$ref": "#/$defs/node",
+  "$defs": {
+    "locale_code": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$"
+    },
+    "text_value": {
+      "oneOf": [
+        { "type": "string", "maxLength": 2000 },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 100,
+          "propertyNames": { "$ref": "#/$defs/locale_code" },
+          "additionalProperties": { "type": "string", "maxLength": 2000 }
+        }
+      ]
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bind"],
+      "properties": {
+        "bind": {
+          "type": "string",
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,40}(\\.[a-zA-Z_][a-zA-Z0-9_]{0,40}){0,8}$"
+        }
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["component"],
+      "properties": {
+        "component": {
+          "type": "string",
+          "enum": [
+            "Page",
+            "Section",
+            "Stack",
+            "Columns",
+            "Tabs",
+            "Divider",
+            "Heading",
+            "Text",
+            "Badge",
+            "Banner",
+            "Link",
+            "Image",
+            "Icon",
+            "Money",
+            "DateTime",
+            "Number",
+            "KeyValueList",
+            "EmptyState",
+            "DataTable",
+            "RecordView",
+            "List",
+            "Form",
+            "ActionButton",
+            "ActionMenu"
+          ]
+        },
+        "props": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "children": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": { "$ref": "#/$defs/node" }
+        },
+        "slots": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/node" }
+          }
+        }
+      }
+    }
+  }
 }

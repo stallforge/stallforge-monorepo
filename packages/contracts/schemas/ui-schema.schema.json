@@ -2,6 +2,174 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:ui-schema:0",
   "title": "UI schema",
+  "description": "Per-field UI hints for settings forms. Validation of values stays on the server.",
   "type": "object",
-  "additionalProperties": true
+  "propertyNames": {
+    "type": "string",
+    "pattern": "^[a-z][a-z0-9_]{0,40}$"
+  },
+  "additionalProperties": { "$ref": "#/$defs/field" },
+  "$defs": {
+    "widget": {
+      "type": "string",
+      "enum": [
+        "text",
+        "textarea",
+        "password",
+        "integer",
+        "number",
+        "money",
+        "select",
+        "radio",
+        "multiselect",
+        "checkbox",
+        "switch",
+        "date",
+        "color",
+        "url",
+        "email",
+        "json",
+        "list",
+        "object"
+      ]
+    },
+    "leaf_predicate": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "equals": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["field", "value"],
+          "properties": {
+            "field": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "value": true
+          }
+        },
+        "in": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["field", "values"],
+          "properties": {
+            "field": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "values": { "type": "array", "minItems": 1, "maxItems": 50 }
+          }
+        },
+        "notEmpty": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["field"],
+          "properties": {
+            "field": { "type": "string", "minLength": 1, "maxLength": 80 }
+          }
+        }
+      }
+    },
+    "predicate_1": { "$ref": "#/$defs/leaf_predicate" },
+    "predicate_2": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "equals": { "$ref": "#/$defs/leaf_predicate/properties/equals" },
+        "in": { "$ref": "#/$defs/leaf_predicate/properties/in" },
+        "notEmpty": { "$ref": "#/$defs/leaf_predicate/properties/notEmpty" },
+        "all": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/predicate_1" }
+        },
+        "any": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/predicate_1" }
+        }
+      }
+    },
+    "predicate_3": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "equals": { "$ref": "#/$defs/leaf_predicate/properties/equals" },
+        "in": { "$ref": "#/$defs/leaf_predicate/properties/in" },
+        "notEmpty": { "$ref": "#/$defs/leaf_predicate/properties/notEmpty" },
+        "all": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/predicate_2" }
+        },
+        "any": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/predicate_2" }
+        }
+      }
+    },
+    "predicate_4": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "equals": { "$ref": "#/$defs/leaf_predicate/properties/equals" },
+        "in": { "$ref": "#/$defs/leaf_predicate/properties/in" },
+        "notEmpty": { "$ref": "#/$defs/leaf_predicate/properties/notEmpty" },
+        "all": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/predicate_3" }
+        },
+        "any": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/predicate_3" }
+        }
+      }
+    },
+    "predicate_5": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "equals": { "$ref": "#/$defs/leaf_predicate/properties/equals" },
+        "in": { "$ref": "#/$defs/leaf_predicate/properties/in" },
+        "notEmpty": { "$ref": "#/$defs/leaf_predicate/properties/notEmpty" },
+        "all": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/predicate_4" }
+        },
+        "any": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/predicate_4" }
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ui:widget": { "$ref": "#/$defs/widget" },
+        "help": { "type": "string", "maxLength": 500 },
+        "placeholder": { "type": "string", "maxLength": 200 },
+        "order": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "visibleWhen": { "$ref": "#/$defs/predicate_5" }
+      }
+    }
+  }
 }
