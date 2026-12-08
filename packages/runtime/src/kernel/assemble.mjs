@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MODULE_BYTES } from '#contracts/admin/limits';
+import { SDK_VERSION } from '#sdk';
 import { createModuleIndex } from '../admin/module-index.mjs';
 import { createEdgeChain } from '../admin-api/edge.mjs';
 import { createAdminApiRoutes } from '../admin-api/index.mjs';
@@ -49,8 +50,12 @@ import { createActivation } from '../plugin-admin/activation.mjs';
 import { createActivationRoutes } from '../plugin-admin/activation.routes.mjs';
 import { createRbac } from '../rbac/index.mjs';
 import { createGuardedFetch } from '../registry/guarded-fetch.mjs';
+import { createRegistryHousekeeping } from '../registry/housekeeping.mjs';
+import { createInstaller } from '../registry/install.mjs';
+import { createInstalls } from '../registry/installs.mjs';
 import { loadRootKeys } from '../registry/root.mjs';
 import { createRegistryService } from '../registry/service.mjs';
+import { createSweeps } from '../registry/sweeps.mjs';
 import { isFirstInstall, resolveKeyring } from '../secrets/keyring.mjs';
 import { createVault } from '../secrets/vault.mjs';
 import { createSettings } from '../settings/settings.mjs';
@@ -476,6 +481,9 @@ export async function createKernel(options = {}) {
     });
     /** @type {ReturnType<typeof createActivation> | null} */
     let activation = null;
+    /** @type {ReturnType<typeof createInstaller> | null} */
+    let installer = null;
+    const installs = createInstalls({ store, clock });
     /** @type {ReturnType<typeof createMaintenance> | null} */
     let maintenance = null;
     const activationRoutes = createActivationRoutes(() => ({ activation }));
@@ -538,6 +546,13 @@ export async function createKernel(options = {}) {
         clock,
         loader,
         registry,
+        installs,
+        get activation() {
+          return activation;
+        },
+        get installer() {
+          return installer;
+        },
         manifestOf: (name) => loader?.manifestOf?.(name) ?? loader?.core?.manifestOf?.(name) ?? null,
         slots: loader?.host?.slots ?? null,
         jobs: loader?.host?.jobs ?? null,
@@ -667,6 +682,39 @@ export async function createKernel(options = {}) {
         return result;
       },
     });
+    installer = createInstaller({
+      registry,
+      installs,
+      activation,
+      loader,
+      store,
+      audit,
+      settings,
+      paths: config.paths,
+      clock,
+      unreviewedGate: loader.core?.unreviewedGate ?? null,
+      sdkVersion: SDK_VERSION,
+      fetchBytes: registryFetch,
+      imageDir,
+    });
+    const registryHousekeeping = createRegistryHousekeeping({
+      registry,
+      sweeps: createSweeps(() => ({
+        store,
+        audit,
+        loader,
+        activation,
+        installs,
+        installer,
+        registry,
+        settings,
+        clock,
+        logger,
+      })),
+      clock,
+      logger,
+    });
+    services.housekeeping.registryRefresh = registryHousekeeping.registryRefresh;
     if (typeof loader.host?.jobs?.settled === 'function') gate.addDrainable('jobs', () => loader.host.jobs.settled());
     await swap.install();
 
