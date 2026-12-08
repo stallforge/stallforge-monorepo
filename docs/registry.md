@@ -54,3 +54,8 @@ Run the doctor command to show the embedded root key fingerprints and whether th
 ## No default key
 
 The project ships no default, fallback or test root key. The official index is refused until the maintainers commit a real public key to the runtime image.
+
+## Maintainer guides
+
+- [Registry key ceremony](registry-keys.md) — generate the offline root pair, certify the CI signing key, and keep private keys out of git.
+
