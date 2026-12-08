@@ -660,6 +660,42 @@ describe('cancel_order', () => {
     assert.equal(restockCalls, 0);
   });
 
+  it('refuses a partially fulfilled order without releasing or restocking', async () => {
+    let releaseCalls = 0;
+    let restockCalls = 0;
+    const h = harness({
+      services: {
+        inventory: {
+          release: async () => {
+            releaseCalls += 1;
+            return { attempt_id: 'x', state: 'committed', expires_at: null, lines: [] };
+          },
+          restock: async () => {
+            restockCalls += 1;
+            return { restocked: true, replayed: false };
+          },
+        },
+      },
+    });
+    const partial = await seedOrder(h, {
+      state: 'open',
+      payment_state: 'captured',
+      fulfillment_state: 'partially_fulfilled',
+      attempt_id: 'att-pf',
+    });
+    await assert.rejects(
+      async () => cancelOrder(h.sdk, { order_id: partial.id, actor: 'staff' }),
+      (error: unknown) => {
+        assert.equal((error as { code?: string }).code, 'conflict');
+        assert.equal((error as { details?: { reason?: string } }).details?.reason, 'order_fulfilled');
+        return true;
+      },
+    );
+    assert.equal(releaseCalls, 0);
+    assert.equal(restockCalls, 0);
+    assert.equal((await h.sdk.data.get({ table: 'orders', id: partial.id })).fulfillment_state, 'partially_fulfilled');
+  });
+
   it('refuses fulfilled or partially captured orders and recovers when restock fails then retries', async () => {
     const slot = paymentSlot();
     let failRestock = true;
@@ -692,7 +728,14 @@ describe('cancel_order', () => {
       },
     });
     const fulfilled = await seedOrder(h, { fulfillment_state: 'fulfilled', attempt_id: 'att-f' });
-    await assert.rejects(cancelOrder(h.sdk, { order_id: fulfilled.id, actor: 'staff' }), { code: 'conflict' });
+    await assert.rejects(
+      async () => cancelOrder(h.sdk, { order_id: fulfilled.id, actor: 'staff' }),
+      (error: unknown) => {
+        assert.equal((error as { code?: string }).code, 'conflict');
+        assert.equal((error as { details?: { reason?: string } }).details?.reason, 'order_fulfilled');
+        return true;
+      },
+    );
 
     const partial = await seedOrder(h, { payment_state: 'partially_captured', attempt_id: 'att-pc' });
     await h.seed('payments', {

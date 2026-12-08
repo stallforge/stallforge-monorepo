@@ -1,7 +1,7 @@
 {
   "manifest_version": 0,
   "name": "orders",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "Apache-2.0",
   "type": "orders",
   "sdk": "^0.4.0",

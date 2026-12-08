@@ -658,14 +658,24 @@ async function voidAuthorizedTenders(sdk: OrdersSdk, order: Row, rows: LedgerRow
       });
     } catch (error) {
       const code = codeOf(error) ?? 'internal_error';
-      await sdk.data
-        .update({
+      try {
+        await sdk.data.update({
           table: 'payments',
           id: target.id,
           patch: { status: 'failed', error_code: code },
           expected_version: target.version,
-        })
-        .catch(() => null);
+        });
+      } catch (updateError) {
+        await sdk.audit.record({
+          action: 'orders.payment_void_status_update_failed',
+          target: String(target.id),
+          details: {
+            order_id: order.id,
+            void_error_code: code,
+            update_error_code: codeOf(updateError) ?? 'internal_error',
+          } as Plain,
+        });
+      }
       throw fail('conflict', 'payment void failed', { reason: 'void_failed' });
     }
   }
@@ -763,11 +773,11 @@ export async function cancelOrder(sdk: OrdersSdk, input: Record<string, Plain>):
 
   const initialState = text(initial, 'state');
   const initialFulfillment = text(initial, 'fulfillment_state');
-  if (
-    (initialState !== 'open' && initialState !== 'pending') ||
-    (initialFulfillment !== 'unfulfilled' && initialFulfillment !== 'partially_fulfilled')
-  ) {
+  if (initialState !== 'open' && initialState !== 'pending') {
     throw fail('conflict', 'order cannot be canceled in its current state', { reason: 'not_cancelable' });
+  }
+  if (initialFulfillment !== 'unfulfilled') {
+    throw fail('conflict', 'order cannot be canceled after fulfillment started', { reason: 'order_fulfilled' });
   }
 
   const { voided } = await settlePaymentForCancel(sdk, initial, actor);
