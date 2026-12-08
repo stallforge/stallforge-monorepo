@@ -1,0 +1,499 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Storefront API",
+    "version": "0.1.0",
+    "description": "Public storefront routes for browse, cart, checkout, account and payment origins. Callers send a publishable key and an exact Origin."
+  },
+  "servers": [
+    {
+      "url": "https://shop-api.example.test"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "publishableKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Publishable-Key"
+      }
+    },
+    "parameters": {
+      "CartToken": {
+        "name": "X-Cart-Token",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "MinorUnits": {
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[0-1][0-9]{17}|92[0-1][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[0-1][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-6]|9223372036854775807)$"
+      },
+      "Currency": {
+        "type": "string",
+        "pattern": "^[A-Z]{3}$"
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "bad_input",
+          "unauthenticated",
+          "forbidden",
+          "not_found",
+          "conflict",
+          "payload_too_large",
+          "rate_limited",
+          "internal_error",
+          "unavailable",
+          "version_conflict",
+          "precondition_failed",
+          "filter_not_allowed",
+          "sort_not_allowed",
+          "bad_cursor",
+          "idempotency_key_missing",
+          "idempotency_key_reuse",
+          "idempotency_in_flight",
+          "capability_denied",
+          "not_plain",
+          "unknown_plugin",
+          "unknown_handler",
+          "unknown_method",
+          "event_not_declared",
+          "network_domain_denied",
+          "network_address_denied",
+          "network_failed",
+          "network_timeout",
+          "bad_response_json",
+          "secret_not_readable",
+          "secret_not_set",
+          "unknown_setting",
+          "slot_conflict",
+          "sdk_range_not_supported",
+          "manifest_invalid",
+          "handler_failed",
+          "bad_webhook_response",
+          "dispose_timeout",
+          "amount_out_of_range",
+          "unknown_currency",
+          "refund_rejected",
+          "not_configured",
+          "card_declined",
+          "not_supported"
+        ]
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "message"],
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              "message": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "details": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "request_id": {
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          }
+        }
+      },
+      "WeightDisplay": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["value", "unit"],
+        "properties": {
+          "value": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string"
+          }
+        }
+      },
+      "DimensionsDisplay": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["unit", "length", "width", "height"],
+        "properties": {
+          "unit": {
+            "type": "string"
+          },
+          "length": {
+            "type": ["number", "null"]
+          },
+          "width": {
+            "type": ["number", "null"]
+          },
+          "height": {
+            "type": ["number", "null"]
+          }
+        }
+      },
+      "ProductTag": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "handle", "name"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductOption": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "values"],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ProductVariant": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "sku", "options", "requires_shipping", "weight_display", "dimensions_display"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "options": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requires_shipping": {
+            "type": "boolean"
+          },
+          "weight_display": {
+            "$ref": "#/components/schemas/WeightDisplay"
+          },
+          "dimensions_display": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DimensionsDisplay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Product": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "handle", "description", "images", "unit_system", "tags", "options", "variants"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "description": {
+            "type": ["string", "null"]
+          },
+          "images": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unit_system": {
+            "type": "string",
+            "enum": ["metric", "imperial"]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductTag"
+            }
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductOption"
+            }
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductVariant"
+            }
+          }
+        }
+      },
+      "ProductPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "next_cursor"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Product"
+            }
+          },
+          "next_cursor": {
+            "type": ["string", "null"]
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/plugins/catalog/store/products": {
+      "get": {
+        "operationId": "listProducts",
+        "tags": ["Catalog"],
+        "summary": "List published storefront products",
+        "description": "Returns a page of published products for the storefront catalog.",
+        "x-route": {
+          "plugin": "catalog",
+          "handler": "listStoreProducts"
+        },
+        "security": [
+          {
+            "publishableKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "available",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["true", "false"]
+            }
+          },
+          {
+            "name": "price_min",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/MinorUnits"
+            }
+          },
+          {
+            "name": "price_max",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/MinorUnits"
+            }
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Currency"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["newest", "title", "price_asc", "price_desc"]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "example": 2
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of products",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "prod_example_1",
+                      "title": "Example mug",
+                      "handle": "example-mug",
+                      "description": "A ceramic mug",
+                      "images": ["file_example_1"],
+                      "unit_system": "metric",
+                      "tags": [
+                        {
+                          "id": "tag_example_1",
+                          "handle": "mugs",
+                          "name": "Mugs"
+                        }
+                      ],
+                      "options": [
+                        {
+                          "name": "Size",
+                          "values": ["S", "M"]
+                        }
+                      ],
+                      "variants": [
+                        {
+                          "id": "var_example_1",
+                          "sku": "MUG-S",
+                          "options": {
+                            "Size": "S"
+                          },
+                          "requires_shipping": true,
+                          "weight_display": {
+                            "value": 350,
+                            "unit": "g"
+                          },
+                          "dimensions_display": null
+                        }
+                      ]
+                    }
+                  ],
+                  "next_cursor": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

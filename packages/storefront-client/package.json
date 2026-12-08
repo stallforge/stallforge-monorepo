@@ -1,0 +1,49 @@
+{
+  "name": "@stallforge/storefront-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typed storefront HTTP client generated from the storefront OpenAPI document",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "imports": {
+    "#contracts/*": "@stallforge/contracts/*"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "restricted",
+    "provenance": false
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\" && node tools/generate.mjs --check",
+    "lint": "biome check --error-on-warnings .",
+    "typecheck": "tsc -p tsconfig.json",
+    "generate": "node tools/generate.mjs --write",
+    "generate:check": "node tools/generate.mjs --check",
+    "brand:check": "node ../../scripts/brand-check.mjs --root ../..",
+    "plan-ids:check": "node ../../scripts/no-plan-ids.mjs --root ../.."
+  },
+  "devDependencies": {
+    "@stallforge/contracts": "0.4.0",
+    "@types/node": "26.6.11",
+    "ajv": "8.20.0",
+    "typescript": "7.0.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stallforge/stallforge-monorepo.git",
+    "directory": "packages/storefront-client"
+  }
+}

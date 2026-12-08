@@ -17,7 +17,8 @@
       "!**/vectors/money-vectors.json",
       "!**/specs/slot-*.md",
       "!**/test/fixtures",
-      "!packages/admin/index.html"
+      "!packages/admin/index.html",
+      "!packages/storefront-client/src/generated"
     ]
   },
   "formatter": {
