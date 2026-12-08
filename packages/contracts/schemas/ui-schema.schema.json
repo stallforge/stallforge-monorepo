@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ui-schema:0",
+  "title": "UI schema",
+  "type": "object",
+  "additionalProperties": true
+}
