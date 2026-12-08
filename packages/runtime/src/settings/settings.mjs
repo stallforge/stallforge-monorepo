@@ -52,6 +52,15 @@ export function createSettings({ audit, vault, newId = defaultNewId, now = nowIs
       return row === null ? undefined : JSON.parse(row.value_json);
     },
 
+    async getVersioned(reader, { owner, key, scope }) {
+      check(owner, key);
+      const row = await reader.get(
+        'SELECT value_json, version FROM settings WHERE scope_key = ? AND owner = ? AND setting_key = ?',
+        [scopeKey(scope), owner, key],
+      );
+      return row === null ? undefined : { value: JSON.parse(row.value_json), version: Number(row.version) };
+    },
+
     async set(tx, { owner, key, value, scope, actor, requestId }) {
       check(owner, key);
       const json = encodeValue(value);

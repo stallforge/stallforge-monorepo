@@ -1,6 +1,17 @@
 // Declared settings the admin API can write: core entries plus each loaded plugin's manifest list.
+import { checkAccent } from '#contracts/src/admin/contrast.mjs';
 import { assertTimeZone } from '../tenancy/default-scope.mjs';
+import { BrandingInvalid, validateAccent, validateLogoUrl, validateProductName } from './branding-rules.mjs';
 import { SettingsError } from './settings.mjs';
+
+const asSettingsError = (fn) => (value) => {
+  try {
+    fn(value);
+  } catch (error) {
+    if (error instanceof BrandingInvalid) throw new SettingsError('settings_invalid', error.message);
+    throw error;
+  }
+};
 
 export const CORE_SETTINGS = Object.freeze([
   {
@@ -26,6 +37,34 @@ export const CORE_SETTINGS = Object.freeze([
     default: '',
     scope: 'platform',
     managed_by: 'security',
+  },
+  {
+    key: 'branding.product_name',
+    type: 'string',
+    label: 'Admin product name',
+    form: false,
+    scope: 'platform',
+    check: asSettingsError(validateProductName),
+  },
+  {
+    key: 'branding.accent',
+    type: 'string',
+    label: 'Admin accent color',
+    form: false,
+    scope: 'platform',
+    check: asSettingsError((value) => {
+      const accent = validateAccent(value);
+      if (!checkAccent(accent).ok)
+        throw new BrandingInvalid('accent', 'The accent does not meet the contrast minimum.');
+    }),
+  },
+  {
+    key: 'branding.logo_url',
+    type: 'string',
+    label: 'Admin logo address',
+    form: false,
+    scope: 'platform',
+    check: asSettingsError((value) => (value === '' ? '' : validateLogoUrl(value))),
   },
 ]);
 
