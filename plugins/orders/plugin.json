@@ -96,18 +96,41 @@
     }
   ],
   "jobs": [
-    { "id": "reconcile-checkouts", "handler": "reconcileCheckoutsJob", "every_ms": 60000 },
-    { "id": "backfill-email-normalized", "handler": "backfillEmailNormalizedJob", "every_ms": 60000 }
+    {
+      "id": "reconcile-checkouts",
+      "handler": "reconcileCheckoutsJob",
+      "every_ms": 60000
+    },
+    {
+      "id": "backfill-email-normalized",
+      "handler": "backfillEmailNormalizedJob",
+      "every_ms": 60000
+    }
   ],
   "states": {
     "order": {
       "add": ["draft", "pending", "open", "completed", "canceled"],
       "transitions": [
-        { "from": "draft", "to": "open" },
-        { "from": "pending", "to": "open" },
-        { "from": "pending", "to": "canceled" },
-        { "from": "open", "to": "completed" },
-        { "from": "open", "to": "canceled" }
+        {
+          "from": "draft",
+          "to": "open"
+        },
+        {
+          "from": "pending",
+          "to": "open"
+        },
+        {
+          "from": "pending",
+          "to": "canceled"
+        },
+        {
+          "from": "open",
+          "to": "completed"
+        },
+        {
+          "from": "open",
+          "to": "canceled"
+        }
       ]
     },
     "payment": {
@@ -122,37 +145,115 @@
         "voided"
       ],
       "transitions": [
-        { "from": "not_paid", "to": "authorized" },
-        { "from": "not_paid", "to": "captured" },
-        { "from": "not_paid", "to": "failed" },
-        { "from": "authorized", "to": "partially_captured" },
-        { "from": "authorized", "to": "captured" },
-        { "from": "authorized", "to": "voided" },
-        { "from": "authorized", "to": "failed" },
-        { "from": "partially_captured", "to": "partially_captured" },
-        { "from": "partially_captured", "to": "captured" },
-        { "from": "partially_captured", "to": "partially_refunded" },
-        { "from": "partially_captured", "to": "refunded" },
-        { "from": "captured", "to": "partially_refunded" },
-        { "from": "captured", "to": "refunded" },
-        { "from": "partially_refunded", "to": "partially_refunded" },
-        { "from": "partially_refunded", "to": "refunded" }
+        {
+          "from": "not_paid",
+          "to": "authorized"
+        },
+        {
+          "from": "not_paid",
+          "to": "captured"
+        },
+        {
+          "from": "not_paid",
+          "to": "failed"
+        },
+        {
+          "from": "authorized",
+          "to": "partially_captured"
+        },
+        {
+          "from": "authorized",
+          "to": "captured"
+        },
+        {
+          "from": "authorized",
+          "to": "voided"
+        },
+        {
+          "from": "authorized",
+          "to": "failed"
+        },
+        {
+          "from": "partially_captured",
+          "to": "partially_captured"
+        },
+        {
+          "from": "partially_captured",
+          "to": "captured"
+        },
+        {
+          "from": "partially_captured",
+          "to": "partially_refunded"
+        },
+        {
+          "from": "partially_captured",
+          "to": "refunded"
+        },
+        {
+          "from": "captured",
+          "to": "partially_refunded"
+        },
+        {
+          "from": "captured",
+          "to": "refunded"
+        },
+        {
+          "from": "partially_refunded",
+          "to": "partially_refunded"
+        },
+        {
+          "from": "partially_refunded",
+          "to": "refunded"
+        }
       ]
     },
     "fulfillment": {
       "add": ["unfulfilled", "partially_fulfilled", "fulfilled", "shipped", "delivered", "canceled"],
       "transitions": [
-        { "from": "unfulfilled", "to": "partially_fulfilled" },
-        { "from": "unfulfilled", "to": "fulfilled" },
-        { "from": "unfulfilled", "to": "shipped" },
-        { "from": "unfulfilled", "to": "canceled" },
-        { "from": "partially_fulfilled", "to": "partially_fulfilled" },
-        { "from": "partially_fulfilled", "to": "fulfilled" },
-        { "from": "partially_fulfilled", "to": "shipped" },
-        { "from": "partially_fulfilled", "to": "canceled" },
-        { "from": "fulfilled", "to": "shipped" },
-        { "from": "fulfilled", "to": "delivered" },
-        { "from": "shipped", "to": "delivered" }
+        {
+          "from": "unfulfilled",
+          "to": "partially_fulfilled"
+        },
+        {
+          "from": "unfulfilled",
+          "to": "fulfilled"
+        },
+        {
+          "from": "unfulfilled",
+          "to": "shipped"
+        },
+        {
+          "from": "unfulfilled",
+          "to": "canceled"
+        },
+        {
+          "from": "partially_fulfilled",
+          "to": "partially_fulfilled"
+        },
+        {
+          "from": "partially_fulfilled",
+          "to": "fulfilled"
+        },
+        {
+          "from": "partially_fulfilled",
+          "to": "shipped"
+        },
+        {
+          "from": "partially_fulfilled",
+          "to": "canceled"
+        },
+        {
+          "from": "fulfilled",
+          "to": "shipped"
+        },
+        {
+          "from": "fulfilled",
+          "to": "delivered"
+        },
+        {
+          "from": "shipped",
+          "to": "delivered"
+        }
       ]
     },
     "return": {
@@ -164,148 +265,510 @@
     {
       "name": "orders",
       "columns": [
-        { "name": "series", "type": "text", "nullable": true },
-        { "name": "number", "type": "text", "nullable": true },
-        { "name": "currency", "type": "text" },
-        { "name": "state", "type": "text" },
-        { "name": "payment_state", "type": "text" },
-        { "name": "fulfillment_state", "type": "text" },
-        { "name": "return_state", "type": "text" },
-        { "name": "subtotal", "type": "money" },
-        { "name": "shipping_total", "type": "money" },
-        { "name": "tax_total", "type": "money" },
-        { "name": "total", "type": "money" },
-        { "name": "ship_to", "type": "json" },
-        { "name": "email", "type": "text", "nullable": true },
-        { "name": "billing_address", "type": "json", "nullable": true },
-        { "name": "customer_id", "type": "text", "nullable": true },
-        { "name": "exchange_rate", "type": "text" },
-        { "name": "snapshot_version", "type": "integer" },
-        { "name": "attempt_id", "type": "text" },
-        { "name": "placed_at", "type": "timestamp_iso", "nullable": true },
-        { "name": "is_test", "type": "boolean" },
-        { "name": "email_normalized", "type": "text", "nullable": true },
-        { "name": "email_hash", "type": "text", "nullable": true },
-        { "name": "discount_total", "type": "money", "nullable": true },
-        { "name": "discount_code", "type": "text", "nullable": true },
-        { "name": "consent_terms_version", "type": "text", "nullable": true },
-        { "name": "consent_terms_at", "type": "timestamp_iso", "nullable": true },
-        { "name": "consent_marketing", "type": "boolean", "nullable": true }
+        {
+          "name": "series",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "number",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "currency",
+          "type": "text"
+        },
+        {
+          "name": "state",
+          "type": "text"
+        },
+        {
+          "name": "payment_state",
+          "type": "text"
+        },
+        {
+          "name": "fulfillment_state",
+          "type": "text"
+        },
+        {
+          "name": "return_state",
+          "type": "text"
+        },
+        {
+          "name": "subtotal",
+          "type": "money"
+        },
+        {
+          "name": "shipping_total",
+          "type": "money"
+        },
+        {
+          "name": "tax_total",
+          "type": "money"
+        },
+        {
+          "name": "total",
+          "type": "money"
+        },
+        {
+          "name": "ship_to",
+          "type": "json"
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "billing_address",
+          "type": "json",
+          "nullable": true
+        },
+        {
+          "name": "customer_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "exchange_rate",
+          "type": "text"
+        },
+        {
+          "name": "snapshot_version",
+          "type": "integer"
+        },
+        {
+          "name": "attempt_id",
+          "type": "text"
+        },
+        {
+          "name": "placed_at",
+          "type": "timestamp_iso",
+          "nullable": true
+        },
+        {
+          "name": "is_test",
+          "type": "boolean"
+        },
+        {
+          "name": "email_normalized",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "email_hash",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "discount_total",
+          "type": "money",
+          "nullable": true
+        },
+        {
+          "name": "discount_code",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "consent_terms_version",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "consent_terms_at",
+          "type": "timestamp_iso",
+          "nullable": true
+        },
+        {
+          "name": "consent_marketing",
+          "type": "boolean",
+          "nullable": true
+        }
       ],
       "unique": [["series", "number"], ["attempt_id"]],
       "indexes": [
-        { "columns": ["state"] },
-        { "columns": ["attempt_id"] },
-        { "columns": ["is_test"] },
-        { "columns": ["number"] },
-        { "columns": ["customer_id"] },
-        { "columns": ["email_normalized"] },
-        { "columns": ["email_hash"] }
+        {
+          "columns": ["state"]
+        },
+        {
+          "columns": ["attempt_id"]
+        },
+        {
+          "columns": ["is_test"]
+        },
+        {
+          "columns": ["number"]
+        },
+        {
+          "columns": ["customer_id"]
+        },
+        {
+          "columns": ["email_normalized"]
+        },
+        {
+          "columns": ["email_hash"]
+        }
       ]
     },
     {
       "name": "order_lines",
       "columns": [
-        { "name": "order_id", "type": "text" },
-        { "name": "variant_id", "type": "text" },
-        { "name": "title", "type": "text" },
-        { "name": "sku", "type": "text" },
-        { "name": "unit_price", "type": "money" },
-        { "name": "quantity", "type": "integer" },
-        { "name": "line_total", "type": "money" },
-        { "name": "tax_class", "type": "text" },
-        { "name": "tax_lines", "type": "json" },
-        { "name": "currency", "type": "text" }
+        {
+          "name": "order_id",
+          "type": "text"
+        },
+        {
+          "name": "variant_id",
+          "type": "text"
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "sku",
+          "type": "text"
+        },
+        {
+          "name": "unit_price",
+          "type": "money"
+        },
+        {
+          "name": "quantity",
+          "type": "integer"
+        },
+        {
+          "name": "line_total",
+          "type": "money"
+        },
+        {
+          "name": "tax_class",
+          "type": "text"
+        },
+        {
+          "name": "tax_lines",
+          "type": "json"
+        },
+        {
+          "name": "currency",
+          "type": "text"
+        }
       ],
-      "indexes": [{ "columns": ["order_id"] }]
+      "indexes": [
+        {
+          "columns": ["order_id"]
+        }
+      ]
     },
     {
       "name": "payments",
       "columns": [
-        { "name": "order_id", "type": "text", "nullable": true },
-        { "name": "attempt_id", "type": "text", "nullable": true },
-        { "name": "tender", "type": "integer" },
-        { "name": "provider", "type": "text" },
-        { "name": "kind", "type": "text" },
-        { "name": "amount", "type": "money" },
-        { "name": "status", "type": "text" },
-        { "name": "provider_ref", "type": "text" },
-        { "name": "op_key", "type": "text", "nullable": true },
-        { "name": "error_code", "type": "text", "nullable": true }
+        {
+          "name": "order_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "attempt_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "tender",
+          "type": "integer"
+        },
+        {
+          "name": "provider",
+          "type": "text"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "amount",
+          "type": "money"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "provider_ref",
+          "type": "text"
+        },
+        {
+          "name": "op_key",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "error_code",
+          "type": "text",
+          "nullable": true
+        }
       ],
       "unique": [["op_key"]],
-      "indexes": [{ "columns": ["order_id"] }, { "columns": ["attempt_id"] }, { "columns": ["provider_ref"] }]
+      "indexes": [
+        {
+          "columns": ["order_id"]
+        },
+        {
+          "columns": ["attempt_id"]
+        },
+        {
+          "columns": ["provider_ref"]
+        }
+      ]
     },
     {
       "name": "order_transitions",
       "columns": [
-        { "name": "order_id", "type": "text" },
-        { "name": "dimension", "type": "text" },
-        { "name": "from_state", "type": "text" },
-        { "name": "to_state", "type": "text" },
-        { "name": "actor", "type": "text" },
-        { "name": "reason", "type": "text", "nullable": true },
-        { "name": "at", "type": "timestamp_iso" }
+        {
+          "name": "order_id",
+          "type": "text"
+        },
+        {
+          "name": "dimension",
+          "type": "text"
+        },
+        {
+          "name": "from_state",
+          "type": "text"
+        },
+        {
+          "name": "to_state",
+          "type": "text"
+        },
+        {
+          "name": "actor",
+          "type": "text"
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "at",
+          "type": "timestamp_iso"
+        }
       ],
-      "indexes": [{ "columns": ["order_id"] }]
+      "indexes": [
+        {
+          "columns": ["order_id"]
+        }
+      ]
     },
     {
       "name": "order_changes",
       "columns": [
-        { "name": "order_id", "type": "text" },
-        { "name": "seq", "type": "integer" },
-        { "name": "kind", "type": "text" },
-        { "name": "summary", "type": "json" },
-        { "name": "actor", "type": "text" },
-        { "name": "at", "type": "timestamp_iso" }
+        {
+          "name": "order_id",
+          "type": "text"
+        },
+        {
+          "name": "seq",
+          "type": "integer"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "summary",
+          "type": "json"
+        },
+        {
+          "name": "actor",
+          "type": "text"
+        },
+        {
+          "name": "at",
+          "type": "timestamp_iso"
+        }
       ],
       "unique": [["order_id", "seq"]]
     },
     {
       "name": "checkout_attempts",
       "columns": [
-        { "name": "attempt_id", "type": "text" },
-        { "name": "state", "type": "text" },
-        { "name": "order_id", "type": "text", "nullable": true },
-        { "name": "committed", "type": "boolean" },
-        { "name": "emitted", "type": "boolean" },
-        { "name": "error_code", "type": "text", "nullable": true },
-        { "name": "cart_id", "type": "text", "nullable": true },
-        { "name": "payment_provider", "type": "text", "nullable": true },
-        { "name": "tenders", "type": "json", "nullable": true },
-        { "name": "is_test", "type": "boolean", "nullable": true },
-        { "name": "amount", "type": "money", "nullable": true },
-        { "name": "currency", "type": "text", "nullable": true },
-        { "name": "session_id", "type": "text", "nullable": true },
-        { "name": "provider_ref", "type": "text", "nullable": true },
-        { "name": "payment_status", "type": "text", "nullable": true },
-        { "name": "client", "type": "json", "nullable": true },
-        { "name": "hold_id", "type": "text", "nullable": true },
-        { "name": "undo_reason", "type": "text", "nullable": true },
-        { "name": "consent_terms_version", "type": "text", "nullable": true },
-        { "name": "consent_terms_at", "type": "timestamp_iso", "nullable": true },
-        { "name": "consent_marketing", "type": "boolean", "nullable": true }
+        {
+          "name": "attempt_id",
+          "type": "text"
+        },
+        {
+          "name": "state",
+          "type": "text"
+        },
+        {
+          "name": "order_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "committed",
+          "type": "boolean"
+        },
+        {
+          "name": "emitted",
+          "type": "boolean"
+        },
+        {
+          "name": "error_code",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "cart_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "payment_provider",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "tenders",
+          "type": "json",
+          "nullable": true
+        },
+        {
+          "name": "is_test",
+          "type": "boolean",
+          "nullable": true
+        },
+        {
+          "name": "amount",
+          "type": "money",
+          "nullable": true
+        },
+        {
+          "name": "currency",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "session_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "provider_ref",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "payment_status",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "client",
+          "type": "json",
+          "nullable": true
+        },
+        {
+          "name": "hold_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "undo_reason",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "consent_terms_version",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "consent_terms_at",
+          "type": "timestamp_iso",
+          "nullable": true
+        },
+        {
+          "name": "consent_marketing",
+          "type": "boolean",
+          "nullable": true
+        }
       ],
       "unique": [["attempt_id"]],
-      "indexes": [{ "columns": ["state"] }, { "columns": ["session_id"] }]
+      "indexes": [
+        {
+          "columns": ["state"]
+        },
+        {
+          "columns": ["session_id"]
+        }
+      ]
     }
   ],
   "services": [
-    { "name": "payment_event", "handler": "paymentEvent" },
-    { "name": "reconcile_checkouts", "handler": "reconcileCheckouts" },
-    { "name": "get_order_for_customer", "handler": "getOrderForCustomerService" },
-    { "name": "list_by_customer", "handler": "listByCustomerService" },
-    { "name": "list_by_email_hash", "handler": "listByEmailHashService" },
-    { "name": "claim_guest_orders", "handler": "claimGuestOrdersService" },
-    { "name": "update_order_contact", "handler": "updateOrderContactService" },
-    { "name": "refund_order", "handler": "refundOrderService" },
-    { "name": "cancel_order", "handler": "cancelOrderService" },
-    { "name": "get_order_for_staff", "handler": "getOrderForStaffService" },
-    { "name": "list_order_changes", "handler": "listOrderChangesService" },
-    { "name": "get_order_notification_view", "handler": "getOrderNotificationViewService" },
-    { "name": "set_fulfillment_state", "handler": "setFulfillmentStateService" },
-    { "name": "get_order_document_view", "handler": "getOrderDocumentViewService" },
-    { "name": "set_return_state", "handler": "setReturnStateService" }
+    {
+      "name": "payment_event",
+      "handler": "paymentEvent"
+    },
+    {
+      "name": "reconcile_checkouts",
+      "handler": "reconcileCheckouts"
+    },
+    {
+      "name": "get_order_for_customer",
+      "handler": "getOrderForCustomerService"
+    },
+    {
+      "name": "list_by_customer",
+      "handler": "listByCustomerService"
+    },
+    {
+      "name": "list_by_email_hash",
+      "handler": "listByEmailHashService"
+    },
+    {
+      "name": "claim_guest_orders",
+      "handler": "claimGuestOrdersService"
+    },
+    {
+      "name": "update_order_contact",
+      "handler": "updateOrderContactService"
+    },
+    {
+      "name": "refund_order",
+      "handler": "refundOrderService"
+    },
+    {
+      "name": "cancel_order",
+      "handler": "cancelOrderService"
+    },
+    {
+      "name": "get_order_for_staff",
+      "handler": "getOrderForStaffService"
+    },
+    {
+      "name": "list_order_changes",
+      "handler": "listOrderChangesService"
+    },
+    {
+      "name": "get_order_notification_view",
+      "handler": "getOrderNotificationViewService"
+    },
+    {
+      "name": "set_fulfillment_state",
+      "handler": "setFulfillmentStateService"
+    },
+    {
+      "name": "get_order_document_view",
+      "handler": "getOrderDocumentViewService"
+    },
+    {
+      "name": "set_return_state",
+      "handler": "setReturnStateService"
+    }
   ],
   "routes": [
     {
@@ -418,5 +881,24 @@
       "handler": "deleteDraftRoute",
       "policy": "orders:write"
     }
-  ]
+  ],
+  "screens": [
+    {
+      "id": "orders-list",
+      "attach_to": "nav.sell",
+      "file": "admin/screens/orders-list.json",
+      "permission": "orders:read",
+      "title_key": "orders.nav.title",
+      "order": 100
+    },
+    {
+      "id": "order-detail",
+      "attach_to": "plugin.pages",
+      "file": "admin/screens/order-detail.json",
+      "permission": "orders:read"
+    }
+  ],
+  "translations": {
+    "en": "admin/locales/en.json"
+  }
 }

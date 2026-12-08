@@ -1,0 +1,24 @@
+{
+  "component": "Page",
+  "props": { "title": { "key": "catalog.detail.title" } },
+  "children": [
+    {
+      "component": "Section",
+      "props": { "heading": { "key": "catalog.detail.summary" } },
+      "children": [
+        {
+          "component": "RecordView",
+          "props": {
+            "source": { "route": "/plugins/catalog/products/:id" },
+            "fields": [
+              { "label": { "key": "catalog.col.title" }, "field": "title", "type": "text" },
+              { "label": { "key": "catalog.col.handle" }, "field": "handle", "type": "text" },
+              { "label": { "key": "catalog.col.status" }, "field": "status", "type": "badge" },
+              { "label": { "key": "catalog.col.description" }, "field": "description", "type": "text" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

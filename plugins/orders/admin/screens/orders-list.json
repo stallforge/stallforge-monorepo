@@ -1,0 +1,28 @@
+{
+  "component": "Page",
+  "props": { "title": { "key": "orders.list.title" } },
+  "children": [
+    {
+      "component": "DataTable",
+      "props": {
+        "source": { "route": "/plugins/orders/orders", "query": { "limit": 25 } },
+        "columns": [
+          { "field": "number", "label": { "key": "orders.col.number" }, "type": "text", "priority": 1 },
+          { "field": "placed_at", "label": { "key": "orders.col.placed" }, "type": "datetime", "priority": 2 },
+          { "field": "email", "label": { "key": "orders.col.customer" }, "type": "text", "priority": 3 },
+          { "field": "state", "label": { "key": "orders.col.status" }, "type": "badge", "priority": 1 },
+          {
+            "field": "total",
+            "label": { "key": "orders.col.total" },
+            "type": "money",
+            "currencyField": "currency",
+            "align": "end",
+            "priority": 1
+          }
+        ],
+        "rowLink": { "screen": "orders/order-detail", "param": "id", "field": "id" },
+        "pageSize": 25
+      }
+    }
+  ]
+}

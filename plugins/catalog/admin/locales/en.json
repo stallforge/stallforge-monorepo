@@ -1,0 +1,12 @@
+{
+  "catalog.nav.title": "Products",
+  "catalog.list.title": "Products",
+  "catalog.detail.title": "Product",
+  "catalog.detail.summary": "Summary",
+  "catalog.col.title": "Title",
+  "catalog.col.handle": "Handle",
+  "catalog.col.status": "Status",
+  "catalog.col.description": "Description",
+  "catalog.col.price_from": "Price from",
+  "catalog.col.available": "Available"
+}

@@ -1,0 +1,79 @@
+{
+  "component": "Page",
+  "props": { "title": { "key": "orders.detail.title" } },
+  "slots": {
+    "actions": [
+      {
+        "component": "ActionButton",
+        "props": {
+          "label": { "key": "orders.action.cancel" },
+          "tone": "danger",
+          "action": {
+            "route": "/plugins/orders/orders/:id/transition",
+            "method": "POST",
+            "body": { "dimension": "order", "to": "canceled" }
+          },
+          "confirm": {
+            "level": 2,
+            "title": { "key": "orders.confirm.cancel_title" },
+            "text": { "key": "orders.confirm.cancel_text" },
+            "confirmLabel": { "key": "orders.action.cancel" }
+          },
+          "successText": { "key": "orders.done.cancel" }
+        }
+      }
+    ]
+  },
+  "children": [
+    {
+      "component": "Section",
+      "props": { "heading": { "key": "orders.detail.summary" } },
+      "children": [
+        {
+          "component": "RecordView",
+          "props": {
+            "source": { "route": "/plugins/orders/orders/:id" },
+            "fields": [
+              { "label": { "key": "orders.col.number" }, "field": "number", "type": "text" },
+              { "label": { "key": "orders.col.placed" }, "field": "placed_at", "type": "datetime" },
+              { "label": { "key": "orders.col.customer" }, "field": "email", "type": "text" },
+              { "label": { "key": "orders.col.status" }, "field": "state", "type": "badge" },
+              { "label": { "key": "orders.col.payment" }, "field": "payment_state", "type": "badge" },
+              { "label": { "key": "orders.col.fulfillment" }, "field": "fulfillment_state", "type": "badge" },
+              {
+                "label": { "key": "orders.col.total" },
+                "field": "total",
+                "type": "money",
+                "currencyField": "currency"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "component": "Section",
+      "props": { "heading": { "key": "orders.detail.payments" } },
+      "children": [
+        {
+          "component": "DataTable",
+          "props": {
+            "source": { "route": "/plugins/orders/orders/:id/payments" },
+            "columns": [
+              { "field": "provider", "label": { "key": "orders.pay.provider" }, "type": "text", "priority": 1 },
+              { "field": "status", "label": { "key": "orders.pay.status" }, "type": "badge", "priority": 1 },
+              {
+                "field": "amount",
+                "label": { "key": "orders.pay.amount" },
+                "type": "money",
+                "currencyField": "currency",
+                "align": "end",
+                "priority": 1
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

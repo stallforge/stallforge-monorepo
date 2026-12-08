@@ -1,0 +1,26 @@
+{
+  "component": "Page",
+  "props": { "title": { "key": "catalog.list.title" } },
+  "children": [
+    {
+      "component": "DataTable",
+      "props": {
+        "source": { "route": "/plugins/catalog/products", "query": { "limit": 25 } },
+        "columns": [
+          { "field": "title", "label": { "key": "catalog.col.title" }, "type": "text", "priority": 1 },
+          { "field": "status", "label": { "key": "catalog.col.status" }, "type": "badge", "priority": 1 },
+          {
+            "field": "price_min_minor",
+            "label": { "key": "catalog.col.price_from" },
+            "type": "money",
+            "align": "end",
+            "priority": 2
+          },
+          { "field": "available", "label": { "key": "catalog.col.available" }, "type": "badge", "priority": 3 }
+        ],
+        "rowLink": { "screen": "catalog/product-detail", "param": "id", "field": "id" },
+        "pageSize": 25
+      }
+    }
+  ]
+}

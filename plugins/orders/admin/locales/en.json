@@ -1,0 +1,21 @@
+{
+  "orders.nav.title": "Orders",
+  "orders.list.title": "Orders",
+  "orders.detail.title": "Order",
+  "orders.detail.summary": "Summary",
+  "orders.detail.payments": "Payments",
+  "orders.col.number": "Number",
+  "orders.col.placed": "Placed",
+  "orders.col.customer": "Customer",
+  "orders.col.status": "Status",
+  "orders.col.payment": "Payment",
+  "orders.col.fulfillment": "Fulfillment",
+  "orders.col.total": "Total",
+  "orders.pay.provider": "Provider",
+  "orders.pay.status": "Status",
+  "orders.pay.amount": "Amount",
+  "orders.action.cancel": "Cancel order",
+  "orders.confirm.cancel_title": "Cancel this order?",
+  "orders.confirm.cancel_text": "The customer is not notified by this action. This is recorded in the audit log.",
+  "orders.done.cancel": "Order cancelled."
+}

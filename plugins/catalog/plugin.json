@@ -8,7 +8,12 @@
   "entry": "src/index.ts",
   "required": true,
   "capabilities": ["data:own", "settings:read", "events:subscribe", "events:emit", "plugins:call"],
-  "dependencies": [{ "plugin": "pricing", "range": "^0.1.0" }],
+  "dependencies": [
+    {
+      "plugin": "pricing",
+      "range": "^0.1.0"
+    }
+  ],
   "settings": [
     {
       "key": "default_status",
@@ -36,7 +41,12 @@
       "default": 5000
     }
   ],
-  "policies": [{ "resource": "catalog", "operations": ["read", "write"] }],
+  "policies": [
+    {
+      "resource": "catalog",
+      "operations": ["read", "write"]
+    }
+  ],
   "events": {
     "subscribes": ["price.changed", "stock.changed"],
     "emits": ["catalog.changed"]
@@ -45,117 +55,358 @@
     {
       "name": "products",
       "columns": [
-        { "name": "title", "type": "text" },
-        { "name": "handle", "type": "text" },
-        { "name": "status", "type": "text" },
-        { "name": "description", "type": "text", "nullable": true },
-        { "name": "images", "type": "json", "nullable": true },
-        { "name": "product_type_id", "type": "text", "nullable": true },
-        { "name": "price_min_minor", "type": "money", "nullable": true },
-        { "name": "available", "type": "boolean" }
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "handle",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "images",
+          "type": "json",
+          "nullable": true
+        },
+        {
+          "name": "product_type_id",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "price_min_minor",
+          "type": "money",
+          "nullable": true
+        },
+        {
+          "name": "available",
+          "type": "boolean"
+        }
       ],
       "unique": [["handle"]],
       "indexes": [
-        { "columns": ["status"] },
-        { "columns": ["title"] },
-        { "columns": ["available"] },
-        { "columns": ["product_type_id"] }
+        {
+          "columns": ["status"]
+        },
+        {
+          "columns": ["title"]
+        },
+        {
+          "columns": ["available"]
+        },
+        {
+          "columns": ["product_type_id"]
+        }
       ]
     },
     {
       "name": "variants",
       "columns": [
-        { "name": "product_id", "type": "text" },
-        { "name": "sku", "type": "text" },
-        { "name": "options", "type": "json", "nullable": true },
-        { "name": "requires_shipping", "type": "boolean" },
-        { "name": "tax_class", "type": "text" },
-        { "name": "weight_grams", "type": "integer" },
-        { "name": "length_mm", "type": "integer", "nullable": true },
-        { "name": "width_mm", "type": "integer", "nullable": true },
-        { "name": "height_mm", "type": "integer", "nullable": true },
-        { "name": "origin_country", "type": "text", "nullable": true },
-        { "name": "customs_code", "type": "text", "nullable": true },
-        { "name": "volumetric_weight_grams", "type": "integer", "nullable": true }
+        {
+          "name": "product_id",
+          "type": "text"
+        },
+        {
+          "name": "sku",
+          "type": "text"
+        },
+        {
+          "name": "options",
+          "type": "json",
+          "nullable": true
+        },
+        {
+          "name": "requires_shipping",
+          "type": "boolean"
+        },
+        {
+          "name": "tax_class",
+          "type": "text"
+        },
+        {
+          "name": "weight_grams",
+          "type": "integer"
+        },
+        {
+          "name": "length_mm",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "width_mm",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "height_mm",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "origin_country",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "customs_code",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "volumetric_weight_grams",
+          "type": "integer",
+          "nullable": true
+        }
       ],
       "unique": [["sku"]],
-      "indexes": [{ "columns": ["product_id"] }]
+      "indexes": [
+        {
+          "columns": ["product_id"]
+        }
+      ]
     },
     {
       "name": "categories",
       "columns": [
-        { "name": "name", "type": "text" },
-        { "name": "handle", "type": "text" },
-        { "name": "parent_id", "type": "text", "nullable": true }
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "handle",
+          "type": "text"
+        },
+        {
+          "name": "parent_id",
+          "type": "text",
+          "nullable": true
+        }
       ],
       "unique": [["handle"]],
-      "indexes": [{ "columns": ["handle"] }, { "columns": ["parent_id"] }]
+      "indexes": [
+        {
+          "columns": ["handle"]
+        },
+        {
+          "columns": ["parent_id"]
+        }
+      ]
     },
     {
       "name": "collections",
-      "columns": [{ "name": "name", "type": "text" }, { "name": "handle", "type": "text" }],
+      "columns": [
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "handle",
+          "type": "text"
+        }
+      ],
       "unique": [["handle"]],
-      "indexes": [{ "columns": ["handle"] }]
+      "indexes": [
+        {
+          "columns": ["handle"]
+        }
+      ]
     },
     {
       "name": "tags",
-      "columns": [{ "name": "name", "type": "text" }, { "name": "handle", "type": "text" }],
+      "columns": [
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "handle",
+          "type": "text"
+        }
+      ],
       "unique": [["handle"]],
-      "indexes": [{ "columns": ["handle"] }]
+      "indexes": [
+        {
+          "columns": ["handle"]
+        }
+      ]
     },
     {
       "name": "product_types",
-      "columns": [{ "name": "name", "type": "text" }, { "name": "handle", "type": "text" }],
+      "columns": [
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "handle",
+          "type": "text"
+        }
+      ],
       "unique": [["handle"]],
-      "indexes": [{ "columns": ["handle"] }]
+      "indexes": [
+        {
+          "columns": ["handle"]
+        }
+      ]
     },
     {
       "name": "product_categories",
-      "columns": [{ "name": "product_id", "type": "text" }, { "name": "category_id", "type": "text" }],
+      "columns": [
+        {
+          "name": "product_id",
+          "type": "text"
+        },
+        {
+          "name": "category_id",
+          "type": "text"
+        }
+      ],
       "unique": [["product_id", "category_id"]],
-      "indexes": [{ "columns": ["product_id"] }, { "columns": ["category_id"] }]
+      "indexes": [
+        {
+          "columns": ["product_id"]
+        },
+        {
+          "columns": ["category_id"]
+        }
+      ]
     },
     {
       "name": "product_collections",
-      "columns": [{ "name": "product_id", "type": "text" }, { "name": "collection_id", "type": "text" }],
+      "columns": [
+        {
+          "name": "product_id",
+          "type": "text"
+        },
+        {
+          "name": "collection_id",
+          "type": "text"
+        }
+      ],
       "unique": [["product_id", "collection_id"]],
-      "indexes": [{ "columns": ["product_id"] }, { "columns": ["collection_id"] }]
+      "indexes": [
+        {
+          "columns": ["product_id"]
+        },
+        {
+          "columns": ["collection_id"]
+        }
+      ]
     },
     {
       "name": "product_tags",
-      "columns": [{ "name": "product_id", "type": "text" }, { "name": "tag_id", "type": "text" }],
+      "columns": [
+        {
+          "name": "product_id",
+          "type": "text"
+        },
+        {
+          "name": "tag_id",
+          "type": "text"
+        }
+      ],
       "unique": [["product_id", "tag_id"]],
-      "indexes": [{ "columns": ["product_id"] }, { "columns": ["tag_id"] }]
+      "indexes": [
+        {
+          "columns": ["product_id"]
+        },
+        {
+          "columns": ["tag_id"]
+        }
+      ]
     },
     {
       "name": "option_values",
       "columns": [
-        { "name": "product_id", "type": "text" },
-        { "name": "name", "type": "text" },
-        { "name": "value", "type": "text" }
+        {
+          "name": "product_id",
+          "type": "text"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "value",
+          "type": "text"
+        }
       ],
-      "indexes": [{ "columns": ["product_id"] }, { "columns": ["name", "value"] }, { "columns": ["value"] }]
+      "indexes": [
+        {
+          "columns": ["product_id"]
+        },
+        {
+          "columns": ["name", "value"]
+        },
+        {
+          "columns": ["value"]
+        }
+      ]
     },
     {
       "name": "product_prices",
       "columns": [
-        { "name": "product_id", "type": "text" },
-        { "name": "currency", "type": "text" },
-        { "name": "min_minor", "type": "money" },
-        { "name": "max_minor", "type": "money" }
+        {
+          "name": "product_id",
+          "type": "text"
+        },
+        {
+          "name": "currency",
+          "type": "text"
+        },
+        {
+          "name": "min_minor",
+          "type": "money"
+        },
+        {
+          "name": "max_minor",
+          "type": "money"
+        }
       ],
       "unique": [["product_id", "currency"]],
-      "indexes": [{ "columns": ["product_id"] }, { "columns": ["currency"] }, { "columns": ["min_minor"] }]
+      "indexes": [
+        {
+          "columns": ["product_id"]
+        },
+        {
+          "columns": ["currency"]
+        },
+        {
+          "columns": ["min_minor"]
+        }
+      ]
     },
     {
       "name": "handle_redirects",
       "columns": [
-        { "name": "kind", "type": "text" },
-        { "name": "old_handle", "type": "text" },
-        { "name": "entity_id", "type": "text" }
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "old_handle",
+          "type": "text"
+        },
+        {
+          "name": "entity_id",
+          "type": "text"
+        }
       ],
       "unique": [["kind", "old_handle"]],
-      "indexes": [{ "columns": ["entity_id"] }]
+      "indexes": [
+        {
+          "columns": ["entity_id"]
+        }
+      ]
     }
   ],
   "routes": [
@@ -397,7 +648,32 @@
     }
   ],
   "services": [
-    { "name": "get_variants", "handler": "getVariants" },
-    { "name": "match_products", "handler": "matchProducts" }
-  ]
+    {
+      "name": "get_variants",
+      "handler": "getVariants"
+    },
+    {
+      "name": "match_products",
+      "handler": "matchProducts"
+    }
+  ],
+  "screens": [
+    {
+      "id": "products-list",
+      "attach_to": "nav.sell",
+      "file": "admin/screens/products-list.json",
+      "permission": "catalog:read",
+      "title_key": "catalog.nav.title",
+      "order": 200
+    },
+    {
+      "id": "product-detail",
+      "attach_to": "plugin.pages",
+      "file": "admin/screens/product-detail.json",
+      "permission": "catalog:read"
+    }
+  ],
+  "translations": {
+    "en": "admin/locales/en.json"
+  }
 }
