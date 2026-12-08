@@ -185,5 +185,34 @@ export function createLifecycle(core, { audit, log = silentLogger }) {
     await core.instances.settled();
   }
 
-  return { deactivate, reactivate, activate, checkDisable, requestEnable, requestDisable, status, close };
+  /** Deactivates every active unreviewed plugin when the gate is closed. Returns the names it stopped. */
+  async function enforceUnreviewedGate({ actor = { type: 'system' } } = {}) {
+    if (core.unreviewedGate === null) return [];
+    const status = await core.unreviewedGate.status();
+    if (status.available) return [];
+    const stopped = [];
+    for (const name of [...core.activeOrder]) {
+      const record = core.known.get(name);
+      if (record?.entry.trust !== 'unreviewed' || record.state !== 'active') continue;
+      await deactivate(name, {
+        reason: 'operator',
+        actor,
+        message: 'was switched off because unreviewed plugins are no longer allowed on this instance',
+      });
+      stopped.push(name);
+    }
+    return stopped;
+  }
+
+  return {
+    deactivate,
+    reactivate,
+    activate,
+    checkDisable,
+    requestEnable,
+    requestDisable,
+    status,
+    close,
+    enforceUnreviewedGate,
+  };
 }

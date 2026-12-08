@@ -5,6 +5,9 @@ import { EXIT } from '../runtime/exit-codes.mjs';
 export const REASONS = Object.freeze([
   'list_invalid',
   'trust_unsupported',
+  'unreviewed_node_too_old',
+  'unreviewed_setting_off',
+  'child_runner_missing',
   'manifest_unreadable',
   'manifest_invalid',
   'name_mismatch',

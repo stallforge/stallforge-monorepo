@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { CHILD_PROCESS_MIN, compareVersions } from '../../src/runtime/node-policy.mjs';
 import { bootMixed } from '../plugins/world.mjs';
 import { entries } from './helpers.mjs';
 
@@ -45,7 +46,11 @@ test('unreviewed plugins are refused, and a database plugin must be official', a
     imagePins: null,
   });
   const core = h.kernel.loader.core;
-  assert.deepEqual([core.get('risky').state, core.get('risky').reason], ['refused', 'trust_unsupported']);
+  const unreviewedReason =
+    compareVersions(process.versions.node, CHILD_PROCESS_MIN) < 0
+      ? 'unreviewed_node_too_old'
+      : 'unreviewed_setting_off';
+  assert.deepEqual([core.get('risky').state, core.get('risky').reason], ['refused', unreviewedReason]);
   assert.equal(core.get('db-official').state, 'active');
   assert.deepEqual([core.get('db-reviewed').state, core.get('db-reviewed').reason], ['refused', 'trust_unsupported']);
   assert.deepEqual(globalThis.__reached, ['db-official']);

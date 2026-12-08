@@ -42,6 +42,8 @@ export function createPluginBoot(options) {
     sdkVersion = SDK_VERSION,
     publishableGate = null,
     responseCache = null,
+    unreviewedGate = null,
+    childRunner = null,
     log = silentLogger,
     clock = () => new Date(),
   } = options;
@@ -144,16 +146,43 @@ export function createPluginBoot(options) {
     }
   }
 
-  // Phase one: nothing here imports plugin code.
-  function inspect(record) {
-    const { entry } = record;
-    if (entry.trust === 'unreviewed')
+  async function assertUnreviewedAllowed(name) {
+    if (unreviewedGate === null)
       throw new LoadRefusal(
-        entry.name,
+        name,
         'precondition_failed',
         'trust_unsupported',
-        'trust unreviewed is not supported in this build; only official and reviewed plugins load',
+        'trust unreviewed is not supported by this loader',
       );
+    const status = await unreviewedGate.status();
+    if (!status.node_ok)
+      throw new LoadRefusal(
+        name,
+        'precondition_failed',
+        'unreviewed_node_too_old',
+        `an unreviewed plugin needs Node ${status.node_min} or later and this is Node ${status.node_version}; run the doctor command for details`,
+        { node_version: status.node_version, node_min: status.node_min },
+      );
+    if (!status.setting_on)
+      throw new LoadRefusal(
+        name,
+        'precondition_failed',
+        'unreviewed_setting_off',
+        'is unreviewed and the instance setting that allows unreviewed plugins is off',
+      );
+    if (childRunner === null)
+      throw new LoadRefusal(
+        name,
+        'precondition_failed',
+        'child_runner_missing',
+        'the child-process runner is not attached to this loader',
+      );
+  }
+
+  // Phase one: nothing here imports plugin code.
+  async function inspect(record) {
+    const { entry } = record;
+    if (entry.trust === 'unreviewed') await assertUnreviewedAllowed(entry.name);
     const { manifest, manifestBytes } = readManifest(entry);
     if (manifest.type === 'database' && entry.trust !== 'official') {
       throw new LoadRefusal(
@@ -505,6 +534,8 @@ export function createPluginBoot(options) {
     paths,
     imageDir,
     log,
+    unreviewedGate,
+    childRunner,
     bootLoads: () => bootLoads,
   };
 }

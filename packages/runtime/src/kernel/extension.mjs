@@ -6,6 +6,8 @@ import { createKernelGuard } from '../guard/index.mjs';
 import { createTimerWatch } from '../guard/timer-watch.mjs';
 import { createPluginAdmin } from '../plugin-admin/admin.mjs';
 import { createPluginRoutes } from '../plugin-admin/plugins.routes.mjs';
+import { createUnreviewedAdmin } from '../plugin-admin/unreviewed.mjs';
+import { createUnreviewedRoutes } from '../plugin-admin/unreviewed.routes.mjs';
 
 export function createKernelExtension({ limits, audit, log, getLoader, store, stage }) {
   const timers = createTimerWatch();
@@ -46,7 +48,7 @@ export function createKernelExtension({ limits, audit, log, getLoader, store, st
       }
     },
   });
-  /** @type {{ admin: ReturnType<typeof createPluginAdmin>, features: ReturnType<typeof createFeatureRegistry> } | null} */
+  /** @type {{ admin: ReturnType<typeof createPluginAdmin>, features: ReturnType<typeof createFeatureRegistry>, unreviewed: ReturnType<typeof createUnreviewedAdmin> } | null} */
   let services = null;
 
   return {
@@ -66,8 +68,14 @@ export function createKernelExtension({ limits, audit, log, getLoader, store, st
       services ??= {
         admin: createPluginAdmin({ loader, guard, store, audit, stage }),
         features: createFeatureRegistry({ loader }),
+        unreviewed: createUnreviewedAdmin({
+          loader,
+          gate: loader.core.unreviewedGate,
+          store,
+          audit,
+        }),
       };
-      return createPluginRoutes(() => services);
+      return [...createPluginRoutes(() => services), ...createUnreviewedRoutes(() => services.unreviewed)];
     },
   };
 }

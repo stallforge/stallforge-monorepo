@@ -1,5 +1,6 @@
 // The loader factory of the kernel assembly. It joins the real plugin loader, the host areas and the data backend behind the
 // four-method seam the assembly expects, and registers the routes the loader and the host own. Plugins are loaded at boot only.
+import { createUnreviewedGate } from '../child/gate.mjs';
 import { createSqliteDataBackend } from '../data/sqlite-backend.mjs';
 import { createHostAreas } from '../host/index.mjs';
 import { createWebhookRoutes } from '../host/webhook.routes.mjs';
@@ -79,6 +80,7 @@ export function createKernelLoader(context, options = {}) {
   const ext = extension === null ? {} : extension(parts);
 
   const publishableGate = createPublishableGate({ store, limiter: publicLimiter, bindScope });
+  const unreviewedGate = createUnreviewedGate({ store, settings });
   core = createLoader({
     store,
     audit,
@@ -98,6 +100,7 @@ export function createKernelLoader(context, options = {}) {
     timerCount: ext.timerCount,
     publishableGate,
     responseCache,
+    unreviewedGate,
     log: logger,
     clock,
   });

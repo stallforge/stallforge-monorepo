@@ -32,6 +32,7 @@ export function createLoader(options) {
     registry: core.registry,
     guard: core.guard,
     limits: core.limits,
+    unreviewedGate: core.unreviewedGate,
     ...lifecycle,
   });
 }
