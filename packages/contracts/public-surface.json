@@ -23,6 +23,13 @@
       "stability": "experimental"
     },
     {
+      "id": "file:openapi/storefront.openapi.json",
+      "kind": "contract-file",
+      "path": "openapi/storefront.openapi.json",
+      "signature_hash": "757430004119e640c61e45630adc182651bc149e5409e72ac3c82f6247579e2a",
+      "stability": "experimental"
+    },
+    {
       "id": "file:schemas/api-conventions.schema.json",
       "kind": "contract-file",
       "path": "schemas/api-conventions.schema.json",
