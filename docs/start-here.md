@@ -50,6 +50,10 @@ Read [Concepts](concepts.md) for plugin table ownership, service and slot calls,
 - [Customers Plugin](plugins/customers.md) documents customer fields, guest checkout, address validation, and customer session tokens.
 - [Public API](api.md) and [Caching](caching.md) document publishable routes, allow-lists, embed routes, rate limits, and response caching.
 
+## Host the Admin
+
+Serve the built admin from the runtime under `/admin`, or host the static files elsewhere and point them at the public API. See [Hosting the Admin](admin-hosting.md) for the two modes, the content security policy, and the `ADMIN_SERVE` / `ADMIN_DIR` settings.
+
 ## Explore Slots, Verification, and Releases
 
 The six core extension contracts cover [Database Slot](slots/database.md), [Payment Slot](slots/payment.md), [Fulfillment Slot](slots/fulfillment.md), [Tax Slot](slots/tax.md), [Notification Slot](slots/notification.md), and [File Storage Slot](slots/file-storage.md). See [Testing and Verification](testing.md) for contract suites, slot coverage checks, and two-tenant isolation verification, [Releasing Packages](releasing.md) for npm publishing, and [The Invite-Only Alpha](alpha.md) for alpha status and issue reporting.
