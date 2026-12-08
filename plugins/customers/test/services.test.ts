@@ -108,7 +108,7 @@ test('get_customer returns safe view and throws not_found for unknown or anonymi
     assert.equal(got.customer.email, 'grace@example.com');
     assert.equal(got.customer.first_name, 'Grace');
     assert.equal('version' in got.customer, false);
-    assert.equal('deleted_at' in got.customer, false);
+    assert.equal('anonymized_at' in got.customer, false);
 
     await assert.rejects(
       () => callService(host, 'get_customer', { customer_id: '01950000-0000-7000-8000-000000000099' }),
@@ -348,5 +348,26 @@ test('no manifest route handler is also a service handler', () => {
   assert.ok(serviceHandlers.length >= 10);
   for (const handler of serviceHandlers) {
     assert.equal(routeHandlers.has(handler), false, `service handler ${handler} must not be a route handler`);
+  }
+});
+
+test('customers table columns avoid host-reserved names used by the postgres driver', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8')) as {
+    tables: Array<{ name: string; columns: Array<{ name: string }> }>;
+  };
+  const reserved = new Set([
+    'id',
+    'tenant_id',
+    'store_id',
+    'version',
+    'created_at',
+    'updated_at',
+    'deleted_at',
+    'metadata',
+  ]);
+  for (const table of manifest.tables) {
+    for (const column of table.columns) {
+      assert.equal(reserved.has(column.name), false, `${table.name}.${column.name} is reserved`);
+    }
   }
 });

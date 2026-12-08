@@ -1,7 +1,7 @@
 {
   "manifest_version": 0,
   "name": "customers",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "Apache-2.0",
   "type": "customers",
   "sdk": "^0.4.0",
@@ -24,7 +24,6 @@
         { "name": "status", "type": "text" },
         { "name": "email_verified_at", "type": "timestamp_iso", "nullable": true },
         { "name": "marketing_opt_in", "type": "boolean", "nullable": true },
-        { "name": "deleted_at", "type": "timestamp_iso", "nullable": true },
         { "name": "anonymized_at", "type": "timestamp_iso", "nullable": true }
       ],
       "unique": [["email"]],

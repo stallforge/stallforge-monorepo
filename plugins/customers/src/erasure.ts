@@ -30,7 +30,6 @@ export async function anonymizeCustomerRows(
           marketing_opt_in: null,
           email_verified_at: null,
           status: 'anonymized',
-          deleted_at: now,
           anonymized_at: now,
         },
       },

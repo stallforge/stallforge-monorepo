@@ -103,7 +103,6 @@ test('privacy.erasure_requested anonymizes customer and addresses and emits priv
     assert.equal(row.marketing_opt_in, null);
     assert.equal(row.email_verified_at, null);
     assert.equal(row.status, 'anonymized');
-    assert.equal(typeof row.deleted_at, 'string');
     assert.equal(typeof row.anonymized_at, 'string');
 
     const addresses = await route(host, 'GET', `/customers/${customerId}/addresses`, null, { id: customerId });
@@ -142,7 +141,6 @@ test('repeat privacy.erasure_requested is idempotent and emits a second completi
     assert.equal(secondRow.email, firstRow.email);
     assert.equal(secondRow.status, 'anonymized');
     assert.equal(secondRow.anonymized_at, firstRow.anonymized_at);
-    assert.equal(secondRow.deleted_at, firstRow.deleted_at);
     assert.equal(secondRow.version, firstRow.version);
 
     const completions = host.emitted().filter((event) => event.name === 'privacy.erasure_completed');

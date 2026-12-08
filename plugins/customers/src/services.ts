@@ -182,7 +182,6 @@ export async function createCustomerService(input: Record<string, Plain>, ctx: P
         status: 'active',
         email_verified_at: null,
         marketing_opt_in,
-        deleted_at: null,
         anonymized_at: null,
       },
     })) as Row;
