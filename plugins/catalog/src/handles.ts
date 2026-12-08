@@ -1,4 +1,5 @@
 import type { Plain, PluginContext } from '#sdk';
+import { currencyOf } from './prices.ts';
 import { announceChanged, asRecord, fail, handleOf, mapDataError, type Row, textOf } from './shared.ts';
 import { storeProductView } from './store.ts';
 
@@ -79,7 +80,8 @@ export async function getStoreProductByHandle(request: Record<string, Plain>, ct
   const live = await liveByHandle(ctx, 'products', handle);
   if (live !== null) {
     if (String(live.status) !== 'published') throw fail('not_found', 'product was not found');
-    return { status: 200, body: await storeProductView(ctx, live) };
+    const options = { currency: currencyOf(asRecord(request?.query)), withVariantPrices: true };
+    return { status: 200, body: await storeProductView(ctx, live, undefined, options) };
   }
   const moved = await redirectFor(ctx, 'product', handle);
   if (moved === null) throw fail('not_found', 'product was not found');

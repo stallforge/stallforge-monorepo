@@ -340,18 +340,21 @@ test('store product routes return only published fields and hide drafts', async 
     );
     const storeItem = items[0];
     assert.deepEqual(Object.keys(storeItem).sort(), [
+      'available',
       'description',
       'handle',
       'id',
       'images',
       'options',
+      'price',
       'tags',
       'title',
       'unit_system',
       'variants',
     ]);
     assert.equal(storeItem.status, undefined);
-    assert.equal(storeItem.available, undefined);
+    assert.equal(storeItem.available, true);
+    assert.equal(storeItem.price, null);
     assert.equal(storeItem.price_min_minor, undefined);
     assert.equal(storeItem.unit_system, 'metric');
     assert.deepEqual(storeItem.tags, [{ id: (tag.body as { id: string }).id, handle: 'outdoor', name: 'Outdoor' }]);
@@ -362,6 +365,7 @@ test('store product routes return only published fields and hide drafts', async 
       'dimensions_display',
       'id',
       'options',
+      'price',
       'requires_shipping',
       'sku',
       'weight_display',

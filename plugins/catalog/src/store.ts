@@ -1,9 +1,13 @@
 import type { Plain, PluginContext } from '#sdk';
 import { listProducts } from './listing.ts';
+import { currencyOf, productPrice, variantPrices } from './prices.ts';
 import { asRecord, fail, mapDataError, type Row, textOf } from './shared.ts';
 import { lengthDisplay, type UnitSystem, unitSystemOf, weightDisplay } from './units.ts';
 
 type Where = Record<string, string | number | boolean | null>;
+
+export type StoreViewOptions = { currency: string | null; withVariantPrices: boolean };
+const NO_PRICES: StoreViewOptions = { currency: null, withVariantPrices: false };
 
 async function listAll(ctx: PluginContext, table: string, where: Where): Promise<Row[]> {
   const items: Row[] = [];
@@ -41,13 +45,19 @@ function dimensionsDisplay(
 }
 
 /** Public product shape: only the fields the storefront allow-list names. */
-export async function storeProductView(ctx: PluginContext, product: Row, system?: UnitSystem): Promise<Plain> {
+export async function storeProductView(
+  ctx: PluginContext,
+  product: Row,
+  system?: UnitSystem,
+  options: StoreViewOptions = NO_PRICES,
+): Promise<Plain> {
   const unitSystem = system ?? unitSystemOf(await ctx.sdk.settings.get('unit_system'));
   const variants = await ctx.sdk.data.list({
     table: 'variants',
     where: { product_id: String(product.id) },
     limit: 200,
   });
+  const variantRows = variants.items as Row[];
   const optionRows = await listAll(ctx, 'option_values', { product_id: String(product.id) });
   const optionsByName = new Map<string, string[]>();
   for (const row of optionRows) {
@@ -69,6 +79,14 @@ export async function storeProductView(ctx: PluginContext, product: Row, system?
     }
   }
 
+  const prices = options.withVariantPrices
+    ? await variantPrices(
+        ctx,
+        variantRows.map((variant) => String(variant.id)),
+        options.currency,
+      )
+    : new Map<string, string>();
+
   return {
     id: String(product.id),
     title: String(product.title ?? ''),
@@ -76,27 +94,31 @@ export async function storeProductView(ctx: PluginContext, product: Row, system?
     description: product.description ?? null,
     images: product.images ?? null,
     unit_system: unitSystem,
+    available: Boolean(product.available),
+    price: await productPrice(ctx, String(product.id), options.currency),
     tags,
     options: [...optionsByName.entries()].map(([name, values]) => ({ name, values })),
-    variants: (variants.items as Row[]).map((variant) => ({
+    variants: variantRows.map((variant) => ({
       id: String(variant.id),
       sku: String(variant.sku ?? ''),
       options: (variant.options as Plain) ?? null,
       requires_shipping: variant.requires_shipping !== false,
       weight_display: weightDisplay(Number(variant.weight_grams ?? 0), unitSystem),
       dimensions_display: dimensionsDisplay(variant, unitSystem),
+      price: prices.get(String(variant.id)) ?? null,
     })),
   };
 }
 
 export async function listStoreProducts(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+  const currency = currencyOf(asRecord(request?.query));
   const system = unitSystemOf(await ctx.sdk.settings.get('unit_system'));
   const listed = asRecord(await listProducts(request, ctx, { status: 'published' })) ?? {};
   const body = asRecord(listed.body) ?? {};
   const rawItems = Array.isArray(body.items) ? (body.items as Row[]) : [];
   const items: Plain[] = [];
   for (const product of rawItems) {
-    items.push(await storeProductView(ctx, product, system));
+    items.push(await storeProductView(ctx, product, system, { currency, withVariantPrices: false }));
   }
   return {
     status: 200,
@@ -110,12 +132,13 @@ export async function listStoreProducts(request: Record<string, Plain>, ctx: Plu
 export async function getStoreProduct(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
   const params = asRecord(request?.params) ?? {};
   const id = textOf(params.id, 'id');
+  const options = { currency: currencyOf(asRecord(request?.query)), withVariantPrices: true };
   try {
     const product = (await ctx.sdk.data.get({ table: 'products', id })) as Row;
     if (String(product.status) !== 'published') {
       throw fail('not_found', `product ${id} was not found`);
     }
-    return { status: 200, body: await storeProductView(ctx, product) };
+    return { status: 200, body: await storeProductView(ctx, product, undefined, options) };
   } catch (error) {
     mapDataError(error);
   }

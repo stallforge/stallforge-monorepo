@@ -1,4 +1,5 @@
 import type { Plain, PluginContext } from '#sdk';
+import { currencyOf } from './prices.ts';
 import { asRecord, fail, type Row } from './shared.ts';
 import { storeProductView } from './store.ts';
 import { unitSystemOf } from './units.ts';
@@ -124,6 +125,7 @@ async function scanVariants(
 
 export async function searchStoreProducts(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
   const query = asRecord(request?.query) ?? {};
+  const currency = currencyOf(query);
   const needle = typeof query.q === 'string' ? query.q.trim().toLowerCase() : '';
   if (needle.length < MIN_QUERY || needle.length > MAX_QUERY) {
     throw fail('bad_input', `q must be ${MIN_QUERY} to ${MAX_QUERY} characters`, { reason: 'query_too_short' });
@@ -167,7 +169,9 @@ export async function searchStoreProducts(request: Record<string, Plain>, ctx: P
   const slice = windowed.slice(0, limit);
   const system = unitSystemOf(await ctx.sdk.settings.get('unit_system'));
   const items: Plain[] = [];
-  for (const hit of slice) items.push(await storeProductView(ctx, hit.row as Row, system));
+  for (const hit of slice) {
+    items.push(await storeProductView(ctx, hit.row as Row, system, { currency, withVariantPrices: false }));
+  }
   const last = slice[slice.length - 1];
   const more = windowed.length > slice.length && last !== undefined;
   return {

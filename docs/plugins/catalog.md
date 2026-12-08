@@ -83,6 +83,21 @@ Create and update refuse any description that contains `<`, with `bad_input` and
 
 Ranking order: exact handle or SKU, then prefix matches, then contains matches, with ties broken by lower-cased title then id. Results page with an opaque `cursor`. The scan is capped by the `search_scan_limit` setting (default 5000 rows per table, hard cap 50000); when the cap stops the scan the body sets `truncated` to true.
 
+## Show Price and Availability
+
+Every public product answer (`GET /store/products`, `GET /store/products/:id`, `GET /store/products/by-handle/:handle`, and `GET /store/catalog/search`) carries:
+
+| Field | Meaning |
+| --- | --- |
+| `available` | Boolean from the stored product flag (product-level only) |
+| `price` | `null`, or `{ currency, min, max }` as minor-unit digit strings from the stored `product_prices` bounds |
+
+Pass optional `currency` as three capital letters (`INR`, `USD`). Without `currency`, `price` is null. A malformed value (`inr`, `INRX`) fails `bad_input` on every public product route, including the list route even when you are not filtering or sorting by price.
+
+Single-product answers (by id and by handle) also set `variants[].price` to the minor-unit string for quantity 1 from the pricing service, or null when that variant has no price or a quantity rule refuses quantity 1. List and search answers always send null for `variants[].price` so a list never runs a pricing call per product.
+
+Known gap: there is no inventory read service yet, so the public shape has no per-variant stock and no low-stock flag. A sold-out label is product-level only until that service exists.
+
 ## Display Units
 
 The `unit_system` setting is `metric` (default) or `imperial`. The storefront product view adds `unit_system`, per-variant `weight_display`, and `dimensions_display` converted from the stored grams and millimeters. Stored values never change.
