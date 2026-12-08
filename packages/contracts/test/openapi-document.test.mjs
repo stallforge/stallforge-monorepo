@@ -76,4 +76,32 @@ test('storefront OpenAPI document structure', () => {
 
   const text = JSON.stringify(doc);
   assert.match(text, /#\/components\/schemas\/MinorUnits/);
+  assert.equal(text.includes('unsafe'), false, 'schemas must not contain unsafe');
+
+  for (const { apiPath, operation } of operations) {
+    const pathParams = [...apiPath.matchAll(/\{([^}]+)\}/g)].map((match) => match[1]);
+    const declared = new Set();
+    for (const raw of operation.parameters ?? []) {
+      const param = raw?.$ref ? doc.components?.parameters?.[raw.$ref.split('/').at(-1)] : raw;
+      if (param?.in === 'path') declared.add(param.name);
+    }
+    for (const name of pathParams) {
+      assert.ok(declared.has(name), `${operation.operationId} missing path param ${name}`);
+    }
+    const bodySchema = operation.requestBody?.content?.['application/json']?.schema;
+    if (bodySchema) {
+      walk(bodySchema.$ref ? resolveRef(doc, bodySchema.$ref) : bodySchema, (node) => {
+        if (node.type === 'object' || (Array.isArray(node.type) && node.type.includes('object'))) {
+          if (node.properties) assert.ok('additionalProperties' in node, `${operation.operationId} body open object`);
+        }
+      });
+    }
+  }
 });
+
+function resolveRef(doc, ref) {
+  const parts = ref.slice(2).split('/');
+  let cursor = doc;
+  for (const part of parts) cursor = cursor[part];
+  return cursor;
+}
