@@ -1,5 +1,7 @@
 // Validates the settings a manifest declares against what is stored. A value comes from the store, then from the declared
 // default. The manifest `env` field is never read: a manifest must not be able to name a process variable.
+const JSON_SETTING_MAX_BYTES = 8192;
+
 function valueProblem(declaration, value) {
   if (declaration.type === 'string') return typeof value === 'string' ? null : 'must be a string';
   if (declaration.type === 'number')
@@ -9,6 +11,19 @@ function valueProblem(declaration, value) {
     return (declaration.values ?? []).includes(value)
       ? null
       : `must be one of ${(declaration.values ?? []).join(', ')}`;
+  if (declaration.type === 'json') {
+    let encoded;
+    try {
+      encoded = JSON.stringify(value);
+    } catch {
+      return 'must be serialisable JSON';
+    }
+    if (encoded === undefined) return 'must be serialisable JSON';
+    if (Buffer.byteLength(encoded) > JSON_SETTING_MAX_BYTES) {
+      return `must be at most ${JSON_SETTING_MAX_BYTES} bytes after JSON.stringify`;
+    }
+    return null;
+  }
   return 'has an unknown type';
 }
 

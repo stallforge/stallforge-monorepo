@@ -408,6 +408,13 @@
       "stability": "experimental"
     },
     {
+      "id": "file:src/admin/predicate-vectors.json",
+      "kind": "contract-file",
+      "path": "src/admin/predicate-vectors.json",
+      "signature_hash": "7eef4666ade325e2f91a92631753b3d8e82155f460262df06fcbfbaf848aec5f",
+      "stability": "experimental"
+    },
+    {
       "id": "file:types/brand.d.ts",
       "kind": "contract-file",
       "path": "types/brand.d.ts",

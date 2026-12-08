@@ -28,6 +28,8 @@
     },
     "./admin/components": "./src/admin/components.mjs",
     "./admin/limits": "./src/admin/limits.mjs",
+    "./admin/predicate": "./src/admin/predicate.mjs",
+    "./admin/predicate-vectors.json": "./src/admin/predicate-vectors.json",
     "./manifest": {
       "types": "./types/manifest.d.ts",
       "default": "./src/manifest/validate.mjs"

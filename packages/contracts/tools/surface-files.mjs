@@ -15,6 +15,7 @@ export const CONTRACT_PATTERNS = [
   'specs/*.md',
   'slot-shapes/*.json',
   'vectors/money-vectors.json',
+  'src/admin/predicate-vectors.json',
   'types/*.d.ts',
 ];
 

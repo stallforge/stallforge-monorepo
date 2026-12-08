@@ -1,0 +1,275 @@
+{
+  "description": "Shared visibility vectors for evaluatePredicate. A case with throws records the TypeError message fragment that must appear; otherwise visible is the expected boolean.",
+  "cases": [
+    {
+      "name": "undefined predicate is visible",
+      "predicate": null,
+      "values": {},
+      "visible": true
+    },
+    {
+      "name": "equals match",
+      "predicate": { "equals": { "field": "mode", "value": "live" } },
+      "values": { "mode": "live" },
+      "visible": true
+    },
+    {
+      "name": "equals miss",
+      "predicate": { "equals": { "field": "mode", "value": "live" } },
+      "values": { "mode": "test" },
+      "visible": false
+    },
+    {
+      "name": "equals missing field",
+      "predicate": { "equals": { "field": "mode", "value": "live" } },
+      "values": {},
+      "visible": false
+    },
+    {
+      "name": "equals number zero",
+      "predicate": { "equals": { "field": "count", "value": 0 } },
+      "values": { "count": 0 },
+      "visible": true
+    },
+    {
+      "name": "equals boolean false",
+      "predicate": { "equals": { "field": "flag", "value": false } },
+      "values": { "flag": false },
+      "visible": true
+    },
+    {
+      "name": "in match",
+      "predicate": { "in": { "field": "mode", "values": ["live", "sandbox"] } },
+      "values": { "mode": "sandbox" },
+      "visible": true
+    },
+    {
+      "name": "in miss",
+      "predicate": { "in": { "field": "mode", "values": ["live", "sandbox"] } },
+      "values": { "mode": "off" },
+      "visible": false
+    },
+    {
+      "name": "in empty list match is false",
+      "predicate": { "in": { "field": "mode", "values": ["live"] } },
+      "values": { "mode": "" },
+      "visible": false
+    },
+    {
+      "name": "notEmpty string",
+      "predicate": { "notEmpty": { "field": "name" } },
+      "values": { "name": "x" },
+      "visible": true
+    },
+    {
+      "name": "notEmpty undefined",
+      "predicate": { "notEmpty": { "field": "name" } },
+      "values": {},
+      "visible": false
+    },
+    {
+      "name": "notEmpty null",
+      "predicate": { "notEmpty": { "field": "name" } },
+      "values": { "name": null },
+      "visible": false
+    },
+    {
+      "name": "notEmpty empty string",
+      "predicate": { "notEmpty": { "field": "name" } },
+      "values": { "name": "" },
+      "visible": false
+    },
+    {
+      "name": "notEmpty whitespace",
+      "predicate": { "notEmpty": { "field": "name" } },
+      "values": { "name": "  \t" },
+      "visible": false
+    },
+    {
+      "name": "notEmpty empty array",
+      "predicate": { "notEmpty": { "field": "tags" } },
+      "values": { "tags": [] },
+      "visible": false
+    },
+    {
+      "name": "notEmpty zero",
+      "predicate": { "notEmpty": { "field": "count" } },
+      "values": { "count": 0 },
+      "visible": true
+    },
+    {
+      "name": "notEmpty false",
+      "predicate": { "notEmpty": { "field": "flag" } },
+      "values": { "flag": false },
+      "visible": true
+    },
+    {
+      "name": "all true",
+      "predicate": {
+        "all": [{ "equals": { "field": "mode", "value": "live" } }, { "notEmpty": { "field": "url" } }]
+      },
+      "values": { "mode": "live", "url": "https://example.test" },
+      "visible": true
+    },
+    {
+      "name": "all one false",
+      "predicate": {
+        "all": [{ "equals": { "field": "mode", "value": "live" } }, { "notEmpty": { "field": "url" } }]
+      },
+      "values": { "mode": "live", "url": "" },
+      "visible": false
+    },
+    {
+      "name": "any first true",
+      "predicate": {
+        "any": [
+          { "equals": { "field": "mode", "value": "live" } },
+          { "equals": { "field": "mode", "value": "sandbox" } }
+        ]
+      },
+      "values": { "mode": "live" },
+      "visible": true
+    },
+    {
+      "name": "any all false",
+      "predicate": {
+        "any": [
+          { "equals": { "field": "mode", "value": "live" } },
+          { "equals": { "field": "mode", "value": "sandbox" } }
+        ]
+      },
+      "values": { "mode": "off" },
+      "visible": false
+    },
+    {
+      "name": "nested all any depth 3",
+      "predicate": {
+        "all": [
+          {
+            "any": [{ "equals": { "field": "a", "value": 1 } }, { "equals": { "field": "a", "value": 2 } }]
+          },
+          { "notEmpty": { "field": "b" } }
+        ]
+      },
+      "values": { "a": 2, "b": "ok" },
+      "visible": true
+    },
+    {
+      "name": "depth 5 accepted",
+      "predicate": {
+        "all": [
+          {
+            "all": [
+              {
+                "all": [
+                  {
+                    "all": [{ "equals": { "field": "leaf", "value": true } }]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "values": { "leaf": true },
+      "visible": true
+    },
+    {
+      "name": "two operator keys throws",
+      "predicate": {
+        "equals": { "field": "mode", "value": "live" },
+        "notEmpty": { "field": "mode" }
+      },
+      "values": { "mode": "live" },
+      "throws": "operator"
+    },
+    {
+      "name": "unknown key throws",
+      "predicate": { "unknown": { "field": "mode" } },
+      "values": {},
+      "throws": "unknown"
+    },
+    {
+      "name": "equals object operand throws",
+      "predicate": { "equals": { "field": "mode", "value": { "x": 1 } } },
+      "values": { "mode": { "x": 1 } },
+      "throws": "equals"
+    },
+    {
+      "name": "in non-primitive entry throws",
+      "predicate": { "in": { "field": "mode", "values": ["a", ["b"]] } },
+      "values": { "mode": "a" },
+      "throws": "in"
+    },
+    {
+      "name": "nodes over limit throws",
+      "predicate": {
+        "all": [
+          { "equals": { "field": "a", "value": 1 } },
+          { "equals": { "field": "b", "value": 1 } },
+          { "equals": { "field": "c", "value": 1 } },
+          { "equals": { "field": "d", "value": 1 } },
+          { "equals": { "field": "e", "value": 1 } },
+          { "equals": { "field": "f", "value": 1 } },
+          { "equals": { "field": "g", "value": 1 } },
+          { "equals": { "field": "h", "value": 1 } },
+          { "equals": { "field": "i", "value": 1 } },
+          { "equals": { "field": "j", "value": 1 } },
+          { "equals": { "field": "k", "value": 1 } },
+          { "equals": { "field": "l", "value": 1 } },
+          { "equals": { "field": "m", "value": 1 } },
+          { "equals": { "field": "n", "value": 1 } },
+          { "equals": { "field": "o", "value": 1 } },
+          { "equals": { "field": "p", "value": 1 } },
+          { "equals": { "field": "q", "value": 1 } },
+          { "equals": { "field": "r", "value": 1 } },
+          { "equals": { "field": "s", "value": 1 } },
+          { "equals": { "field": "t", "value": 1 } },
+          { "equals": { "field": "u", "value": 1 } },
+          { "equals": { "field": "v", "value": 1 } },
+          { "equals": { "field": "w", "value": 1 } },
+          { "equals": { "field": "x", "value": 1 } },
+          { "equals": { "field": "y", "value": 1 } },
+          { "equals": { "field": "z", "value": 1 } },
+          { "equals": { "field": "aa", "value": 1 } },
+          { "equals": { "field": "ab", "value": 1 } },
+          { "equals": { "field": "ac", "value": 1 } },
+          { "equals": { "field": "ad", "value": 1 } }
+        ]
+      },
+      "values": {
+        "a": 1,
+        "b": 1,
+        "c": 1,
+        "d": 1,
+        "e": 1,
+        "f": 1,
+        "g": 1,
+        "h": 1,
+        "i": 1,
+        "j": 1,
+        "k": 1,
+        "l": 1,
+        "m": 1,
+        "n": 1,
+        "o": 1,
+        "p": 1,
+        "q": 1,
+        "r": 1,
+        "s": 1,
+        "t": 1,
+        "u": 1,
+        "v": 1,
+        "w": 1,
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "aa": 1,
+        "ab": 1,
+        "ac": 1,
+        "ad": 1
+      },
+      "throws": "nodes"
+    }
+  ]
+}

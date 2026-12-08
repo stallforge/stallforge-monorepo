@@ -18,10 +18,34 @@ export function declaredFor(owner, manifest, key) {
   return (manifest?.settings ?? []).find((item) => item.key === key) ?? null;
 }
 
+const JSON_SETTING_MAX_BYTES = 8192;
+
+function assertJsonSetting(value) {
+  let encoded;
+  try {
+    encoded = JSON.stringify(value);
+  } catch {
+    throw new SettingsError('settings_invalid', 'a json setting must be serialisable');
+  }
+  if (encoded === undefined) throw new SettingsError('settings_invalid', 'a json setting must be serialisable');
+  if (Buffer.byteLength(encoded) > JSON_SETTING_MAX_BYTES) {
+    throw new SettingsError(
+      'settings_invalid',
+      `a json setting must be at most ${JSON_SETTING_MAX_BYTES} bytes after JSON.stringify`,
+    );
+  }
+  return value;
+}
+
 export function checkValue(declared, value) {
   if (declared.type === 'secret') {
     if (typeof value !== 'string' || value === '')
       throw new SettingsError('settings_invalid', 'a secret must be a non-empty string');
+    return value;
+  }
+  if (declared.type === 'json') {
+    assertJsonSetting(value);
+    if (typeof declared.check === 'function') declared.check(value);
     return value;
   }
   const ok =
