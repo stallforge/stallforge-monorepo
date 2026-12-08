@@ -10,7 +10,9 @@ import {
   requestErasure,
   retryErasure,
 } from './erasure.ts';
+import { exportCustomerRecords } from './export.ts';
 import { listLegalHolds, placeLegalHold, releaseLegalHold } from './holds.ts';
+import { listLedger } from './ledger.ts';
 import { getRetentionPolicyService, listRetentionPolicies, upsertRetentionPolicy } from './policies.ts';
 
 // biome-ignore lint/style/noDefaultExport: host contract loads default.activate / default.dispose
@@ -40,4 +42,6 @@ export const handlers = {
   releaseLegalHold,
   recordConsent,
   listConsents,
+  listLedger,
+  exportCustomerRecords,
 };

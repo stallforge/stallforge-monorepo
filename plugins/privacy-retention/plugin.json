@@ -176,6 +176,18 @@
       "path": "/privacy/customers/:customer_id/consents",
       "handler": "listConsents",
       "policy": "privacy:read"
+    },
+    {
+      "method": "GET",
+      "path": "/privacy/ledger",
+      "handler": "listLedger",
+      "policy": "privacy:read"
+    },
+    {
+      "method": "GET",
+      "path": "/privacy/customers/:customer_id/export",
+      "handler": "exportCustomerRecords",
+      "policy": "privacy:read"
     }
   ],
   "services": [{ "name": "get_retention_policy", "handler": "getRetentionPolicyService" }]
