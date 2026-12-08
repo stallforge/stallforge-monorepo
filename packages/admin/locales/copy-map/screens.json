@@ -1,44 +1,53 @@
 {
-  "sc_10": ["screens.loading", "screens.loading_title", "screens.load_failed", "screens.retry", "screens.source_error"],
-  "sc_11": [
-    "screens.forbidden",
-    "screens.forbidden_body",
-    "screens.not_found",
-    "screens.not_found_body",
-    "screens.back_home"
-  ],
-  "sc_12": ["screens.unsupported", "screens.invalid_tree", "screens.form_placeholder"],
-  "sc_13": [
-    "screens.format",
-    "screens.validate",
-    "screens.save_draft",
-    "screens.publish",
-    "screens.editor_title",
-    "screens.draft_saved",
-    "screens.save_before_publish",
-    "screens.publish_confirm",
-    "screens.published",
-    "screens.conflict",
-    "screens.keep_mine",
-    "screens.use_theirs",
-    "screens.keep_mine_confirm",
-    "screens.next_problem",
-    "screens.announce_position",
-    "screens.caret_at"
-  ],
-  "sc_14": [
-    "screens.versions_caption",
-    "screens.version_number",
-    "screens.version_author",
-    "screens.version_when",
-    "screens.version_note",
-    "screens.version_actions",
-    "screens.restore",
-    "screens.restore_body",
-    "screens.restored"
-  ],
-  "sc_15": "screens.size_limit",
-  "sc_16": ["screens.results", "screens.table_scroll", "screens.confirm_default", "screens.action_failed"],
-  "sc_17": ["screens.plugin_read_only", "nav.screens.view"],
-  "sc_18": ["screens.preview_actions_off", "screens.preview_label"]
+  "count": 9,
+  "map": {
+    "sc_10": [
+      "screens.loading",
+      "screens.loading_title",
+      "screens.load_failed",
+      "screens.retry",
+      "screens.source_error"
+    ],
+    "sc_11": [
+      "screens.forbidden",
+      "screens.forbidden_body",
+      "screens.not_found",
+      "screens.not_found_body",
+      "screens.back_home"
+    ],
+    "sc_12": ["screens.unsupported", "screens.invalid_tree", "screens.form_placeholder"],
+    "sc_13": [
+      "screens.format",
+      "screens.validate",
+      "screens.save_draft",
+      "screens.publish",
+      "screens.editor_title",
+      "screens.draft_saved",
+      "screens.save_before_publish",
+      "screens.publish_confirm",
+      "screens.published",
+      "screens.conflict",
+      "screens.keep_mine",
+      "screens.use_theirs",
+      "screens.keep_mine_confirm",
+      "screens.next_problem",
+      "screens.announce_position",
+      "screens.caret_at"
+    ],
+    "sc_14": [
+      "screens.versions_caption",
+      "screens.version_number",
+      "screens.version_author",
+      "screens.version_when",
+      "screens.version_note",
+      "screens.version_actions",
+      "screens.restore",
+      "screens.restore_body",
+      "screens.restored"
+    ],
+    "sc_15": "screens.size_limit",
+    "sc_16": ["screens.results", "screens.table_scroll", "screens.confirm_default", "screens.action_failed"],
+    "sc_17": ["screens.plugin_read_only", "nav.screens.view"],
+    "sc_18": ["screens.preview_actions_off", "screens.preview_label"]
+  }
 }

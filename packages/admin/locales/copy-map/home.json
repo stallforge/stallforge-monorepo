@@ -1,13 +1,16 @@
 {
-  "hm_06": ["home.attention.doctor", "home.attention.settings", "home.attention_region", "home.attention_title"],
-  "hm_07": ["home.welcome", "home.welcome_action"],
-  "hm_08": [
-    "home.empty",
-    "home.loading",
-    "home.load_failed",
-    "home.widget_failed",
-    "home.widget_error",
-    "home.retry",
-    "home.widgets_region"
-  ]
+  "count": 3,
+  "map": {
+    "hm_06": ["home.attention.doctor", "home.attention.settings", "home.attention_region", "home.attention_title"],
+    "hm_07": ["home.welcome", "home.welcome_action"],
+    "hm_08": [
+      "home.empty",
+      "home.loading",
+      "home.load_failed",
+      "home.widget_failed",
+      "home.widget_error",
+      "home.retry",
+      "home.widgets_region"
+    ]
+  }
 }
