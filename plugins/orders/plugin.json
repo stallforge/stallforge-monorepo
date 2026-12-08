@@ -69,6 +69,30 @@
       "type": "number",
       "default": 120,
       "label": "Seconds before an unfinished checkout is reconciled"
+    },
+    {
+      "key": "policy_version",
+      "type": "string",
+      "default": "",
+      "label": "Terms and privacy policy version"
+    },
+    {
+      "key": "terms_url",
+      "type": "string",
+      "default": "",
+      "label": "Terms of sale URL"
+    },
+    {
+      "key": "privacy_url",
+      "type": "string",
+      "default": "",
+      "label": "Privacy policy URL"
+    },
+    {
+      "key": "marketing_consent_enabled",
+      "type": "boolean",
+      "default": false,
+      "label": "Offer an email marketing choice at checkout"
     }
   ],
   "jobs": [
@@ -163,7 +187,10 @@
         { "name": "email_normalized", "type": "text", "nullable": true },
         { "name": "email_hash", "type": "text", "nullable": true },
         { "name": "discount_total", "type": "money", "nullable": true },
-        { "name": "discount_code", "type": "text", "nullable": true }
+        { "name": "discount_code", "type": "text", "nullable": true },
+        { "name": "consent_terms_version", "type": "text", "nullable": true },
+        { "name": "consent_terms_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "consent_marketing", "type": "boolean", "nullable": true }
       ],
       "unique": [["series", "number"], ["attempt_id"]],
       "indexes": [
@@ -254,7 +281,10 @@
         { "name": "payment_status", "type": "text", "nullable": true },
         { "name": "client", "type": "json", "nullable": true },
         { "name": "hold_id", "type": "text", "nullable": true },
-        { "name": "undo_reason", "type": "text", "nullable": true }
+        { "name": "undo_reason", "type": "text", "nullable": true },
+        { "name": "consent_terms_version", "type": "text", "nullable": true },
+        { "name": "consent_terms_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "consent_marketing", "type": "boolean", "nullable": true }
       ],
       "unique": [["attempt_id"]],
       "indexes": [{ "columns": ["state"] }, { "columns": ["session_id"] }]
@@ -311,6 +341,14 @@
       "public_fields": "checkout-attempt-fields.json",
       "idempotency": "required",
       "rate_limit": 1
+    },
+    {
+      "method": "GET",
+      "path": "/store/checkout/policy",
+      "handler": "checkoutPolicy",
+      "policy": "publishable",
+      "public_fields": "policy-fields.json",
+      "rate_limit": 20
     },
     {
       "method": "POST",

@@ -53,6 +53,28 @@ Capture timing works as follows:
 
 `POST /orders/:id/refund` (policy `orders:write`, requiring `Idempotency-Key`) accepts `{ amount, payment_id? }`, updating `payment_state` to `partially_refunded` or `refunded` and writing an audit log entry. `GET /orders/:id/payments` (policy `orders:read`) returns ledger `items` plus the overall and per-tender `summary`.
 
+## Take Consent at Checkout
+
+Storefront checkout can record terms acceptance and an optional marketing choice. You set the policy text and version on the orders plugin; the server compares the storefront payload to those settings and stores the result on the checkout attempt and the placed order. The order row is the record of consent; the privacy plugin is not written to.
+
+| Key | Default | Role |
+| --- | --- | --- |
+| `policy_version` | `""` | Non-empty value makes consent required on storefront checkout and is the version buyers must accept |
+| `terms_url` | `""` | URL of the terms of sale for the storefront to link |
+| `privacy_url` | `""` | URL of the privacy policy for the storefront to link |
+| `marketing_consent_enabled` | `false` | When true, the storefront may send `consent.marketing` |
+
+`GET /store/checkout/policy` (policy `publishable`) answers `{ consent_required, policy_version, terms_url, privacy_url, marketing_offered }` so a storefront can render the checkbox and links without a staff key.
+
+`POST /store/checkout` and `POST /store/checkout/start` accept an optional `consent: { terms: { accepted: true, policy_version }, marketing? }`. Refusals use these reasons:
+
+- `consent_required` (`bad_input`) when a policy version is set and no consent is sent
+- `terms_not_accepted` (`bad_input`) when `terms.accepted` is not exactly `true`
+- `policy_changed` (`conflict`) when the sent version does not match the store setting (details include the current `policy_version`)
+- `marketing_not_offered` (`bad_input`) when `marketing: true` is sent while marketing is not offered
+
+Accepted consent is stored once on the attempt as `consent_terms_version`, `consent_terms_at`, and `consent_marketing`, then copied onto the order. A retry with the same Idempotency-Key keeps the first record and does not re-validate the policy version. Staff `POST /checkout` neither requires nor records consent, and a `consent` key there fails `bad_input`. Public and customer order answers do not include the consent columns; staff `GET /orders/:id` returns the whole row.
+
 ## Pending Orders and Payment Events
 
 When `authorize` (or retry `getStatus`) returns `pending`, checkout extends the inventory hold using `pending` duration (`hold_pending_seconds`, default 3 days), inserts the order in `pending` and `not_paid` state with a `pending` authorization row, and skips committing, capturing, or emitting `order.placed`.

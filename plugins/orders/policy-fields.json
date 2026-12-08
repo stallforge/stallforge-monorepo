@@ -1,0 +1,3 @@
+{
+  "allow": ["consent_required", "policy_version", "terms_url", "privacy_url", "marketing_offered"]
+}

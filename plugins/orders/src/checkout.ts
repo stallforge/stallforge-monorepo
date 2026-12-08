@@ -2,6 +2,7 @@
 // attempt.ts: startAttempt, then completeAttempt with the browser as the source.
 import type { Plain, PluginContext } from '#sdk';
 import { type CompleteResult, completeAttempt, failureError, loadAttempt, startAttempt, tendersOf } from './attempt.ts';
+import { type ConsentRecord, resolveConsent } from './consent.ts';
 import { MAX_TENDERS, parseTenderRequests, type TenderRequest } from './tenders.ts';
 import type { CheckoutSdk } from './types.ts';
 
@@ -20,7 +21,7 @@ function textOf(value: unknown, label: string): string {
   return value.trim();
 }
 
-const sdkOf = (ctx: PluginContext) => ctx.sdk as unknown as CheckoutSdk;
+export const sdkOf = (ctx: PluginContext) => ctx.sdk as unknown as CheckoutSdk;
 
 async function orderAnswer(ctx: PluginContext, orderId: string): Promise<Plain> {
   const order = (await ctx.sdk.data.get({ table: 'orders', id: orderId })) as Record<string, Plain>;
@@ -54,6 +55,7 @@ export async function runCheckout(
     attempt_id: string;
     cart_id: string;
     payments: TenderRequest[];
+    consent?: ConsentRecord | null;
   },
 ): Promise<Plain> {
   const attemptId = textOf(input.attempt_id, 'attempt_id');
@@ -67,6 +69,7 @@ export async function runCheckout(
     attempt_id: attemptId,
     cart_id: cartId,
     payments: requests.map((item) => ({ provider: item.provider, amount: item.amount })),
+    consent: input.consent ?? null,
   });
   const result = await completeAttempt(sdk, {
     attempt_id: attemptId,
@@ -101,18 +104,28 @@ function idempotencyKey(request: Record<string, Plain>): string {
 }
 
 /** Shared body and header parse for staff and store checkout routes. */
-export async function handleCheckout(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+export async function handleCheckout(
+  request: Record<string, Plain>,
+  ctx: PluginContext,
+  options: { consent: boolean } = { consent: false },
+): Promise<Plain> {
   const body = asRecord(request?.body);
   if (body === null) throw fail('bad_input', 'a JSON object body is required');
-  onlyKeys(body, ['cart_id', 'payment', 'payments'], 'body');
+  onlyKeys(
+    body,
+    options.consent ? ['cart_id', 'payment', 'payments', 'consent'] : ['cart_id', 'payment', 'payments'],
+    'body',
+  );
   const cartId = textOf(body.cart_id, 'cart_id');
   const payments = parseTenderRequests(body);
   const attemptId = idempotencyKey(request);
+  const consent = options.consent ? await resolveConsent(sdkOf(ctx), attemptId, body.consent) : null;
 
   return runCheckout(ctx, {
     attempt_id: attemptId,
     cart_id: cartId,
     payments,
+    consent,
   });
 }
 
@@ -140,17 +153,20 @@ export function publicCheckoutBody(answer: Plain): Plain {
 export async function handleStart(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
   const body = asRecord(request?.body);
   if (body === null) throw fail('bad_input', 'a JSON object body is required');
-  onlyKeys(body, ['cart_id', 'payment'], 'body');
+  onlyKeys(body, ['cart_id', 'payment', 'consent'], 'body');
   const cartId = textOf(body.cart_id, 'cart_id');
   const payment = asRecord(body.payment);
   if (payment === null) throw fail('bad_input', 'payment must be an object with a provider');
   onlyKeys(payment, ['provider'], 'payment');
   const provider = textOf(payment.provider, 'payment.provider');
   const attemptId = idempotencyKey(request);
-  const attempt = await startAttempt(sdkOf(ctx), {
+  const sdk = sdkOf(ctx);
+  const consent = await resolveConsent(sdk, attemptId, body.consent);
+  const attempt = await startAttempt(sdk, {
     attempt_id: attemptId,
     cart_id: cartId,
     payments: [{ provider, amount: null }],
+    consent,
   });
   return {
     status: 201,

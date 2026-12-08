@@ -3,6 +3,7 @@
 // later step, then checks the authorized amount and the hold and places the order. The browser, a provider event and
 // the reconciliation job all finish an attempt through completeAttempt; the attempt row is the only state.
 import type { Plain } from '#sdk';
+import type { ConsentRecord } from './consent.ts';
 import { emailHashOf, normalizeEmail } from './email.ts';
 import { allocateOrderNumber, pickMode, readMode } from './numbering.ts';
 import {
@@ -50,7 +51,12 @@ const PAID = new Set(['authorized', 'captured']);
 const OWN_REASONS = new Set(['hold_expired', 'amount_mismatch']);
 
 export type TenderAsk = { provider: string; amount: string | null };
-export type StartInput = { attempt_id: string; cart_id: string; payments: TenderAsk[] };
+export type StartInput = {
+  attempt_id: string;
+  cart_id: string;
+  payments: TenderAsk[];
+  consent?: ConsentRecord | null;
+};
 export type CompleteInput = {
   attempt_id: string;
   source: CompleteSource;
@@ -164,6 +170,9 @@ export async function startAttempt(sdk: CheckoutSdk, input: StartInput): Promise
       payment_provider: asks[0]?.provider ?? null,
       tenders: null,
       is_test: storeMode === 'test',
+      consent_terms_version: input.consent?.terms_version ?? null,
+      consent_terms_at: input.consent?.terms_at ?? null,
+      consent_marketing: input.consent?.marketing ?? null,
     },
   });
   let attempt = inserted.row;
@@ -613,6 +622,9 @@ async function ensurePlaced(sdk: CheckoutSdk, attempt: Row, snap: Snapshot): Pro
       tax_total: snap.tax,
       discount_total: snap.discount_total ?? null,
       discount_code: snap.discount_code ?? null,
+      consent_terms_version: attempt.consent_terms_version ?? null,
+      consent_terms_at: attempt.consent_terms_at ?? null,
+      consent_marketing: attempt.consent_marketing ?? null,
       total: snap.total,
       ship_to: snap.ship_to,
       email: snap.email ?? null,

@@ -8,8 +8,10 @@ import {
   headersOf,
   onlyKeys,
   publicCheckoutBody,
+  sdkOf,
   textOf,
 } from './checkout.ts';
+import { readPolicy } from './consent.ts';
 import { convertDraft, createDraft, defaultConvertSteps, deleteDraft } from './draft.ts';
 import { summarize } from './ledger.ts';
 import { lookupOrder } from './lookup.ts';
@@ -90,7 +92,7 @@ export const handlers = {
   },
 
   async storeCheckout(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
-    return publicCheckoutBody(await handleCheckout(request, ctx));
+    return publicCheckoutBody(await handleCheckout(request, ctx, { consent: true }));
   },
 
   async checkoutStart(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
@@ -99,6 +101,10 @@ export const handlers = {
 
   async checkoutComplete(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
     return handleComplete(request, ctx);
+  },
+
+  async checkoutPolicy(_request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
+    return { status: 200, body: await readPolicy(sdkOf(ctx)) };
   },
 
   async storeLookup(request: Record<string, Plain>, ctx: PluginContext): Promise<Plain> {
