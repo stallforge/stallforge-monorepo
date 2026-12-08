@@ -114,6 +114,16 @@
       }
     },
     {
+      "includes": ["packages/admin/src/security/qr.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noNonNullAssertion": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["packages/admin/test/**"],
       "linter": {
         "rules": {

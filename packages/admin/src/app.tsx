@@ -9,6 +9,7 @@ import { Banner, Button, Skeleton, Stack } from './kit/index.ts';
 import { type ApiClient, ApiError, createApi } from './lib/api.ts';
 import { loadConfig } from './lib/config.ts';
 import { registry } from './pages/registry.ts';
+import { MfaEnroll } from './pages/security/mfa-enroll.tsx';
 import { type BootDeps, type BootResult, boot } from './shell/boot.ts';
 import { INITIAL as CONN_INITIAL, nextConn } from './shell/connection.ts';
 import { BootFailureView } from './shell/connection-view.tsx';
@@ -208,11 +209,12 @@ export function App() {
           onRestart={() => setScreen({ name: 'sign-in' })}
         />
       ) : null}
-      {screen.name === 'enroll' ? (
+      {screen.name === 'enroll' && api.current !== null ? (
         <Stack gap="4">
           <Banner tone="warning" title={t('auth.enroll_title')}>
             {t('auth.enroll_body')}
           </Banner>
+          <MfaEnroll account={screen.result.session.identity.email} api={api.current} onDone={() => void run()} />
           <Button
             variant="secondary"
             onClick={() => {

@@ -3,6 +3,7 @@ export type ApiConfig = { apiBase: string; sameOrigin: boolean };
 export type RequestOptions = {
   idempotencyKey?: string;
   signal?: AbortSignal;
+  body?: unknown;
 };
 
 export type ApiClient = {
@@ -114,6 +115,6 @@ export function createApi({
     get: (path, options) => request('GET', path, undefined, options),
     post: (path, body, options) => request('POST', path, body, options),
     put: (path, body, options) => request('PUT', path, body, options),
-    delete: (path, options) => request('DELETE', path, undefined, options),
+    delete: (path, options) => request('DELETE', path, options?.body, options),
   };
 }
