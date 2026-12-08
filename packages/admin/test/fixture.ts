@@ -1,0 +1,63 @@
+// Shared by the form tests: an answer shaped like GET /api/admin/settings-form/:owner for the fixture plugin.
+import type { FormAnswer } from '../src/forms/model.ts';
+
+export const ANSWER: FormAnswer = {
+  owner: 'acme',
+  source: 'schema',
+  version: 'v1:aaaa',
+  readonly: false,
+  schema: {
+    type: 'object',
+    required: ['mode', 'api_key'],
+    properties: {
+      mode: { type: 'string', enum: ['test', 'live'], default: 'test' },
+      timeout_ms: { type: 'integer', minimum: 100, maximum: 60000 },
+      note: { type: 'string', maxLength: 40 },
+      endpoint: { type: 'string', format: 'uri' },
+      retry: { type: 'string', format: 'duration' },
+      enabled: { type: 'boolean' },
+      ratio: { type: 'number' },
+      fee: { type: 'integer', 'x-currency': 'INR' },
+      tags: { type: 'array', items: { type: 'string' }, maxItems: 100 },
+      extra: { type: 'object' },
+      api_key: { type: 'string', 'x-secret': true },
+      bio: { type: 'string' },
+      webhook_url: { type: 'string' },
+    },
+  },
+  ui_schema: {
+    mode: { order: 1 },
+    timeout_ms: { order: 2, visibleWhen: { equals: { field: 'mode', value: 'live' } } },
+    note: { order: 3, help: 'acme.settings.note.help' },
+    endpoint: { order: 4 },
+    retry: { order: 5 },
+    enabled: { order: 6, widget: 'switch' },
+    ratio: { order: 7 },
+    fee: { order: 8, widget: 'money' },
+    tags: { order: 9, widget: 'list' },
+    extra: { order: 10, widget: 'json' },
+    api_key: { order: 11, widget: 'password' },
+    bio: { order: 12, widget: 'textarea' },
+    webhook_url: { order: 13, widget: 'fancy' },
+  },
+  values: {
+    mode: 'live',
+    timeout_ms: 5000,
+    note: 'hello',
+    enabled: true,
+    fee: 12345,
+    tags: ['a', 'b'],
+    extra: { x: 1 },
+  },
+  secrets: { api_key: { set: true } },
+  actions: [
+    {
+      id: 'test',
+      label_key: 'acme.settings.action.test',
+      route: '/api/acme/test',
+      method: 'POST',
+      permission: 'setting:write',
+    },
+  ],
+  error: null,
+};

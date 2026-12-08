@@ -7,7 +7,9 @@
     "rootDir": ".",
     "noEmit": true,
     "paths": {
-      "admin-kit": ["./src/kit/index.ts"]
+      "admin-kit": ["./src/kit/index.ts"],
+      "@stallforge/contracts/admin/predicate": ["./src/brand/predicate-shim.ts"],
+      "@stallforge/contracts/admin/predicate-vectors.json": ["./src/brand/predicate-vectors-shim.ts"]
     }
   },
   "include": [
