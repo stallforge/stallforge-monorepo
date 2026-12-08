@@ -568,18 +568,6 @@ export async function createKernel(options = {}) {
       }),
     );
     if (loader.host?.events) services.bindEvents(loader.host.events);
-    // When the active login provider is disabled, clear the setting and end every session.
-    if (loader.core?.requestDisable) {
-      const originalDisable = loader.core.requestDisable.bind(loader.core);
-      loader.core.requestDisable = async (name, opts = {}) => {
-        const result = await originalDisable(name, opts);
-        await providerSwitch.onProviderDisabled(name, {
-          actor: opts.actor,
-          requestId: opts.requestId,
-        });
-        return result;
-      };
-    }
     readiness.add('plugins', async () => ({
       ok: true,
       detail: { plugins: loader.states(), restart_recommended: loader.restartRecommended() },
@@ -590,11 +578,24 @@ export async function createKernel(options = {}) {
     maintenance = createMaintenance({ gate, settings, store, logger });
     await maintenance.load();
 
-    activation = createActivation({
+    const activationCore = createActivation({
       loader,
       swap,
       stage,
       mode: config.activation,
+    });
+    // When the active login provider is disabled through activation, clear the setting and end sessions.
+    // loader.core is frozen, so the hook wraps activation rather than mutating requestDisable.
+    activation = Object.freeze({
+      activate: (...args) => activationCore.activate(...args),
+      deactivate: async (name, opts = {}) => {
+        const result = await activationCore.deactivate(name, opts);
+        await providerSwitch.onProviderDisabled(name, {
+          actor: opts.actor,
+          requestId: opts.requestId,
+        });
+        return result;
+      },
     });
     if (typeof loader.host?.jobs?.settled === 'function') gate.addDrainable('jobs', () => loader.host.jobs.settled());
     await swap.install();
