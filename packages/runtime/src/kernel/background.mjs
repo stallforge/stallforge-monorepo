@@ -62,6 +62,11 @@ export function createBackground({ services, store, config, gate, logger = null 
           logger?.warn?.('background_housekeeping_failed', { name, error });
         }
       }
+      try {
+        await services.jobRuns?.prune?.();
+      } catch (error) {
+        logger?.warn?.('background_housekeeping_failed', { name: 'jobRunsPrune', error });
+      }
     };
     inFlight = inFlight.then(work, work);
     await inFlight;

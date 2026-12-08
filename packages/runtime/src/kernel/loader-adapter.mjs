@@ -76,6 +76,7 @@ export function createKernelLoader(context, options = {}) {
     // SQLite keeps sync fan-out (outbox: null) so earlier host tests stay unchanged; commerce cutover arms it.
     outbox: hostOptions.outboxArmed === true ? (hostOptions.outbox ?? null) : null,
     tickLock: hostOptions.tickLock ?? null,
+    onRun: hostOptions.onRun ?? null,
     areas: hostOptions.areas ?? {},
   });
   const parts = { limits, host, audit, log: logger, getLoader: () => api, config, store, stage };

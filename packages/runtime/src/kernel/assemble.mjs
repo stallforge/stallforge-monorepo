@@ -27,6 +27,7 @@ import { createWriteGate } from '../gate/gate.mjs';
 import { createGatedStore } from '../gate/gated-store.mjs';
 import { createMaintenance } from '../gate/maintenance.mjs';
 import { createMaintenanceRoutes } from '../gate/maintenance.routes.mjs';
+import { createJobRuns } from '../host/job-runs.mjs';
 import { createCoreRoutes } from '../http/core.routes.mjs';
 import { createRouteLayer } from '../http/layer.mjs';
 import { createLifecycle } from '../http/lifecycle.mjs';
@@ -338,6 +339,14 @@ export async function createKernel(options = {}) {
       logger,
       audit,
     });
+    const jobRuns = createJobRuns({
+      store,
+      clock,
+      log: logger,
+      scope: () => services.scopeResolver.current(),
+    });
+    services.jobRuns = jobRuns;
+    services.hostOptions.onRun = (run) => jobRuns.record(run);
     const background = createBackground({ services, store, config, gate, logger });
     // Jobs and background ticks share one gate: worker mode stays off until force:true.
     services.hostOptions.allowRun = () => background.allowRun();
@@ -402,6 +411,8 @@ export async function createKernel(options = {}) {
         loader,
         manifestOf: (name) => loader?.manifestOf?.(name) ?? loader?.core?.manifestOf?.(name) ?? null,
         slots: loader?.host?.slots ?? null,
+        jobs: loader?.host?.jobs ?? null,
+        jobRuns,
         get features() {
           return loader ? createFeatureRegistry({ loader }) : { list: () => ({ features: [] }), has: () => false };
         },

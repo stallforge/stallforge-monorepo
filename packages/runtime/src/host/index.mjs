@@ -50,6 +50,7 @@ export function createHostAreas({
   allowRun = () => true,
   outbox = null,
   tickLock = null,
+  onRun = null,
   areas = {},
 }) {
   const manifestOf = (name) => loader.manifestOf(name);
@@ -74,6 +75,7 @@ export function createHostAreas({
     clock,
     allowRun,
     tickLock,
+    onRun,
   });
   const webhooks = createWebhooks({ call: loader.call, manifestOf, isActive: loader.isActive });
   const settingsArea = createSettingsArea({
