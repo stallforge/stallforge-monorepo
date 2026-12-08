@@ -1,6 +1,6 @@
 # `@stallforge/registry-tools`
 
-Maintainer CLI for the signed plugin registry: generate Ed25519 keys, certify a short-lived CI signing key, build a canonical index from entry files, sign or verify the published chain, prepare bundles from source pointers, and run the automated listing gate. Plugin authors do not need this package; use the author CLI to develop a plugin.
+Maintainer CLI for the signed plugin registry: generate Ed25519 keys, certify a short-lived CI signing key, build a canonical index from entry files, sign or verify the published chain, prepare bundles from source pointers, run the automated listing gate, build and sign the Pages site, and render the registry repository template. Plugin authors do not need this package; use the author CLI to develop a plugin.
 
 Binary: `stallforge-registry`.
 
@@ -16,10 +16,17 @@ Binary: `stallforge-registry`.
 - `gate run --pointer <file> --version <v> --work <dir> [--previous <index.json>] [--format text|json]` — prepare then run the ten gate checks; exits 0 only on pass
 - `gate run-all --entries <dir> --work <dir> [--previous <index.json>] [--format text|json]` — run the gate for every pointer version; prints failures grouped by plugin and exits non-zero if any failed
 - `review check --entries <dir> --reviews <dir> --reviewers <file> [--previous <index.json>]` — one line per entry showing what needs a maintainer review; exits 1 when any entry is blocked
+- `site build --built <dir> --reviews <dir> --reviewers <file> --signing-key-id <id> --out <dir> [--previous <index.json>]` — write unsigned `index.json` and content-addressed `blobs/<sha256>`
+- `site sign --site <dir> --signing-key <pem> --cert <file> --cert-sig <file> --root-keys <file>` — sign the index, copy the certificate files, and verify the chain and every blob; the private key is read only from the given file path
+- `init --out <dir> --org <org> [--repo registry] [--tools-version <v>]` — render the registry repository template into an empty folder (no network)
 
 Depends only on workspace packages (`@stallforge/contracts`, `@stallforge/cli`, `@stallforge/plugin-sdk`). No third-party runtime dependency. No command reads `process.env` for a key or a path. Process starting (`git`, `npm`) lives in one module and never uses a shell.
 
-See `docs/registry-keys.md` for the key ceremony and `docs/registry.md` for the trust model.
+See `docs/registry-keys.md` for the key ceremony, `docs/registry-publishing.md` for contributor and owner steps, and `docs/registry.md` for the trust model.
+
+## Registry repository
+
+`init` renders a ready-to-push registry repository: pointer `entries/`, maintainer `reviews/`, pinned Actions workflows (`gate` on pull requests with no secrets; `publish` splits build, sign, and Pages deploy so only the `registry-signing` environment can read the signing key), CODEOWNERS, and contributor docs. After prepare-all, `site build` assembles the unsigned site and `site sign` is the only command that touches the private key file. The owner still creates the GitHub repository, enables Pages, runs the offline key ceremony, and stores `SIGNING_KEY_PEM` in the protected environment.
 
 ## Source pointer format
 

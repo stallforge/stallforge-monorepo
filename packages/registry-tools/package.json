@@ -1,7 +1,7 @@
 {
   "name": "@stallforge/registry-tools",
   "version": "0.1.0",
-  "description": "Maintainer tools: generate registry keys, certify the signing key, prepare pointer entries, run the listing gate, and build and sign the index.",
+  "description": "Maintainer tools: generate registry keys, certify the signing key, prepare pointer entries, run the listing gate, build and sign the site, and render the registry repository template.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -10,6 +10,7 @@
   "files": [
     "bin",
     "src",
+    "template",
     "types"
   ],
   "exports": {

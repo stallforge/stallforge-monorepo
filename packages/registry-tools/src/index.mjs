@@ -16,6 +16,14 @@ export {
 export { ALLOWED_LICENSES, checkLicense } from './gate/license.mjs';
 export { formatGateReport, formatGateText } from './gate/report.mjs';
 export { checkSlotSuites } from './gate/slots.mjs';
+export {
+  buildInitValues,
+  initRegistry,
+  mapTemplatePath,
+  PLACEHOLDERS,
+  renderPlaceholders,
+  TEMPLATE_ROOT,
+} from './init.mjs';
 export { generateKeyFiles, insideGitTree } from './keys.mjs';
 export { parseArgs, reviewCheck, run } from './main.mjs';
 export { makeReviewDecision } from './review/decide.mjs';
@@ -34,4 +42,6 @@ export {
 } from './review/records.mjs';
 export { defaultRunners } from './runners.mjs';
 export { signIndex } from './sign-index.mjs';
+export { buildSite, loadPreparedEntries, siteBuild } from './site/build.mjs';
+export { signSite, siteSign, verifySiteBlobs } from './site/sign.mjs';
 export { verifyIndex } from './verify-index.mjs';

@@ -10,12 +10,15 @@ import { prepareAll, prepareFromPointerFile, prepareVersion } from './entries/pr
 import { readBoundedFile, readJsonFiles } from './fs-safe.mjs';
 import { runGate } from './gate/gate.mjs';
 import { formatGateReport } from './gate/report.mjs';
+import { initRegistry } from './init.mjs';
 import { keysGenerate } from './keys.mjs';
 import { makeReviewDecision } from './review/decide.mjs';
 import { findPreviousEntry, formatReasons, reviewNeeded } from './review/needed.mjs';
 import { loadReviewers, loadReviewRecords } from './review/records.mjs';
 import { defaultRunners } from './runners.mjs';
 import { indexSign } from './sign-index.mjs';
+import { loadPreparedEntries, siteBuild } from './site/build.mjs';
+import { siteSign } from './site/sign.mjs';
 import { indexVerify } from './verify-index.mjs';
 
 const BIN = `${brand.cliName}-registry`;
@@ -34,26 +37,38 @@ function usage() {
     '  gate run       --pointer <file> --version <v> --work <dir> [--previous <index.json>] [--format text|json]',
     '  gate run-all   --entries <dir> --work <dir> [--previous <index.json>] [--format text|json]',
     '  review check   --entries <dir> --reviews <dir> --reviewers <file> [--previous <index.json>]',
+    '  site build     --built <dir> --reviews <dir> --reviewers <file> --signing-key-id <id> --out <dir> [--previous <index.json>]',
+    '  site sign      --site <dir> --signing-key <pem> --cert <signing-key.json> --cert-sig <file> --root-keys <file>',
+    '  init           --out <dir> --org <org> [--repo registry] [--tools-version <v>]',
   ].join('\n');
 }
 
-export function parseArgs(argv) {
-  const [group, command, ...rest] = argv;
+function parseFlags(tokens) {
   const flags = {};
-  for (let i = 0; i < rest.length; i += 1) {
-    const token = rest[i];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
     if (!token.startsWith('--')) {
       throw Object.assign(new Error(`unexpected argument ${token}`), { code: 'ERR_USAGE' });
     }
     const name = token.slice(2);
-    const value = rest[i + 1];
+    const value = tokens[i + 1];
     if (value === undefined || value.startsWith('--')) {
       throw Object.assign(new Error(`flag --${name} needs a value`), { code: 'ERR_USAGE' });
     }
     flags[name] = value;
     i += 1;
   }
-  return { group, command, flags };
+  return flags;
+}
+
+export function parseArgs(argv) {
+  const [group, command, ...rest] = argv;
+  if (group === 'init') {
+    // Top-level command: init --out <dir> --org <org> ...
+    const tokens = command === undefined ? [] : [command, ...rest];
+    return { group: 'init', command: 'run', flags: parseFlags(tokens) };
+  }
+  return { group, command, flags: parseFlags(rest) };
 }
 
 /** @returns {any} */
@@ -174,10 +189,20 @@ async function gateRun(flags, ctx) {
   return { code: gate.ok ? 0 : 1, out: formatGateReport(gate, format) };
 }
 
-/**
- * @param {Record<string, string | undefined>} flags
- * @param {{ now: Date }} ctx
- */
+/** @param {string} entriesDir */
+function loadEntriesForReview(entriesDir) {
+  const root = path.resolve(entriesDir);
+  if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
+    throw new Error(`entries folder ${root} is not a directory`);
+  }
+  const names = fs.readdirSync(root);
+  const hasBuilt = names.some((name) => name.endsWith('.entry.json'));
+  if (hasBuilt) {
+    return loadPreparedEntries(root).map((row) => ({ file: row.file, value: row.entry }));
+  }
+  return readJsonFiles(root, { label: 'entries folder' });
+}
+
 export function reviewCheck(flags, ctx) {
   if (!flags.entries || !flags.reviews || !flags.reviewers) {
     throw Object.assign(new Error('review check needs --entries, --reviews and --reviewers'), {
@@ -188,7 +213,7 @@ export function reviewCheck(flags, ctx) {
   const records = loadReviewRecords(flags.reviews);
   const reviewers = loadReviewers(flags.reviewers);
   const decide = makeReviewDecision({ records, reviewers, now: ctx.now });
-  const loaded = readJsonFiles(flags.entries, { label: 'entries folder' });
+  const loaded = loadEntriesForReview(flags.entries);
   const lines = [];
   let blocked = 0;
   let okCount = 0;
@@ -351,6 +376,12 @@ export async function run(argv, overrides = {}) {
       result = await gateRunAll(flags, ctx);
     } else if (group === 'review' && command === 'check') {
       result = reviewCheck(flags, ctx);
+    } else if (group === 'site' && command === 'build') {
+      result = siteBuild(flags, { now: ctx.now });
+    } else if (group === 'site' && command === 'sign') {
+      result = siteSign(flags, { now: ctx.now, readFile: ctx.readFile });
+    } else if (group === 'init' && command === 'run') {
+      result = initRegistry(flags, ctx);
     } else {
       ctx.err(`unknown command "${group ?? ''} ${command ?? ''}"`.trim());
       ctx.err(usage());

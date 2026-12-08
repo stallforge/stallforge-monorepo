@@ -1,3 +1,5 @@
+export const DEFAULT_REGISTRY_URL: string;
+export function authorMessage(name: string, version: string, bundleSha256: string): Buffer;
 export function canonicalIndexBytes(index: unknown): Buffer;
 export function parseIndex(bytes: unknown): { ok: true; index: unknown } | { ok: false; errors: string[] };
 export function parseCertificate(bytes: unknown): { ok: true; cert: unknown } | { ok: false; errors: string[] };
