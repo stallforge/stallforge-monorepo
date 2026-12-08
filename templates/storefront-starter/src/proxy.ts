@@ -1,6 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { buildCsp } from './lib/csp.ts';
+import { buildCsp, type CspExtra } from './lib/csp.ts';
 import { readEnv } from './lib/env.ts';
+import { checkoutCsp, loadPaymentOrigins } from './lib/payment-origins.ts';
+import { store } from './lib/store.ts';
 
 function nonceOf(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -17,17 +19,33 @@ function apiOrigin(apiUrl: string): string | null {
   }
 }
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const nonce = nonceOf();
   let imgExtra: string[] = [];
+  let envOk = false;
   try {
     const env = readEnv(process.env);
     const origin = apiOrigin(env.apiUrl);
     if (origin !== null) imgExtra = [origin];
+    envOk = true;
   } catch {
     imgExtra = [];
   }
-  let policy = buildCsp({ nonce, extra: imgExtra.length > 0 ? { 'img-src': imgExtra } : {} });
+
+  const { pathname } = request.nextUrl;
+  const onCheckout = pathname === '/checkout' || pathname.startsWith('/checkout/');
+  let extra: CspExtra = imgExtra.length > 0 ? { 'img-src': imgExtra } : {};
+  if (onCheckout && envOk) {
+    try {
+      const { client } = store();
+      const paymentExtra = checkoutCsp(extra, await loadPaymentOrigins(client));
+      if (paymentExtra !== null) extra = paymentExtra;
+    } catch {
+      // Origins load failure adds nothing; the page blocks payment.
+    }
+  }
+
+  let policy = buildCsp({ nonce, extra });
   // Development React refresh needs eval. Production policy never includes it.
   // Token is assembled so source scans for the contiguous keyword stay clean.
   if (process.env.NODE_ENV === 'development') {

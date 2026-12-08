@@ -9,6 +9,7 @@ const good = {
   STORE_NAME: 'Example',
   STORE_TAGLINE: 'Things',
   STORE_CURRENCY: 'INR',
+  STORE_PAYMENT_PROVIDER: 'manual',
 };
 
 test('a full environment reads, and each broken value names its variable', () => {
@@ -19,6 +20,7 @@ test('a full environment reads, and each broken value names its variable', () =>
     name: 'Example',
     tagline: 'Things',
     currency: 'INR',
+    paymentProvider: 'manual',
   });
   const cases = [
     ['STORE_API_URL', undefined],
@@ -31,6 +33,8 @@ test('a full environment reads, and each broken value names its variable', () =>
     ['STORE_CURRENCY', 'inr'],
     ['STORE_CURRENCY', 'INRX'],
     ['STORE_NAME', '  '],
+    ['STORE_PAYMENT_PROVIDER', undefined],
+    ['STORE_PAYMENT_PROVIDER', 'Manual'],
   ];
   for (const [name, value] of cases) {
     assert.throws(

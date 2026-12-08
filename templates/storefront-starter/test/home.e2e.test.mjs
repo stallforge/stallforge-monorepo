@@ -44,6 +44,7 @@ const envOf = (apiUrl) => ({
   name: 'Example',
   tagline: '',
   currency: 'INR',
+  paymentProvider: 'manual',
 });
 const clientOf = (env) =>
   createStorefrontClient({ baseUrl: env.apiUrl, publishableKey: env.publishableKey, origin: env.siteUrl });

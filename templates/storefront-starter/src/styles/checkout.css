@@ -1,0 +1,117 @@
+.checkout {
+  display: grid;
+  gap: var(--ds-space-6, 1.5rem);
+  align-items: start;
+}
+
+.checkout-form {
+  display: grid;
+  gap: var(--ds-space-6, 1.5rem);
+}
+
+.checkout-form section {
+  display: grid;
+  gap: var(--ds-space-3, 0.75rem);
+}
+
+.checkout-form label {
+  display: grid;
+  gap: var(--ds-space-1, 0.25rem);
+}
+
+.checkout-form input[type="text"],
+.checkout-form input[type="email"],
+.checkout-form input[type="tel"],
+.checkout-form input:not([type]) {
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ds-color-border, #ccc);
+  border-radius: var(--ds-radius-sm, 4px);
+  font: inherit;
+}
+
+.checkout-form input[type="checkbox"],
+.checkout-form input[type="radio"] {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.checkout-form .choice {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.checkout-form button,
+.checkout .button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.6rem 1rem;
+  font: inherit;
+}
+
+.checkout-form button:focus-visible,
+.checkout-form a:focus-visible,
+.checkout-form input:focus-visible,
+.checkout summary:focus-visible {
+  outline: 2px solid var(--ds-color-focus, #0b57d0);
+  outline-offset: 2px;
+}
+
+.checkout-summary {
+  border-top: 1px solid var(--ds-color-border, #ccc);
+  padding-top: var(--ds-space-4, 1rem);
+}
+
+.checkout-summary.is-updating {
+  opacity: 0.55;
+}
+
+.checkout-summary dl {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+}
+
+.checkout-summary dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.checkout-errors {
+  border: 1px solid var(--ds-color-danger, #b3261e);
+  padding: 1rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (min-width: 64em) {
+  .checkout {
+    grid-template-columns: minmax(0, 1.4fr) minmax(16rem, 0.8fr);
+  }
+
+  .checkout-summary {
+    border-top: 0;
+    padding-top: 0;
+  }
+}
+
+@media (min-width: 64em) and (min-height: 700px) {
+  .checkout-summary {
+    position: sticky;
+    top: var(--ds-space-4, 1rem);
+  }
+}
