@@ -6,7 +6,7 @@ import { isTheme, safeReturnPath } from '../src/lib/redirect.ts';
 const site = 'https://shop.example.test';
 
 test('safeReturnPath keeps same-origin paths and refuses everything else', () => {
-  assert.equal(safeReturnPath('https://shop.example.test/products/mug?x=1', site), '/products/mug?x=1');
+  assert.equal(safeReturnPath('https://shop.example.test/products/mug?x=1', site, '/'), '/products/mug?x=1');
   for (const bad of [
     null,
     undefined,
@@ -17,7 +17,7 @@ test('safeReturnPath keeps same-origin paths and refuses everything else', () =>
     'not a url',
     '//evil.example.test',
   ]) {
-    assert.equal(safeReturnPath(bad, site), '/', String(bad));
+    assert.equal(safeReturnPath(bad, site, '/'), '/', String(bad));
   }
 });
 

@@ -6,11 +6,15 @@ export function Header({
   storeName,
   links,
   cartCount = null,
+  signedIn = false,
 }: {
   storeName: string;
   links: NavLink[];
   cartCount?: number | null;
+  signedIn?: boolean;
 }) {
+  const accountHref = signedIn ? '/account' : '/account/sign-in';
+  const accountLabel = signedIn ? COPY.account : COPY.signIn;
   const primary = links.slice(0, 5);
   const nav = (
     <>
@@ -45,7 +49,7 @@ export function Header({
               </button>
             </form>
           </search>
-          <a href="/account">{COPY.account}</a>
+          <a href={accountHref}>{accountLabel}</a>
           <a href="/cart" aria-label={cartLabel}>
             {cartText}
           </a>
@@ -53,7 +57,7 @@ export function Header({
             <summary>{COPY.menu}</summary>
             <div className="site-header__panel">
               <nav aria-label="Main">{nav}</nav>
-              <a href="/account">{COPY.account}</a>
+              <a href={accountHref}>{accountLabel}</a>
             </div>
           </details>
         </div>

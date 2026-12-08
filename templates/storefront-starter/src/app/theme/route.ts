@@ -5,7 +5,7 @@ import { store } from '../../lib/store.ts';
 export function GET(request: NextRequest) {
   const { env } = store();
   const value = request.nextUrl.searchParams.get('theme');
-  const target = new URL(safeReturnPath(request.headers.get('referer'), env.siteUrl), env.siteUrl);
+  const target = new URL(safeReturnPath(request.headers.get('referer'), env.siteUrl, '/'), env.siteUrl);
   const response = NextResponse.redirect(target, 303);
   if (isTheme(value)) {
     response.cookies.set('theme', value, {

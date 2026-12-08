@@ -7,6 +7,8 @@ const siteHost = (() => {
   }
 })();
 
+const noReferrer = [{ key: 'Referrer-Policy', value: 'no-referrer' }];
+
 export default {
   output: 'standalone',
   poweredByHeader: false,
@@ -17,5 +19,12 @@ export default {
     serverActions: {
       allowedOrigins: [siteHost],
     },
+  },
+  async headers() {
+    return [
+      { source: '/account/reset-password', headers: noReferrer },
+      { source: '/account/verify-email', headers: noReferrer },
+      { source: '/account/privacy/export', headers: [{ key: 'Cache-Control', value: 'no-store' }] },
+    ];
   },
 };

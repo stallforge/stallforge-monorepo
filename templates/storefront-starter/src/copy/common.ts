@@ -18,6 +18,7 @@ export const COPY = {
   search: 'Search',
   searchLabel: 'Search the shop',
   account: 'Account',
+  signIn: 'Sign in',
   cart: 'Cart',
   menu: 'Menu',
   allProducts: 'All products',
