@@ -548,11 +548,20 @@ export function createRegistryService(options) {
     return `${base.endsWith('/') ? base : `${base}/`}blobs/${sha256}`;
   }
 
-  async function indexFor(id) {
+  /**
+   * Parsed last verified index, or null.
+   * By default only a fresh `ok` index is returned. Pass `{ allowStale: true }` to read the
+   * last good bytes even when the registry is unreachable, refused, or the index has expired
+   * (revocation sweeps keep applying the last verified list).
+   */
+  async function indexFor(id, { allowStale = false } = {}) {
     await ensureOfficial();
     const stateRow = await getState(id);
-    if (stateRow?.status !== 'ok' || !stateRow.index_json) return null;
-    if (stateRow.expires_at && Date.parse(stateRow.expires_at) <= clock().getTime()) return null;
+    if (!stateRow?.index_json) return null;
+    if (!allowStale) {
+      if (stateRow.status !== 'ok') return null;
+      if (stateRow.expires_at && Date.parse(stateRow.expires_at) <= clock().getTime()) return null;
+    }
     try {
       return JSON.parse(stateRow.index_json);
     } catch {

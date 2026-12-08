@@ -224,8 +224,10 @@ test('createSweeps returns the refresh summary step', async () => {
       },
     },
   }));
-  assert.equal(sweeps.length, 1);
+  assert.ok(sweeps.length >= 3);
   assert.equal(sweeps[0].name, 'refreshSummary');
+  assert.equal(sweeps[1].name, 'revocation');
+  assert.equal(sweeps[2].name, 'compat');
   const summary = await sweeps[0].run();
   assert.equal(summary.registries[0].id, 'official');
 });

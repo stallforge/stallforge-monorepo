@@ -69,8 +69,11 @@ export function createInstalls({ store, clock = () => new Date(), newId = defaul
   }
 
   async function markRevoked(tx, plugin, version, { critical = false, reason = null, at = nowIso(clock()) } = {}) {
+    // revoked_at is set once; critical and reason may update when the index changes.
     await tx.run(
-      `UPDATE plugin_installs SET revoked_at = ?, revoke_critical = ?, revoke_reason = ? WHERE plugin = ? AND version = ?`,
+      `UPDATE plugin_installs
+       SET revoked_at = COALESCE(revoked_at, ?), revoke_critical = ?, revoke_reason = ?
+       WHERE plugin = ? AND version = ?`,
       [at, critical ? 1 : 0, reason, plugin, version],
     );
   }

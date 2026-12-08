@@ -55,6 +55,7 @@ import { createRegistryHousekeeping } from '../registry/housekeeping.mjs';
 import { createInstaller } from '../registry/install.mjs';
 import { createInstalledList } from '../registry/installed.mjs';
 import { createInstalls } from '../registry/installs.mjs';
+import { createNotices } from '../registry/notices.mjs';
 import { createRemoveData } from '../registry/remove-data.mjs';
 import { loadRootKeys } from '../registry/root.mjs';
 import { createRegistryService } from '../registry/service.mjs';
@@ -499,6 +500,7 @@ export async function createKernel(options = {}) {
     /** @type {ReturnType<typeof createInstalledList> | null} */
     let installed = null;
     const installs = createInstalls({ store, clock });
+    const notices = createNotices({ store, clock });
     /** @type {ReturnType<typeof createMaintenance> | null} */
     let maintenance = null;
     const activationRoutes = createActivationRoutes(() => ({ activation }));
@@ -583,6 +585,7 @@ export async function createKernel(options = {}) {
         get installed() {
           return installed;
         },
+        notices,
         manifestOf: (name) => loader?.manifestOf?.(name) ?? loader?.core?.manifestOf?.(name) ?? null,
         slots: loader?.host?.slots ?? null,
         jobs: loader?.host?.jobs ?? null,
@@ -824,6 +827,7 @@ export async function createKernel(options = {}) {
         activation,
         installs,
         installer,
+        notices,
         registry,
         settings,
         clock,

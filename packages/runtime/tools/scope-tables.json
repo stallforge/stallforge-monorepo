@@ -151,6 +151,10 @@
     {
       "table": "plugin_installs",
       "reason": "instance-level record of installed plugins"
+    },
+    {
+      "table": "registry_notices",
+      "reason": "instance-level open notices about plugins and registries"
     }
   ]
 }
