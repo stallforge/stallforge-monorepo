@@ -22,6 +22,8 @@ const FIXTURE = {
       description: 'A ceramic mug',
       images: ['file_example_1'],
       unit_system: 'metric',
+      available: true,
+      price: { currency: 'INR', min: '1299', max: '1499' },
       tags: [{ id: 'tag_example_1', handle: 'mugs', name: 'Mugs' }],
       options: [{ name: 'Size', values: ['S', 'M'] }],
       variants: [
@@ -32,6 +34,7 @@ const FIXTURE = {
           requires_shipping: true,
           weight_display: { value: 350, unit: 'g' },
           dimensions_display: null,
+          price: null,
         },
       ],
     },
