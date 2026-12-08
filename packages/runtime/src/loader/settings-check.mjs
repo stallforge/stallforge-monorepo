@@ -27,7 +27,7 @@ function valueProblem(declaration, value) {
   return 'has an unknown type';
 }
 
-export async function checkSettings({ manifest, store, settings, vault }) {
+export async function checkSettings({ manifest, store, settings, vault, pluginDir = null }) {
   const missing = [];
   const invalid = [];
   const values = {};
@@ -47,5 +47,17 @@ export async function checkSettings({ manifest, store, settings, vault }) {
     if (problem !== null) invalid.push({ key: declaration.key, rule: problem });
     else values[declaration.key] = value;
   }
+
+  if (manifest.settings_schema && pluginDir) {
+    const { compileForm, loadGroup } = await import('../admin-api/settings/form.mjs');
+    const group = loadGroup({ owner: manifest.name, manifest, pluginDir });
+    if (group.error) {
+      invalid.push({ key: 'settings_schema', rule: group.error });
+    } else {
+      const compiled = compileForm(group);
+      if (!compiled.ok) invalid.push({ key: 'settings_schema', rule: compiled.error });
+    }
+  }
+
   return { ok: missing.length === 0 && invalid.length === 0, values, missing, invalid };
 }

@@ -8,10 +8,10 @@
   "entry": "index.mjs",
   "capabilities": ["settings:read"],
   "settings": [
-    { "key": "mode", "type": "enum", "values": ["live", "sandbox"], "required": true },
-    { "key": "timeout_ms", "type": "number", "required": true },
-    { "key": "endpoint", "type": "string", "required": true },
-    { "key": "api_key", "type": "secret", "required": true },
+    { "key": "mode", "type": "enum", "values": ["live", "sandbox"], "default": "sandbox" },
+    { "key": "timeout_ms", "type": "number", "default": 10 },
+    { "key": "endpoint", "type": "string", "default": "https://example.test" },
+    { "key": "api_key", "type": "secret" },
     { "key": "tags", "type": "json", "required": false }
   ],
   "settings_schema": "settings.schema.json",
@@ -21,7 +21,7 @@
       "id": "ping",
       "label": "Ping",
       "scope": "settings",
-      "route": "ping",
+      "route": "POST /settings/ping",
       "permission": "setting:write"
     }
   ]

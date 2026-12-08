@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -11,6 +12,10 @@ import {
   mergeValues,
   validateValues,
 } from '../../src/admin-api/settings/form.mjs';
+import { routes as settingsFormRoutes } from '../../src/admin-api/settings-form.routes.mjs';
+import { createKernelLoader } from '../../src/kernel/loader-adapter.mjs';
+import { adminSession, boot, tempDir, variable } from '../kernel/helpers.mjs';
+import { writePlugin } from '../loader/helpers.mjs';
 
 const fixtureRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '../fixtures/settings-form-plugin');
 
@@ -18,10 +23,15 @@ function fixtureManifest() {
   return JSON.parse(fs.readFileSync(path.join(fixtureRoot, 'plugin.json'), 'utf8'));
 }
 
-function compiledFixture() {
+function compiledFixture({ requireSecret = false } = {}) {
+  const manifest = fixtureManifest();
+  if (requireSecret) {
+    const secret = manifest.settings.find((item) => item.key === 'api_key');
+    if (secret) secret.required = true;
+  }
   const group = loadGroup({
     owner: 'settings-form-demo',
-    manifest: fixtureManifest(),
+    manifest,
     pluginDir: fixtureRoot,
   });
   assert.equal(group.error, null);
@@ -208,7 +218,7 @@ test('secret values never appear in mergeValues output from stored secrets map',
 });
 
 test('unset required secret reports required unless stored or supplied', () => {
-  const compiled = compiledFixture();
+  const compiled = compiledFixture({ requireSecret: true });
   const missing = validateValues(compiled, { mode: 'sandbox', timeout_ms: 10, endpoint: 'https://x.test' });
   assert.equal(missing.valid, false);
   assert.ok(missing.errors.some((entry) => entry.path === '/api_key' && entry.code === 'required'));
@@ -255,4 +265,157 @@ test('validation that exceeds the time cap answers bad_input', () => {
   } finally {
     Date.now = realNow;
   }
+});
+
+const SECRET_NEEDLE = 'needle-settings-form-secret-7f3a91c2';
+
+async function bootSettingsFormPlugin(t) {
+  const dir = tempDir(t);
+  const imageDir = tempDir(t);
+  fs.mkdirSync(path.join(dir, 'plugins'), { recursive: true });
+  const manifest = fixtureManifest();
+  const source = fs.readFileSync(path.join(fixtureRoot, 'index.mjs'), 'utf8');
+  const written = writePlugin(imageDir, 'settings-form-demo', {
+    manifest: {
+      type: manifest.type,
+      capabilities: manifest.capabilities,
+      settings: manifest.settings,
+      settings_schema: manifest.settings_schema,
+      ui_schema: manifest.ui_schema,
+      actions: manifest.actions,
+    },
+    source,
+  });
+  fs.copyFileSync(path.join(fixtureRoot, 'settings.schema.json'), path.join(written.dir, 'settings.schema.json'));
+  fs.copyFileSync(path.join(fixtureRoot, 'settings.ui.json'), path.join(written.dir, 'settings.ui.json'));
+  fs.writeFileSync(
+    path.join(dir, 'plugins.json'),
+    JSON.stringify([
+      {
+        name: 'settings-form-demo',
+        dir: path.join(imageDir, 'settings-form-demo'),
+        enabled: true,
+        trust: 'official',
+      },
+    ]),
+  );
+  const masterKey = `ktest:${randomBytes(32).toString('base64')}`;
+  return boot(t, {
+    dir,
+    env: { ...variable('MASTER_KEY', masterKey) },
+    imageDir,
+    createLoader: (context) => createKernelLoader(context, { network: { allowLoopback: true } }),
+  });
+}
+
+test('settings form routes declare setting:read and setting:write policies', () => {
+  assert.deepEqual(
+    settingsFormRoutes.map((route) => [`${route.method} ${route.path}`, route.policy]),
+    [
+      ['GET /api/admin/settings-form', { permission: 'setting:read' }],
+      ['GET /api/admin/settings-form/:owner', { permission: 'setting:read' }],
+      ['POST /api/admin/settings-form/:owner/validate', { permission: 'setting:write' }],
+      ['PUT /api/admin/settings-form/:owner', { permission: 'setting:write' }],
+    ],
+  );
+});
+
+async function seedDefaultStore(store) {
+  const at = '2030-01-01T00:00:00.000Z';
+  await store.run(
+    `INSERT INTO tenants (id, name, status, default_marker, created_at) VALUES (?, ?, 'active', 'default', ?)`,
+    ['t1', 'Default', at],
+  );
+  await store.run(
+    `INSERT INTO stores (id, tenant_id, name, status, default_marker, created_at) VALUES (?, ?, ?, 'active', 'default', ?)`,
+    ['s1', 't1', 'Default store', at],
+  );
+}
+
+test('form routes list, read, validate, save, conflict, and keep secrets out of dumps', async (t) => {
+  const h = await bootSettingsFormPlugin(t);
+  const admin = await adminSession(h);
+  await seedDefaultStore(h.kernel.store);
+
+  const listed = await h.call('GET', '/api/admin/settings-form', { token: admin.token });
+  assert.equal(listed.status, 200);
+  const listBody = await listed.json();
+  assert.ok(listBody.groups.some((group) => group.owner === 'core'));
+  assert.ok(listBody.groups.some((group) => group.owner === 'settings-form-demo' && group.source === 'schema'));
+
+  const read = await h.call('GET', '/api/admin/settings-form/settings-form-demo', { token: admin.token });
+  assert.equal(read.status, 200);
+  const form = await read.json();
+  assert.equal(form.source, 'schema');
+  assert.equal(form.secrets.api_key.set, false);
+  assert.equal(Object.hasOwn(form.values, 'api_key'), false);
+  assert.ok(form.actions.some((action) => action.id === 'ping' && action.needs_saved_values === true));
+  const version = form.version;
+
+  const dry = await h.call('POST', '/api/admin/settings-form/settings-form-demo/validate', {
+    token: admin.token,
+    body: {
+      values: { mode: 'sandbox', timeout_ms: 12 },
+      secrets: { api_key: SECRET_NEEDLE },
+    },
+  });
+  assert.equal(dry.status, 200);
+  assert.equal((await dry.json()).valid, true);
+
+  const saved = await h.call('PUT', '/api/admin/settings-form/settings-form-demo', {
+    token: admin.token,
+    headers: { 'idempotency-key': 'settings-form-save-1' },
+    body: {
+      values: { mode: 'sandbox', timeout_ms: 12 },
+      secrets: { api_key: SECRET_NEEDLE },
+      expected_version: version,
+    },
+  });
+  const savedText = await saved.text();
+  assert.equal(saved.status, 200, savedText);
+  const savedBody = JSON.parse(savedText);
+  assert.match(savedBody.version, /^v1:[0-9a-f]{16}$/);
+
+  const conflict = await h.call('PUT', '/api/admin/settings-form/settings-form-demo', {
+    token: admin.token,
+    headers: { 'idempotency-key': 'settings-form-save-stale' },
+    body: {
+      values: { mode: 'sandbox', timeout_ms: 13 },
+      expected_version: version,
+    },
+  });
+  assert.equal(conflict.status, 409);
+  const conflictBody = await conflict.json();
+  const conflictError = conflictBody.error ?? conflictBody;
+  assert.equal(conflictError.code, 'conflict');
+  assert.equal(conflictError.details.current_version, savedBody.version);
+  assert.equal(Object.hasOwn(conflictError.details.values, 'api_key'), false);
+
+  const after = await h.call('GET', '/api/admin/settings-form/settings-form-demo', { token: admin.token });
+  const afterBody = await after.json();
+  assert.equal(afterBody.secrets.api_key.set, true);
+  assert.equal(afterBody.values.timeout_ms, 12);
+
+  const auditRows = await h.kernel.store.all('SELECT action, details_json FROM audit_log');
+  const settingsRows = await h.kernel.store.all('SELECT value_json FROM settings');
+  const secretRows = await h.kernel.store.all('SELECT ciphertext FROM secrets');
+  const dump = JSON.stringify({ auditRows, settingsRows, secretRows, afterBody, conflictBody });
+  assert.equal(dump.includes(SECRET_NEEDLE), false);
+  assert.ok(auditRows.some((row) => row.action === 'settings.form_saved'));
+
+  const cleared = await h.call('PUT', '/api/admin/settings-form/settings-form-demo', {
+    token: admin.token,
+    headers: { 'idempotency-key': 'settings-form-clear-secret' },
+    body: {
+      values: { mode: 'sandbox', timeout_ms: 12 },
+      secrets: { api_key: null },
+      expected_version: afterBody.version,
+    },
+  });
+  const clearedText = await cleared.text();
+  assert.equal(cleared.status, 200, clearedText);
+  const clearedForm = await (
+    await h.call('GET', '/api/admin/settings-form/settings-form-demo', { token: admin.token })
+  ).json();
+  assert.equal(clearedForm.secrets.api_key.set, false);
 });
