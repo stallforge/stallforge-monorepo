@@ -163,6 +163,64 @@ test('store scope still applies with narrowing and seedRows without narrowing st
   }
 });
 
+test('ctx.can allows a narrowed assignment inside its scope and denies outside it', async () => {
+  const harness = await makeRbac();
+  try {
+    const role = await harness.tx((tx) =>
+      harness.rbac.roles.create(tx, { name: 'reporter', policies: ['report:read'], actor: SYSTEM }),
+    );
+    const staff = await harness.tx((tx) =>
+      harness.rbac.actors.create(tx, { type: 'staff', displayName: 'NarrowCan', actor: SYSTEM }),
+    );
+    await harness.tx((tx) =>
+      harness.rbac.actors.assign(tx, {
+        actorId: staff.id,
+        roleId: role.id,
+        narrowing: { region: ['eu-west'] },
+        actor: SYSTEM,
+      }),
+    );
+
+    const actors = new Map([['narrow', { id: staff.id, type: 'staff' }]]);
+    const authenticate = harness.rbac.withPermissions(async (input) => actors.get(input.headers['x-actor']) ?? null);
+    const routes = [
+      defineRoute({
+        method: 'GET',
+        path: '/api/test/can-narrow',
+        stages: STAGES,
+        policy: { authenticated: true },
+        schema: {
+          query: {
+            type: 'object',
+            additionalProperties: false,
+            properties: { region: { type: 'string', minLength: 1, maxLength: 64 } },
+          },
+        },
+        handler: async (ctx) => {
+          const region = ctx.query.region;
+          const allowed = await ctx.can('report:read', { narrow: { region } });
+          return { body: { allowed } };
+        },
+      }),
+    ];
+    const { layer } = makeLayer(routes, { authorize: harness.rbac.authorize, authenticate });
+
+    const inside = await call(layer, 'GET', '/api/test/can-narrow?region=eu-west', {
+      headers: { 'x-actor': 'narrow' },
+    });
+    assert.equal(inside.status, 200);
+    assert.equal(inside.json.allowed, true);
+
+    const outside = await call(layer, 'GET', '/api/test/can-narrow?region=ap-south', {
+      headers: { 'x-actor': 'narrow' },
+    });
+    assert.equal(outside.status, 200);
+    assert.equal(outside.json.allowed, false);
+  } finally {
+    await harness.close();
+  }
+});
+
 test('a route scope hook enforces narrowing', async () => {
   const harness = await makeRbac();
   try {
