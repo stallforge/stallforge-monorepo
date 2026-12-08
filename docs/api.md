@@ -63,10 +63,13 @@ Storefront plugin HTTP paths use `/plugins/<plugin><path>` from each manifest:
 
 | Method | Path | Plugin | Allowed Fields and Notes |
 | --- | --- | --- | --- |
-| `GET` | `/plugins/catalog/store/products` | `catalog` | `items[]` (`id`, `title`, `handle`, `description`, `images`, `tags`, `options`, `variants` with `id`, `sku`, `options`, `requires_shipping`) and `next_cursor`. Cached via [Caching](caching.md) |
-| `GET` | `/plugins/catalog/store/products/:id` | `catalog` | Single product object with the same fields. Cached via [Caching](caching.md) |
+| `GET` | `/plugins/catalog/store/products` | `catalog` | `items[]` (`id`, `title`, `handle`, `description`, `images`, `tags`, `options`, `available`, `price`, `variants` with `id`, `sku`, `options`, `requires_shipping`, `price`) and `next_cursor`. Optional `currency` query. Cached via [Caching](caching.md) |
+| `GET` | `/plugins/catalog/store/products/:id` | `catalog` | Single product object with the same fields, including per-variant `price` when `currency` is set. Cached via [Caching](caching.md) |
+| `GET` | `/plugins/catalog/store/products/by-handle/:handle` | `catalog` | Same product fields; may answer `301` with `{ redirect }` for an old handle |
+| `GET` | `/plugins/catalog/store/catalog/search` | `catalog` | Search page with `items`, `next_cursor`, and `truncated`; supports `currency` |
 | `GET` | `/plugins/catalog/store/categories` | `catalog` | `items[]` (`id`, `name`, `handle`, `parent_id`). Cached via [Caching](caching.md) |
 | `GET` | `/plugins/catalog/store/collections` | `catalog` | `items[]` (`id`, `name`, `handle`). Cached via [Caching](caching.md) |
+| `GET` | `/plugins/catalog/store/collections/by-handle/:handle` | `catalog` | Single collection; may answer `301` with `{ redirect }` |
 | `GET` | `/plugins/shipping-manual/store/regions` | `shipping-manual` | Distinct ship-to countries from active zones as `items[]` (`code`, `name`). Cached via [Caching](caching.md) |
 | `POST` | `/plugins/cart/store/carts` | `cart` | Cart view (`id`, `email`, `currency`, `shipping_address`, `billing_address`, `shipping_option_id`, `lines`, `subtotal`, `shipping`, `tax`, `discount_total`, `adjustments[]` with `kind`, `label`, `amount`, and `total`). Returns `X-Cart-Token` once because cart ids have under 80 random bits |
 | `GET` | `/plugins/cart/store/carts/:id` | `cart` | Same cart view; requires `X-Cart-Token` when issued |
@@ -77,10 +80,39 @@ Storefront plugin HTTP paths use `/plugins/<plugin><path>` from each manifest:
 | `GET` | `/plugins/cart/store/carts/:id/shipping-options` | `cart` | `{ options: [{ rate_id, amount, currency, label }] }`; requires `X-Cart-Token` |
 | `POST` | `/plugins/promotions/store/carts/:id/promotion` | `promotions` | `{ code, type, label }` for a body of `{ code }`; requires `X-Cart-Token`. The discount itself appears in the cart view |
 | `DELETE` | `/plugins/promotions/store/carts/:id/promotion` | `promotions` | `{ removed }`; requires `X-Cart-Token` |
-| `POST` | `/plugins/orders/store/checkout` | `orders` | Order (`id`, `number`, `state`, `payment_state`, `currency`, `subtotal`, `shipping_total`, `tax_total`, `total`). Requires `Idempotency-Key`; rate limit `1` req/s |
-| `POST` | `/plugins/orders/store/checkout/start` | `orders` | Attempt (`attempt_id`, `state`, `client`, `amount`, `currency`). Takes `{ cart_id, payment: { provider } }`, using `Idempotency-Key` as the attempt id; rate limit `1` req/s |
+| `GET` | `/plugins/orders/store/checkout/policy` | `orders` | Checkout policy (`consent_required`, `policy_version`, `terms_url`, `privacy_url`, `marketing_offered`). See [Orders](plugins/orders.md) |
+| `POST` | `/plugins/orders/store/checkout` | `orders` | Order (`id`, `number`, `state`, `payment_state`, `currency`, `subtotal`, `shipping_total`, `tax_total`, `total`). Optional `consent` object. Requires `Idempotency-Key`; rate limit `1` req/s |
+| `POST` | `/plugins/orders/store/checkout/start` | `orders` | Attempt (`attempt_id`, `state`, `client`, `amount`, `currency`). Takes `{ cart_id, payment: { provider }, consent? }`, using `Idempotency-Key` as the attempt id; rate limit `1` req/s |
 | `POST` | `/plugins/orders/store/checkout/complete` | `orders` | Returns HTTP 201 with the placed order, or HTTP 202 with `attempt_id`, `state`, `status`, `code`, and `redirect_url` while payment remains open. Takes `{ attempt_id, payment: { token?, provider_payload? } }`; requires `Idempotency-Key`; rate limit `1` req/s |
 | `POST` | `/plugins/orders/store/lookup` | `orders` | Same order fields for `{ number, email }`; rate limit `1` req/s |
+| `GET` | `/store/payment-origins` | core | Payment origins for storefront CSP. See [Read Declared Payment Origins](#read-declared-payment-origins) |
+
+The same operations, with request and answer shapes, are in the [API Reference](api-reference.md), which is generated from one OpenAPI document.
+
+### Customer Routes
+
+Customer account routes use the `customer` policy (publishable key plus `sf_sid` session cookie) unless noted. Field lists live in [Customer Accounts](plugins/customer-accounts.md).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `POST` | `/plugins/customer-accounts/customers/register` | Publishable; answers `202` whether or not the email is new |
+| `POST` | `/plugins/customer-accounts/customers/sign-in` | Publishable; sets `sf_sid` |
+| `POST` | `/plugins/customer-accounts/customers/request-password-reset` | Publishable; answers `202` either way |
+| `POST` | `/plugins/customer-accounts/customers/reset-password` | Publishable |
+| `POST` | `/plugins/customer-accounts/customers/verify-email` | Publishable |
+| `POST` | `/plugins/customer-accounts/customers/request-email-verification` | Customer session |
+| `POST` | `/plugins/customer-accounts/customers/sign-out` | Customer session; clears `sf_sid` |
+| `GET` | `/plugins/customer-accounts/customers/me` | Customer session |
+| `PATCH` | `/plugins/customer-accounts/customers/me` | Customer session |
+| `GET` | `/plugins/customer-accounts/customers/me/addresses` | Customer session |
+| `POST` | `/plugins/customer-accounts/customers/me/addresses` | Customer session |
+| `PATCH` | `/plugins/customer-accounts/customers/me/addresses/:id` | Customer session |
+| `DELETE` | `/plugins/customer-accounts/customers/me/addresses/:id` | Customer session |
+| `GET` | `/plugins/customer-accounts/customers/me/orders` | Customer session |
+| `GET` | `/plugins/customer-accounts/customers/me/orders/:id` | Customer session |
+| `POST` | `/plugins/customer-accounts/customers/me/claim-guest-orders` | Customer session |
+| `POST` | `/plugins/customer-accounts/customers/me/deletion-request` | Customer session; requires `Idempotency-Key` |
+| `POST` | `/plugins/customer-accounts/customers/me/export-data` | Customer session; requires `Idempotency-Key` |
 
 Staff routes under the same plugins never accept a publishable key.
 
