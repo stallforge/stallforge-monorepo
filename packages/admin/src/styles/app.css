@@ -3,6 +3,15 @@
 @import "@stallforge/design-tokens/theme.css";
 @import "../kit/kit.css";
 
+/* Tokens alone do not paint the canvas; without this, dark text on a transparent body fails contrast. */
+html,
+body {
+  min-block-size: 100%;
+  background: var(--ds-bg);
+  color: var(--ds-text);
+  font: var(--ds-text-body);
+}
+
 /* Screen editor and Home widget grid */
 .sf-screen-editor {
   display: grid;

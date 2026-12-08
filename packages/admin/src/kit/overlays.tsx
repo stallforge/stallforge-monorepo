@@ -7,7 +7,7 @@ import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { Popover as BasePopover } from '@base-ui/react/popover';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Tooltip as BaseTooltip } from '@base-ui/react/tooltip';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { isValidElement, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Button } from './button.tsx';
 
 export type MenuItem = { id: string; label: string; onSelect: () => void; danger?: boolean };
@@ -19,11 +19,12 @@ export type MenuProps = {
 };
 
 export function Menu({ trigger, items, label }: MenuProps) {
+  // Merge menu trigger props onto the caller's control (usually a Button). A wrapping
+  // <span> cannot host aria-expanded / aria-haspopup under axe's aria-allowed-attr rule.
+  const triggerElement = isValidElement(trigger) ? trigger : <button type="button">{trigger}</button>;
   return (
     <BaseMenu.Root>
-      <BaseMenu.Trigger className="ds-menu-trigger" render={<span />}>
-        {trigger}
-      </BaseMenu.Trigger>
+      <BaseMenu.Trigger className="ds-menu-trigger" render={triggerElement} />
       <BaseMenu.Portal>
         <BaseMenu.Positioner className="ds-overlay-positioner">
           <BaseMenu.Popup className="ds-menu-popup" aria-label={label}>

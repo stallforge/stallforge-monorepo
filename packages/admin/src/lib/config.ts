@@ -18,8 +18,19 @@ function isAllowedApiBase(value: string): boolean {
   return false;
 }
 
+/** Always resolve under the admin base (`/admin/…`), not the current route. `/admin` without a trailing slash would otherwise make `config.json` resolve to `/config.json`. */
+export function configHref(
+  origin: string = globalThis.location.origin,
+  base: string = typeof import.meta.env?.BASE_URL === 'string' && import.meta.env.BASE_URL !== ''
+    ? import.meta.env.BASE_URL
+    : '/admin/',
+): string {
+  const root = base.endsWith('/') ? base : `${base}/`;
+  return new URL(`${root}config.json`, origin).href;
+}
+
 export async function loadConfig(fetchImpl: typeof fetch = fetch): Promise<AdminConfig> {
-  const href = new URL('config.json', globalThis.location.href).href;
+  const href = configHref();
   const response = await fetchImpl(href, { credentials: 'omit', cache: 'no-store' });
   if (!response.ok) {
     throw new Error(`config.json returned ${response.status}`);

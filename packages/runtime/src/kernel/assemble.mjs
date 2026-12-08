@@ -8,6 +8,7 @@ import { MODULE_BYTES } from '#contracts/admin/limits';
 import { createModuleIndex } from '../admin/module-index.mjs';
 import { createEdgeChain } from '../admin-api/edge.mjs';
 import { createAdminApiRoutes } from '../admin-api/index.mjs';
+import { DEFAULT_ADMIN_FOLDER } from '../admin-api/static-dir.mjs';
 import { ACTOR_TYPES, createAudit } from '../audit/audit.mjs';
 import { routes as authRoutes } from '../auth/auth.routes.mjs';
 import { chainAuthenticators } from '../auth/authenticate.mjs';
@@ -77,7 +78,7 @@ const SYSTEM = Object.freeze({ type: 'system' });
 const KERNEL_POLICIES = Object.freeze(['plugin:install', 'system:migrate']);
 
 function defaultAdminDir() {
-  return fileURLToPath(new URL('../../admin', import.meta.url));
+  return fileURLToPath(new URL(`../../${DEFAULT_ADMIN_FOLDER}`, import.meta.url));
 }
 
 function pluginsForModuleIndex(loader) {

@@ -48,6 +48,7 @@ export function Sidebar({
             {single ? null : (
               <button
                 type="button"
+                className="ds-nav-group-trigger"
                 aria-expanded={open}
                 aria-controls={`nav-${group.id}`}
                 onClick={() => toggle(group.id)}
@@ -60,6 +61,7 @@ export function Sidebar({
                 <li key={item.id}>
                   {item.available ? (
                     <a
+                      className="ds-nav-item"
                       href={`${base}${item.route}`}
                       aria-current={item.route === currentRoute ? 'page' : undefined}
                       onClick={(e) => {
@@ -71,7 +73,7 @@ export function Sidebar({
                       {label(item.title_key)}
                     </a>
                   ) : (
-                    <span aria-disabled="true" title={t('nav.unavailable')}>
+                    <span className="ds-nav-item" aria-disabled="true" title={t('nav.unavailable')}>
                       {label(item.title_key)} <span className="ds-sr-only">{t('nav.unavailable')}</span>
                     </span>
                   )}

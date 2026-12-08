@@ -1,0 +1,13 @@
+{
+  "comment": "Admin API routes the integration guide does not document. At most 8 entries; each needs a route and a reason.",
+  "entries": [
+    {
+      "route": "GET /api/settings/:owner",
+      "reason": "Legacy key-value settings API; admin clients use settings-form instead"
+    },
+    {
+      "route": "PUT /api/settings/:owner/:key",
+      "reason": "Legacy key-value settings API; admin clients use settings-form instead"
+    }
+  ]
+}

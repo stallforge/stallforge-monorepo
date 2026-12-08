@@ -6,7 +6,7 @@ const SPACE: ReadonlySet<string> = new Set(['1', '2', '3', '4', '5', '6', '7', '
 function token(prefix: 'gap' | 'p' | 'px' | 'py', value: SpaceToken | undefined): string | undefined {
   if (value === undefined) return undefined;
   if (!SPACE.has(value)) {
-    if (process.env.NODE_ENV !== 'production') {
+    if (import.meta.env.PROD !== true) {
       throw new RangeError(`unknown space token "${String(value)}"; use 1 to 8`);
     }
     return undefined;

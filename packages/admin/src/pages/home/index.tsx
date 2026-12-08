@@ -55,7 +55,7 @@ export default function HomePage({ signal, api, can, go, href, announce }: PageP
         if (!cancelled) setError(true);
       }
       try {
-        const doctor = await api.get<{ summary?: { failed?: number } }>('/api/admin/doctor', { signal });
+        const doctor = await api.get<{ summary?: { failed?: number } }>('/api/system/doctor', { signal });
         if (!cancelled) setFailedChecks(doctor.summary?.failed ?? 0);
       } catch {
         if (!cancelled) setFailedChecks(null);

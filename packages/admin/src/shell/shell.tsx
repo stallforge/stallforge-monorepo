@@ -114,15 +114,39 @@ export function Shell(props: ShellProps) {
   ).current;
 
   // Route change: the heading takes focus (or the main region when the page has none yet), the title changes, one polite announcement.
+  // Lazy pages and their own loading states mount the heading after the route flips, so wait for it before focusing.
   useEffect(() => {
     if (resolved.kind !== 'page') return;
     const title = label(resolved.route.titleKey);
     document.title = [title, props.adminTitle].filter((part) => part !== '').join(' - ');
     props.announce(t('shell.page_opened', { title }));
     recents.current.push(resolved.route.id);
-    requestAnimationFrame(() =>
-      (document.querySelector<HTMLElement>('[data-page-heading]') ?? mainRef.current)?.focus(),
-    );
+    let cancelled = false;
+    const focusHeading = (): boolean => {
+      if (cancelled) return false;
+      const heading = document.querySelector<HTMLElement>('[data-page-heading]');
+      if (heading !== null) {
+        heading.focus();
+        return true;
+      }
+      return false;
+    };
+    if (focusHeading()) return;
+    const main = mainRef.current;
+    if (main === null) return;
+    const observer = new MutationObserver(() => {
+      if (focusHeading()) observer.disconnect();
+    });
+    observer.observe(main, { childList: true, subtree: true });
+    const timer = window.setTimeout(() => {
+      observer.disconnect();
+      if (!focusHeading()) mainRef.current?.focus();
+    }, 3000);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+      window.clearTimeout(timer);
+    };
   }, [resolved, t, label, props.adminTitle, props.announce]);
 
   const go = useCallback(

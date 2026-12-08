@@ -93,7 +93,9 @@ export function PageHeader({ title, description, actions }: PageHeaderProps) {
   return (
     <header className="ds-page-header">
       <div>
-        <h1 className="ds-page-title">{title}</h1>
+        <h1 className="ds-page-title" data-page-heading tabIndex={-1}>
+          {title}
+        </h1>
         {description === undefined ? null : <p className="ds-page-description">{description}</p>}
       </div>
       {actions === undefined ? null : <div className="ds-page-actions">{actions}</div>}

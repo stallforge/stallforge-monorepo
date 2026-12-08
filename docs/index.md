@@ -22,6 +22,7 @@ features:
 Start with the core guides and extension contracts below:
 
 - [Start Here](start-here.md) covers installation, booting PostgreSQL 18, and placing a test order.
+- [Build an Admin Client](admin-integration.md) shows how to find the server, sign in, read navigation and settings forms, and write your own client with `fetch`; a test replays every example.
 - [Concepts](concepts.md) explains plugin table isolation, service and slot composition, scoping, and minor-unit money.
 - [The Invite-Only Alpha](alpha.md) describes alpha scope, eligibility checks, and vulnerability reporting.
 - [Media](media.md) covers streaming image uploads, content sniffing, and embed serving.

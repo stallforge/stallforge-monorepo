@@ -4,6 +4,11 @@ FROM node:26.13.0-slim@sha256:5adad64f9a1fca2d51972caa65983634c8a774eb300d72b20f
 WORKDIR /srv
 COPY . /srv/
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+# The admin is built before the image context is made. Its output becomes the folder the runtime serves by default;
+# the admin sources and any test tooling stay out of the image.
+RUN test -f /srv/packages/admin/dist/index.html \
+    && mv /srv/packages/admin/dist /srv/packages/runtime/admin \
+    && rm -rf /srv/packages/admin
 
 FROM node:26.13.0-slim@sha256:5adad64f9a1fca2d51972caa65983634c8a774eb300d72b20f7f2a0f60368072
 ENV NODE_ENV=production
