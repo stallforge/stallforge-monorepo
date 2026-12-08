@@ -1,6 +1,6 @@
 # Admin security
 
-Own sessions, the optional admin address allow-list, and shell recovery when MFA or the allow-list locks everyone out.
+Own sessions, the optional admin address allow-list, and shell recovery when MFA or the allow-list locks everyone out. Alternative staff login providers, identity linking, and password-hash import are covered in [admin-login-providers.md](admin-login-providers.md).
 
 ## Your sessions
 

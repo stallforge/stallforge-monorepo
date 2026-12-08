@@ -1,4 +1,5 @@
 import { admin } from './admin.mjs';
+import { auth } from './auth.mjs';
 import { doctor } from './doctor.mjs';
 import { envExample } from './env-example.mjs';
 import { migrate } from './migrate.mjs';
@@ -16,6 +17,7 @@ export const COMMANDS = Object.freeze({
   migrate,
   worker,
   admin,
+  auth,
   security,
   'env-example': envExample,
 });
