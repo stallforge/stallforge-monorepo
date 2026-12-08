@@ -36,6 +36,10 @@ Operators set a per-variant threshold with `PUT /thresholds` (`variant_id`, `low
 - Setting `allow_backorder` to `true` lets a hold drop below zero at the highest-priority backorder-enabled location when no location has stock, flagging the reservation row with `backorder`.
 - A single hold accepts at most 16 distinct variants because of the 50-operation `data.batch` cap (`bad_input` above 16).
 
+## Choose Locations With a Strategy Plugin
+
+Install one plugin that claims the exclusive [Allocation Strategy](../slots/allocation-strategy.md) slot to decide which location serves each managed line. With no strategy plugin loaded, inventory keeps the built-in default (lowest priority number with enough stock, whole lines only). The inventory plugin declares the `slots:call` capability so it can ask the slot; it does not claim the slot itself. A faulty strategy fails the hold with `unavailable` and changes nothing; disable the plugin to return to the default. The guarded adjust still prevents overselling under concurrency.
+
 ## Reserve, Extend, Commit, and Expire Holds
 
 Exposed services are `reserve`, `release`, `commit`, `extend_hold`, `sweep_expired`, and `restock`.

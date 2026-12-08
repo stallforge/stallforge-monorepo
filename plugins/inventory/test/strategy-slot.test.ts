@@ -208,3 +208,128 @@ test('a repeated reserve with the same attempt id does not call the strategy aga
     assert.equal(seen.items.length, 1);
   });
 });
+
+async function rows(host: Host, pathName: string, variantId = 'v1') {
+  const answer = await host.callRoute('inventory', {
+    method: 'GET',
+    path: pathName,
+    params: {},
+    query: { variant_id: variantId },
+    headers: {},
+    body: null,
+  });
+  assert.equal(answer.status, 200);
+  return answer.body;
+}
+
+const bodies = {
+  preferLast,
+  ghost:
+    "    return { allocations: input.lines.map((l) => ({ line_id: l.line_id, location_id: 'nowhere', quantity: l.quantity })), unfulfilled: [] };",
+  short:
+    "    return { allocations: input.lines.map((l) => ({ line_id: l.line_id, location_id: 'main', quantity: l.quantity })), unfulfilled: [] };",
+  partial:
+    "    return { allocations: input.lines.map((l) => ({ line_id: l.line_id, location_id: 'main', quantity: 1 })), unfulfilled: [] };",
+  mismatch:
+    '    return { allocations: input.lines.map((l) => ({ line_id: l.line_id, location_id: null, quantity: 0 })), unfulfilled: [] };',
+  unserved:
+    '    return { allocations: input.lines.map((l) => ({ line_id: l.line_id, location_id: null, quantity: 0 })), unfulfilled: input.lines.map((l) => l.line_id) };',
+  boom: "    throw Object.assign(new Error('down'), { code: 'unavailable' });",
+};
+
+const reserveArgs = (attempt: string, quantity: number) => ({
+  attempt_id: attempt,
+  lines: [{ variant_id: 'v1', quantity }],
+  hold_seconds: 60,
+});
+
+const failures: Array<[string, keyof typeof bodies, number, string]> = [
+  ['ghost', 'ghost', 5, 'allocation_strategy_invalid'],
+  ['short', 'short', 1, 'allocation_strategy_invalid'],
+  ['partial', 'partial', 5, 'allocation_strategy_invalid'],
+  ['mismatch', 'mismatch', 5, 'allocation_strategy_invalid'],
+  ['boom', 'boom', 5, 'allocation_strategy_failed'],
+];
+
+for (const [name, key, onHand, reason] of failures) {
+  test(`a ${name} strategy fails the hold and changes nothing`, async () => {
+    await withHost(async (host) => {
+      await stock(host, 'v1', onHand);
+      const loaded = await host.load(strategyDir(`strategy-${name}`, bodies[key]));
+      assert.equal(loaded.state, 'active', loaded.errors.join('; '));
+      const before = [await rows(host, '/levels'), await rows(host, '/movements')];
+      await assert.rejects(
+        () => host.callHandler('inventory', 'reserve', reserveArgs(`att-${name}`, 2)),
+        (error) =>
+          (error as { code?: string }).code === 'unavailable' &&
+          (error as { details?: { reason?: string } }).details?.reason === reason,
+      );
+      assert.deepEqual([await rows(host, '/levels'), await rows(host, '/movements')], before);
+    });
+  });
+}
+
+test('unloading the strategy plugin returns the hold to the default location', async () => {
+  await withHost(async (host) => {
+    await stock(host, 'v1', 5);
+    const loaded = await host.load(strategyDir('strategy-boom', bodies.boom));
+    assert.equal(loaded.state, 'active', loaded.errors.join('; '));
+    await assert.rejects(() => host.callHandler('inventory', 'reserve', reserveArgs('att-1', 2)));
+    await host.unload('strategy-boom');
+    const held = (await host.callHandler('inventory', 'reserve', reserveArgs('att-2', 2))) as {
+      lines: Array<{ location_id: string }>;
+    };
+    assert.equal(held.lines[0]?.location_id, LOCATION);
+  });
+});
+
+test('a strategy that leaves a line unserved hands it to the backorder rule or fails conflict', async () => {
+  await withHost(async (host) => {
+    await stock(host, 'v1', 0, { allow_backorder: true });
+    await stock(host, 'v2', 0);
+    await host.load(strategyDir('strategy-unserved', bodies.unserved));
+    const held = (await host.callHandler('inventory', 'reserve', reserveArgs('att-b', 1))) as {
+      lines: Array<{ location_id: string; backorder: boolean }>;
+    };
+    assert.deepEqual([held.lines[0]?.location_id, held.lines[0]?.backorder], [LOCATION, true]);
+    await assert.rejects(
+      () =>
+        host.callHandler('inventory', 'reserve', {
+          attempt_id: 'att-c',
+          lines: [{ variant_id: 'v2', quantity: 1 }],
+          hold_seconds: 60,
+        }),
+      (error) => (error as { code?: string }).code === 'conflict',
+    );
+  });
+});
+
+test('two reserve calls racing with a strategy leave exactly one winner', async () => {
+  await withHost(async (host) => {
+    await place(host, 'overflow', 5);
+    await stock(host, 'v1', 1, { location_id: 'overflow' });
+    const loaded = await host.load(strategyDir('prefer-race', bodies.preferLast));
+    assert.equal(loaded.state, 'active', loaded.errors.join('; '));
+    const outcomes = await Promise.allSettled([
+      host.callHandler('inventory', 'reserve', {
+        attempt_id: 'race-a',
+        lines: [{ variant_id: 'v1', quantity: 1 }],
+        hold_seconds: 60,
+      }),
+      host.callHandler('inventory', 'reserve', {
+        attempt_id: 'race-b',
+        lines: [{ variant_id: 'v1', quantity: 1 }],
+        hold_seconds: 60,
+      }),
+    ]);
+    const won = outcomes.filter((outcome) => outcome.status === 'fulfilled');
+    const lost = outcomes.filter((outcome) => outcome.status === 'rejected');
+    assert.equal(won.length, 1);
+    assert.equal(lost.length, 1);
+    assert.equal((lost[0] as PromiseRejectedResult).reason.code, 'conflict');
+    const levels = await levelsOf(host, 'v1');
+    assert.equal(levels.find((row) => row.location_id === 'overflow')?.available, 0);
+    const seen = (await host.callHandler('prefer-race', 'seen', {})) as { items: unknown[] };
+    assert.ok(seen.items.length >= 2 && seen.items.length <= 6);
+  });
+});
