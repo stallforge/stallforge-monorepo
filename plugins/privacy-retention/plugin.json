@@ -1,0 +1,135 @@
+{
+  "manifest_version": 0,
+  "name": "privacy-retention",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "privacy",
+  "sdk": "^0.4.0",
+  "entry": "src/index.ts",
+  "required": true,
+  "capabilities": ["data:own", "events:emit", "events:subscribe", "settings:read", "audit:write"],
+  "policies": [{ "resource": "privacy", "operations": ["read", "write", "erase", "hold"] }],
+  "settings": [
+    {
+      "key": "expected_erasure_plugins",
+      "type": "string",
+      "default": "customers,orders,customer-accounts,notification-templates,fulfillment-records",
+      "label": "Plugins that must report erasure (comma separated plugin names)"
+    }
+  ],
+  "events": {
+    "subscribes": ["customer.deletion_requested", "privacy.erasure_completed", "housekeeping.run"],
+    "emits": ["privacy.erasure_requested"]
+  },
+  "jobs": [{ "id": "reconcile-erasure", "handler": "reconcileErasureJob", "every_ms": 300000 }],
+  "tables": [
+    {
+      "name": "erasure_requests",
+      "columns": [
+        { "name": "customer_id", "type": "text" },
+        { "name": "source", "type": "text" },
+        { "name": "source_requested_at", "type": "text" },
+        { "name": "status", "type": "text" },
+        { "name": "blocked_reason", "type": "text", "nullable": true },
+        { "name": "actor", "type": "text", "nullable": true },
+        { "name": "email_hash", "type": "text", "nullable": true },
+        { "name": "dispatched_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "completed_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "completed_with", "type": "json", "nullable": true },
+        { "name": "completion_scope", "type": "text" }
+      ],
+      "unique": [["customer_id", "source_requested_at"]],
+      "indexes": [{ "columns": ["status"] }, { "columns": ["customer_id"] }]
+    },
+    {
+      "name": "erasure_reports",
+      "columns": [
+        { "name": "request_id", "type": "text" },
+        { "name": "plugin", "type": "text" },
+        { "name": "reported_at", "type": "timestamp_iso" }
+      ],
+      "unique": [["request_id", "plugin"]],
+      "indexes": [{ "columns": ["request_id"] }]
+    },
+    {
+      "name": "consent_records",
+      "columns": [
+        { "name": "customer_id", "type": "text" },
+        { "name": "purpose", "type": "text" },
+        { "name": "granted", "type": "boolean" },
+        { "name": "granted_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "withdrawn_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "policy_version", "type": "text" }
+      ],
+      "unique": [["customer_id", "purpose"]],
+      "indexes": [{ "columns": ["customer_id"] }]
+    },
+    {
+      "name": "retention_policies",
+      "columns": [
+        { "name": "data_class", "type": "text" },
+        { "name": "action", "type": "text" },
+        { "name": "retention_days", "type": "integer", "nullable": true },
+        { "name": "no_delete", "type": "boolean" }
+      ],
+      "unique": [["data_class"]]
+    },
+    {
+      "name": "legal_holds",
+      "columns": [
+        { "name": "customer_id", "type": "text" },
+        { "name": "case_ref", "type": "text" },
+        { "name": "placed_by", "type": "text", "nullable": true },
+        { "name": "active", "type": "boolean" },
+        { "name": "released_at", "type": "timestamp_iso", "nullable": true },
+        { "name": "released_by", "type": "text", "nullable": true }
+      ],
+      "indexes": [{ "columns": ["customer_id", "active"] }, { "columns": ["active"] }]
+    },
+    {
+      "name": "privacy_ledger",
+      "columns": [
+        { "name": "kind", "type": "text" },
+        { "name": "customer_id", "type": "text", "nullable": true },
+        { "name": "request_id", "type": "text", "nullable": true },
+        { "name": "actor", "type": "text", "nullable": true },
+        { "name": "occurred_at", "type": "timestamp_iso" },
+        { "name": "details", "type": "json" }
+      ],
+      "indexes": [
+        { "columns": ["customer_id", "occurred_at"] },
+        { "columns": ["kind", "occurred_at"] },
+        { "columns": ["request_id"] },
+        { "columns": ["occurred_at"] }
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/privacy/erasure-requests",
+      "handler": "requestErasure",
+      "policy": "privacy:erase",
+      "idempotency": "required"
+    },
+    {
+      "method": "GET",
+      "path": "/privacy/erasure-requests",
+      "handler": "listErasureRequests",
+      "policy": "privacy:read"
+    },
+    {
+      "method": "GET",
+      "path": "/privacy/erasure-requests/:id",
+      "handler": "getErasureRequest",
+      "policy": "privacy:read"
+    },
+    {
+      "method": "POST",
+      "path": "/privacy/erasure-requests/:id/retry",
+      "handler": "retryErasure",
+      "policy": "privacy:erase",
+      "idempotency": "optional"
+    }
+  ]
+}
