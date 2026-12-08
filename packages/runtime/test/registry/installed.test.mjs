@@ -160,6 +160,8 @@ test('restart recommended after many in-process upgrades', async (t) => {
   const listed = await (await h.call('GET', '/api/registry/installed', { token: admin.token })).json();
   assert.equal(listed.restart.recommended, true);
   assert.ok(listed.restart.reasons.length > 0);
+  assert.equal(typeof listed.restart.old_versions, 'number');
+  assert.ok(listed.restart.old_versions >= RESTART_NOTICE_AFTER);
 });
 
 test('child upgrades do not raise restart recommended', {

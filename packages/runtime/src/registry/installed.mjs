@@ -120,6 +120,20 @@ export function createInstalledList(deps) {
               at: row.revoked_at,
             };
       const upgrade = detached ? null : await newestUpgrade(row);
+      const manifest =
+        typeof api?.manifestOf === 'function'
+          ? api.manifestOf(row.plugin)
+          : typeof loader?.manifestOf === 'function'
+            ? loader.manifestOf(row.plugin)
+            : null;
+      const capabilities = [...(manifest?.capabilities ?? view?.capabilities ?? [])];
+      const network = manifest?.network?.domains ?? manifest?.network_domains ?? [];
+      const payment = manifest?.payment_origins ?? { script: [], frame: [], connect: [] };
+      const dependencies = (manifest?.dependencies ?? []).map((dep) => ({
+        name: dep.plugin ?? dep.name,
+        range: dep.range ?? dep.version,
+        state: 'installed',
+      }));
       plugins.push({
         name: row.plugin,
         version: row.version,
@@ -133,17 +147,43 @@ export function createInstalledList(deps) {
         runs_as: runsAs,
         revoked,
         sdk_ok: view?.sdk_ok !== false,
+        reason: view?.reason ?? null,
+        required: view?.required === true || manifest?.required === true,
         dependents,
         upgrade,
+        capabilities,
+        license: manifest?.license ?? null,
+        summary: null,
+        network_domains: [...network],
+        payment_origins: {
+          script: [...(payment.script ?? [])],
+          frame: [...(payment.frame ?? [])],
+          connect: [...(payment.connect ?? [])],
+        },
+        dependencies,
+        installed_at: row.installed_at ?? null,
+        installed_by: row.installed_by ?? null,
+        repository: manifest?.source?.repository ?? null,
+        has_settings: Array.isArray(manifest?.settings) && manifest.settings.length > 0,
       });
     }
 
     plugins.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const loadsAfterBoot =
+      typeof coreStatus.loadsAfterBoot === 'number'
+        ? coreStatus.loadsAfterBoot
+        : Number(coreStatus.loads ?? 0) > 0 && typeof coreStatus.bootLoads === 'number'
+          ? Math.max(0, Number(coreStatus.loads) - Number(coreStatus.bootLoads))
+          : 0;
+    // Old versions still in memory: in-process loads beyond boot. Child loads never raise this count.
+    const oldVersions = Math.max(0, Math.trunc(loadsAfterBoot));
+
     return {
       plugins,
       restart: {
         recommended: coreStatus.restartRecommended === true,
         reasons: coreStatus.reasons ?? [],
+        old_versions: oldVersions,
       },
     };
   }

@@ -43,7 +43,7 @@ Code folders and the `plugin_installs` row stay (still marked detached). A later
 
 ## Installed list
 
-`GET /api/registry/installed` (permission `system:read`) returns each installed plugin with version, source, trust, state, detach mark, revoke info, dependents, an optional upgrade hint and `runs_as` (`process` or `child`). The same answer includes `restart.recommended` and `reasons` from the loader.
+`GET /api/registry/installed` (permission `system:read`) returns each installed plugin with version, source, trust, state, detach mark, revoke info, dependents, an optional upgrade hint and `runs_as` (`process` or `child`). The same answer includes `restart.recommended`, `reasons`, and `old_versions` (in-process loads beyond boot; child loads never count) from the loader.
 
 ## Audit entries
 
