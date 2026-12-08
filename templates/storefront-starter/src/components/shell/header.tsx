@@ -5,11 +5,11 @@ export type NavLink = { href: string; label: string };
 export function Header({
   storeName,
   links,
-  cartCount = 0,
+  cartCount = null,
 }: {
   storeName: string;
   links: NavLink[];
-  cartCount?: number;
+  cartCount?: number | null;
 }) {
   const primary = links.slice(0, 5);
   const nav = (
@@ -19,9 +19,11 @@ export function Header({
           {link.label}
         </a>
       ))}
-      <a href="/products">{COPY.allProducts}</a>
+      <a href="/shop">{COPY.allProducts}</a>
     </>
   );
+  const cartLabel = cartCount === null || cartCount === undefined ? COPY.cart : `${COPY.cart}, ${cartCount} items`;
+  const cartText = cartCount === null || cartCount === undefined ? COPY.cart : `${COPY.cart} (${cartCount})`;
   return (
     <header className="site-header">
       <div className="wrap site-header__inner">
@@ -44,8 +46,8 @@ export function Header({
             </form>
           </search>
           <a href="/account">{COPY.account}</a>
-          <a href="/cart" aria-label={`${COPY.cart}, ${cartCount} items`}>
-            {COPY.cart} ({cartCount})
+          <a href="/cart" aria-label={cartLabel}>
+            {cartText}
           </a>
           <details className="site-header__menu">
             <summary>{COPY.menu}</summary>

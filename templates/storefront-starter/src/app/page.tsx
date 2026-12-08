@@ -27,10 +27,16 @@ export default async function HomePage() {
             </a>
           )}
         </div>
-        {heroImage === undefined ? (
+        {heroImage === undefined || imageUrl(env.apiUrl, heroImage) === null ? (
           <div className="hero-ground">{firstCollection?.name ?? env.name}</div>
         ) : (
-          <img src={imageUrl(env.apiUrl, heroImage)} alt="" width={960} height={720} fetchPriority="high" />
+          <img
+            src={imageUrl(env.apiUrl, heroImage) ?? undefined}
+            alt=""
+            width={960}
+            height={720}
+            fetchPriority="high"
+          />
         )}
       </section>
 

@@ -1,0 +1,65 @@
+export const copy = {
+  heading: (count: number) => (count === 1 ? 'Your cart (1 item)' : `Your cart (${count} items)`),
+  emptyHeading: 'Your cart is empty.',
+  emptyBody: 'Add something you like and it will appear here.',
+  continueShopping: 'Continue shopping',
+  added: 'Added to your cart.',
+  viewCart: 'View cart',
+  addFailed: (reason: string) => `We could not add this to your cart. ${reason} Try again.`,
+  errors: {
+    rate_limited: 'Too many requests. Wait a moment.',
+    not_found: 'That item is no longer available.',
+    unavailable: 'The store is busy.',
+    network: 'We could not reach the store.',
+    bad_input: 'Check the quantity.',
+    unknown: 'Something went wrong.',
+  },
+  notices: (key: string, reason?: string) => {
+    const map: Record<string, string> = {
+      updated: 'Your cart was updated.',
+      removed: 'Item removed.',
+      code_applied: 'Discount code applied.',
+      code_removed: 'Discount code removed.',
+      quantity_failed: 'We could not change that quantity.',
+      code_invalid: 'That discount code is not valid.',
+      failed: 'Something went wrong. Try again.',
+      merged: 'Your guest cart was merged with your account cart.',
+    };
+    if (key === 'code_refused') {
+      const reasons: Record<string, string> = {
+        expired: 'That discount has ended.',
+        not_started: 'That discount has not started yet.',
+        minimum: 'Your cart does not meet the minimum for that code.',
+        does_not_apply: 'That code does not apply to these items.',
+        used_up: 'That code has been used up.',
+        sign_in: 'Sign in to use that code.',
+        already_used: 'You have already used that code.',
+        invalid: 'That discount code is not valid.',
+        not_found: 'That discount code is not valid.',
+        rate_limited: 'Too many requests. Wait a moment.',
+        unavailable: 'The store is busy.',
+        network: 'We could not reach the store.',
+        bad_input: 'Check the code and try again.',
+        unknown: 'Something went wrong.',
+      };
+      return reasons[reason ?? ''] ?? 'That discount code could not be applied.';
+    }
+    return map[key] ?? '';
+  },
+  discountCode: 'Discount code',
+  apply: 'Apply',
+  removeCode: 'Remove discount code',
+  orderSummary: 'Order summary',
+  subtotal: 'Subtotal',
+  shipping: 'Shipping',
+  tax: 'Tax',
+  total: 'Total',
+  calculatedAtCheckout: 'Calculated at checkout',
+  goToCheckout: 'Go to checkout',
+  quantityFor: (title: string) => `Quantity for ${title}`,
+  decrease: 'Decrease quantity',
+  increase: 'Increase quantity',
+  update: 'Update',
+  removeItem: (title: string) => `Remove ${title}`,
+  noScriptStepper: 'Quantity buttons need JavaScript. You can still type a quantity and press Update.',
+} as const;

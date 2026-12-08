@@ -4,10 +4,12 @@ import type { ReactNode } from 'react';
 import { Footer } from '../components/shell/footer.tsx';
 import { Header, type NavLink } from '../components/shell/header.tsx';
 import { COPY } from '../copy/common.ts';
+import { loadCart } from '../lib/cart.ts';
 import { isTheme } from '../lib/redirect.ts';
 import { store } from '../lib/store.ts';
 import '../styles/tokens.css';
 import '../styles/base.css';
+import '../styles/shop.css';
 
 export function generateMetadata(): Metadata {
   const { env } = store();
@@ -58,18 +60,33 @@ async function footerData() {
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Reading headers forces per-request rendering so the framework can attach the nonce.
   await headers();
-  const { env } = store();
-  const chosen = (await cookies()).get('theme')?.value;
+  const { env, client } = store();
+  const jar = await cookies();
+  const chosen = jar.get('theme')?.value;
   const theme = isTheme(chosen) ? chosen : 'system';
   const links = await navLinks();
   const { regions, policy } = await footerData();
+  let cartCount: number | null = null;
+  try {
+    const cart = await loadCart({
+      client,
+      cookies: jar,
+      siteUrl: env.siteUrl,
+      currency: env.currency,
+    });
+    if (cart !== null) {
+      cartCount = cart.lines.reduce((sum, line) => sum + line.quantity, 0);
+    }
+  } catch {
+    cartCount = null;
+  }
   return (
     <html lang="en" data-surface="storefront" data-theme={isTheme(chosen) && chosen !== 'system' ? chosen : undefined}>
       <body>
         <a className="skip-link" href="#main">
           {COPY.skip}
         </a>
-        <Header storeName={env.name} links={links} cartCount={0} />
+        <Header storeName={env.name} links={links} cartCount={cartCount} />
         <main id="main" className="site-main">
           <div className="wrap">{children}</div>
         </main>

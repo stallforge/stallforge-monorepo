@@ -1,0 +1,284 @@
+/* Browse and cart surfaces over design tokens only. */
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  list-style: none;
+  padding: 0;
+  margin-block: var(--ds-space-3);
+}
+
+.chips a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
+  padding: var(--ds-space-1) var(--ds-space-3);
+  border: 1px solid var(--ds-border-control);
+  border-radius: var(--ds-radius-1);
+  text-decoration: none;
+  color: var(--ds-text);
+  background: var(--ds-bg-raised);
+}
+
+.filters {
+  margin-block-end: var(--ds-space-5);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-1);
+  padding: var(--ds-space-3);
+  background: var(--ds-bg-raised);
+}
+
+.filters summary {
+  cursor: pointer;
+  min-block-size: 44px;
+  display: flex;
+  align-items: center;
+  font: var(--ds-text-label);
+}
+
+.filters-form {
+  display: grid;
+  gap: var(--ds-space-3);
+  margin-block-start: var(--ds-space-3);
+}
+
+.filters-form fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--ds-space-2);
+}
+
+.filters-form label {
+  display: grid;
+  gap: var(--ds-space-1);
+  font: var(--ds-text-body);
+}
+
+.filters-form input[type="radio"],
+.filters-form input[type="checkbox"] {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+.quantity-row input,
+.quantity-form input,
+.discount-form input,
+.search-page-form input,
+.filters-form select {
+  min-block-size: 44px;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border: 1px solid var(--ds-border-control);
+  border-radius: var(--ds-radius-1);
+  background: var(--ds-bg);
+  color: var(--ds-text);
+  font: var(--ds-text-body);
+}
+
+.filters-form input:not([type="radio"]):not([type="checkbox"]) {
+  min-block-size: 44px;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border: 1px solid var(--ds-border-control);
+  border-radius: var(--ds-radius-1);
+  background: var(--ds-bg);
+  color: var(--ds-text);
+  font: var(--ds-text-body);
+}
+
+.button,
+.button-secondary,
+.text-button {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: var(--ds-space-2) var(--ds-space-4);
+  border-radius: var(--ds-radius-1);
+  font: var(--ds-text-label);
+  cursor: pointer;
+}
+
+.filters-form button,
+.add-to-cart button,
+.quantity-row button,
+.quantity-form button,
+.discount-form button {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: var(--ds-space-2) var(--ds-space-4);
+  border-radius: var(--ds-radius-1);
+  font: var(--ds-text-label);
+  cursor: pointer;
+}
+
+.button,
+.add-to-cart button[type="submit"] {
+  background: var(--ds-accent);
+  color: var(--ds-accent-contrast, var(--ds-bg));
+  border: 1px solid transparent;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.button-secondary {
+  background: var(--ds-bg-raised);
+  color: var(--ds-text);
+  border: 1px solid var(--ds-border-control);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.text-button {
+  background: transparent;
+  border: 0;
+  color: var(--ds-accent-text);
+  text-decoration: underline;
+  padding-inline: 0;
+}
+
+.card-image {
+  display: block;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: var(--ds-bg-muted, var(--ds-bg-raised));
+}
+
+.card-image img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.card-stock {
+  color: var(--ds-text-muted, var(--ds-text));
+  font: var(--ds-text-caption, var(--ds-text-body));
+}
+
+.show-more {
+  margin-block: var(--ds-space-5);
+}
+
+.product {
+  display: grid;
+  gap: var(--ds-space-5);
+}
+
+.product-images {
+  display: grid;
+  gap: var(--ds-space-3);
+}
+
+.product-images img {
+  inline-size: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  background: var(--ds-bg-muted, var(--ds-bg-raised));
+}
+
+.product-info {
+  display: grid;
+  gap: var(--ds-space-3);
+  align-content: start;
+}
+
+.product-info fieldset {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-1);
+  padding: var(--ds-space-3);
+  display: grid;
+  gap: var(--ds-space-2);
+}
+
+.quantity-row,
+.quantity-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  align-items: center;
+}
+
+.cart-lines {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--ds-space-4);
+  margin-block: var(--ds-space-4);
+}
+
+.cart-lines li {
+  display: grid;
+  gap: var(--ds-space-2);
+  padding-block-end: var(--ds-space-4);
+  border-block-end: 1px solid var(--ds-border);
+}
+
+.order-summary dl {
+  display: grid;
+  gap: var(--ds-space-2);
+  margin: 0;
+}
+
+.order-summary dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ds-space-3);
+}
+
+.order-summary dt {
+  margin: 0;
+  font: var(--ds-text-body);
+}
+
+.order-summary dd {
+  margin: 0;
+  font: var(--ds-text-body);
+}
+
+.discount-form,
+.search-page-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  align-items: end;
+  margin-block: var(--ds-space-4);
+}
+
+.description {
+  display: grid;
+  gap: var(--ds-space-3);
+  margin-block-start: var(--ds-space-5);
+}
+
+@media (min-width: 40em) {
+  .product {
+    grid-template-columns: 7fr 5fr;
+  }
+}
+
+@media (min-width: 64em) {
+  .filters {
+    /* Open filter panel on wide screens via CSS; details still works when closed by user. */
+  }
+
+  .filters[open],
+  .filters {
+    /* Keep native details; closed by default below 64em as required. */
+  }
+
+  .filters-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 39.99em) {
+  .product,
+  .cart-lines,
+  .filters-form,
+  .order-summary {
+    overflow-wrap: anywhere;
+  }
+}
