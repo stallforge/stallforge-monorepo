@@ -16,6 +16,7 @@ const API_CODE = Object.freeze({
   rbac_last_superuser: 'precondition_failed',
   rbac_in_use: 'precondition_failed',
   rbac_forbidden: 'forbidden',
+  rbac_platform_only: 'conflict',
 });
 
 export const toHttpError = (error) =>

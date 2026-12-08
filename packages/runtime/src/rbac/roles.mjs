@@ -1,6 +1,7 @@
 // Roles: named sets of allow-only policies. The superuser role is seeded, flagged as a system role and never changes.
 import { newId, nowIso } from '../store/normalize.mjs';
 import { RbacError } from './errors.mjs';
+import { platformOnlyIn } from './platform-only.mjs';
 import { parsePolicy, SUPERUSER_ROLE } from './policy.mjs';
 
 const NAME = /^[a-z][a-z0-9_-]{1,63}$/;
@@ -96,6 +97,28 @@ export function createRoles({ audit, bump, clock = () => new Date() }) {
     const wanted = policies === undefined ? role.policies : cleanPolicies(policies);
     const added = wanted.filter((policy) => !role.policies.includes(policy));
     const removed = role.policies.filter((policy) => !wanted.includes(policy));
+    const addedPlatform = platformOnlyIn(added);
+    if (addedPlatform.length > 0) {
+      const nonPlatform = await tx.get(
+        `SELECT COUNT(*) AS n FROM assignments WHERE role_id = ? AND scope_key != 'platform'`,
+        [id],
+      );
+      if (Number(nonPlatform.n) > 0) {
+        const named = addedPlatform.join(', ');
+        const denial = {
+          actor: who(actor),
+          action: 'role.update',
+          target: `role:${id}`,
+          outcome: 'denied',
+          details: { policies: addedPlatform, reason: 'platform_only' },
+          requestId,
+        };
+        setImmediate(() => {
+          audit.recordNow(denial).catch(() => {});
+        });
+        throw new RbacError('rbac_platform_only', `cannot add ${named} while the role has tenant or store assignments`);
+      }
+    }
     await tx.run('UPDATE roles SET name = ?, description = ?, updated_at = ? WHERE id = ?', [
       next.name,
       next.description,

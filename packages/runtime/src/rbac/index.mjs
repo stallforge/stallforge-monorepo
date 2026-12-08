@@ -9,6 +9,7 @@ import { createPolicies } from './policies.mjs';
 import { createResolver } from './resolver.mjs';
 import { createRoles } from './roles.mjs';
 
+export { findPlatformOnlyViolations, PLATFORM_ONLY, platformOnlyIn } from './platform-only.mjs';
 export { CUSTOMER_ACTOR_TYPE, createCustomerSessions };
 
 export function createRbac({ store, audit, cache, clock = () => new Date(), ttlSeconds = 300, bufferOptions = {} }) {

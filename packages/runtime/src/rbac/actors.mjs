@@ -1,6 +1,7 @@
 // Actors (staff, team, api-key, partner), their role assignments and the last-superuser guard.
 import { newId, nowIso } from '../store/normalize.mjs';
 import { RbacError } from './errors.mjs';
+import { platformOnlyIn } from './platform-only.mjs';
 import { SUPERUSER_ROLE, scopeKeyOf } from './policy.mjs';
 
 const TYPES = ['staff', 'team', 'api-key', 'partner'];
@@ -140,6 +141,26 @@ export function createActors({ audit, bump, clock = () => new Date() }) {
       if (target.type !== 'staff' || tenantId !== null || storeId !== null)
         throw invalid('The superuser role can only be given to a staff actor at platform scope.');
       if (narrow !== null) throw invalid('The superuser role cannot be narrowed.');
+    }
+    const policies = (await tx.all('SELECT policy FROM role_policies WHERE role_id = ? ORDER BY policy', [roleId])).map(
+      (row) => row.policy,
+    );
+    const platformOnly = platformOnlyIn(policies);
+    if (platformOnly.length > 0 && (tenantId !== null || storeId !== null)) {
+      const named = platformOnly.join(', ');
+      // Record after the surrounding transaction rolls back; recordNow cannot nest.
+      const denial = {
+        actor: who(actor),
+        action: 'assignment.create',
+        target: `actor:${actorId}`,
+        outcome: 'denied',
+        details: { role_id: roleId, policies: platformOnly, reason: 'platform_only' },
+        requestId,
+      };
+      setImmediate(() => {
+        audit.recordNow(denial).catch(() => {});
+      });
+      throw new RbacError('rbac_platform_only', `the policies ${named} may only be assigned at platform scope`);
     }
     const scopeKey = scopeKeyOf(tenantId, storeId);
     if (
