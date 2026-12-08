@@ -278,6 +278,10 @@ test('the policy registry records owners, is idempotent for one owner, and refus
         bad,
       );
     assert.ok((await t.policies.list(t.store, { owner: 'core' })).some((row) => row.policy === 'metrics:read'));
+    const coreNames = new Set((await t.policies.list(t.store, { owner: 'core' })).map((row) => row.policy));
+    for (const name of ['audit:read', 'job:read', 'screen:read', 'screen:write', 'security:write']) {
+      assert.ok(coreNames.has(name), name);
+    }
   } finally {
     await t.close();
   }
