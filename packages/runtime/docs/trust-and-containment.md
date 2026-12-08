@@ -7,7 +7,7 @@ This document states what the runtime trusts, what the in-process guard can and 
 Plugins declare a trust level in the plugin list.
 
 - **official or reviewed** plugins run in-process with the kernel.
-- **unreviewed** is refused in this build. The child-process path for unreviewed plugins is not built and needs a newer Node; until that path exists, only official or reviewed plugins load.
+- **unreviewed** plugins load only when the instance setting `plugins.allow_unreviewed` is on and the process runs on Node 25 or later. When either condition fails the loader refuses with `unreviewed_setting_off` or `unreviewed_node_too_old`. The child process is a guardrail, not a sandbox.
 - The **database provider** is always official and in-process (tier 0). A database plugin with any other trust level is refused before its bundle is imported. The official database plugin that ships in the image is hash-pinned by the image build (`image-plugins.json`); there is no signature check until a registry exists. A mismatched pin refuses the load before the bundle is imported.
 
 ## Bundle scan

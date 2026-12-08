@@ -24,5 +24,5 @@ test('the generated template names every setting, gives secrets no value and car
   assert.ok(text.includes(`#${envName('PORT')}=3000`));
   assert.match(text, new RegExp(`# ${envName('MASTER_KEY')} \\(secret; or ${envName('MASTER_KEY')}_FILE\\)`));
   assert.ok(!new RegExp(`${envName('MASTER_KEY')}=`).test(text));
-  assert.ok(text.includes(envName('ALLOW_UNREVIEWED_PLUGINS')));
+  assert.ok(!text.includes(envName('ALLOW_UNREVIEWED_PLUGINS')));
 });

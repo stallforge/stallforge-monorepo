@@ -10,7 +10,9 @@ test('versions compare by number and the floor reports the child-process path as
   );
   const floor = assessNode({ version: NODE_FLOOR, bun: null });
   assert.deepEqual([floor.supported, floor.disabled.map((item) => item.feature)], [true, ['child-process-plugins']]);
-  assert.match(floor.disabled[0].reason, /25\.0\.0/);
+  assert.match(floor.disabled[0].reason, /25\.0\.0|Node 25/);
+  assert.match(floor.disabled[0].reason, /permission model|network access denied/);
+  assert.match(floor.disabled[0].reason, /official and reviewed/);
   assert.deepEqual(assessNode({ version: '26.13.0', bun: null }).disabled, []);
 });
 

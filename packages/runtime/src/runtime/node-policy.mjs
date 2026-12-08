@@ -21,7 +21,7 @@ export function assessNode({ version = process.versions.node, bun = process.vers
   if (compareVersions(version, CHILD_PROCESS_MIN) < 0) {
     disabled.push({
       feature: 'child-process-plugins',
-      reason: `the unreviewed-plugin path needs Node ${CHILD_PROCESS_MIN} or later for the network permission flag; this is ${version}`,
+      reason: `unreviewed plugins are refused on this Node because the child process runs under the Node permission model with network access denied, which needs Node ${CHILD_PROCESS_MIN} or later; run the image on Node 26 to use them; official and reviewed plugins run in-process and are not affected`,
     });
   }
   const lts = major % 2 === 0;

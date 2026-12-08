@@ -4,9 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { createUnreviewedGate } from '../../src/child/gate.mjs';
 import { envName } from '../../src/config/index.mjs';
 import { checkClock, formatReport, runDoctor } from '../../src/ops/doctor.mjs';
-import { openSystemStore } from '../../src/store/index.mjs';
+import { assessNode } from '../../src/runtime/node-policy.mjs';
+import { createSettings } from '../../src/settings/settings.mjs';
+import { openSystemStore, prepareSystemStore } from '../../src/store/index.mjs';
 import { boot, tempDir } from '../kernel/helpers.mjs';
 import { writePlugin } from '../loader/helpers.mjs';
 
@@ -19,19 +22,19 @@ const envFor = (dir, extra = {}) => ({ [envName('DATA_DIR')]: dir, ...extra });
 const status = (report, id) => report.checks.find((item) => item.id === id)?.status;
 const message = (report, id) => report.checks.find((item) => item.id === id)?.message ?? '';
 
-test('a data folder written by a real kernel passes; the report names the Node version and the disabled path', async (t) => {
+test('a data folder written by a real kernel passes; the report names the Node version', async (t) => {
   const h = await boot(t);
   const report = await runDoctor({ env: envFor(h.dir), imageDir: null });
   assert.equal(report.exitCode, 0, formatReport(report));
   assert.equal(report.node.version, process.versions.node);
-  assert.ok(report.disabled.some((item) => item.feature.includes('child-process')));
+  assert.equal(report.disabled.length, 0);
   const text = formatReport(report);
-  assert.ok(
-    text.includes(`${report.node.runtime} ${process.versions.node}`) && text.includes('disabled: child-process'),
-  );
+  assert.ok(text.includes(`${report.node.runtime} ${process.versions.node}`));
+  assert.doesNotMatch(text, /process transport is not built/);
   assert.equal(status(report, 'migrations'), 'ok');
   assert.equal(status(report, 'boot-record'), 'ok');
   assert.equal(status(report, 'master-key'), 'ok');
+  assert.equal(status(report, 'unreviewed-plugins'), 'ok');
 });
 
 test('a folder with no store yet passes with a note, and a bad setting fails with exit code 2 naming the variable', async (t) => {
@@ -94,16 +97,59 @@ test('an unwritable data folder fails', { skip: skipPerm }, async (t) => {
   }
 });
 
-test('the unreviewed-plugins setting makes doctor fail and false does not', async (t) => {
+test('doctor explains the unreviewed path on Node 24 and reports the settings-table state on this Node', async (t) => {
   const dir = tempDir(t);
-  const on = await runDoctor({ env: envFor(dir, { [envName('ALLOW_UNREVIEWED_PLUGINS')]: 'true' }), imageDir: null });
-  assert.equal(status(on, 'allow-unreviewed-plugins'), 'fail');
-  assert.equal(on.exitCode, 1);
-  assert.equal(
-    (await runDoctor({ env: envFor(dir, { [envName('ALLOW_UNREVIEWED_PLUGINS')]: 'false' }), imageDir: null }))
-      .exitCode,
-    0,
-  );
+  const node24 = assessNode({ version: '24.15.0', bun: null });
+  const stubAudit = { record: async () => {}, recordNow: async () => {} };
+  const writeSetting = async (enabled) => {
+    const { store } = await prepareSystemStore({ dataDir: dir });
+    try {
+      const gate = createUnreviewedGate({
+        store,
+        settings: createSettings({ audit: stubAudit, vault: null }),
+      });
+      await store.transaction((tx) => gate.write(tx, { enabled, actor: { type: 'system' }, requestId: 'doctor' }));
+    } finally {
+      await store.close();
+    }
+  };
+  const writeList = (entries) => {
+    fs.mkdirSync(path.join(dir, 'plugins'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'plugins.json'), JSON.stringify(entries));
+  };
+
+  const empty24 = await runDoctor({ env: envFor(dir), node: node24, imageDir: null });
+  assert.equal(status(empty24, 'unreviewed-plugins'), 'ok');
+  assert.match(message(empty24, 'unreviewed-plugins'), /Node 24\.15\.0/);
+  assert.ok(empty24.disabled.some((item) => item.feature.includes('child-process')));
+  assert.match(formatReport(empty24), /disabled: child-process/);
+  assert.doesNotMatch(formatReport(empty24), /process transport is not built/);
+
+  const imageDir = tempDir(t);
+  writePlugin(imageDir, 'wild', { manifest: { type: 'example', capabilities: [] } });
+  const wildEntry = [{ name: 'wild', dir: path.join(imageDir, 'wild'), enabled: true, trust: 'unreviewed' }];
+  writeList(wildEntry);
+  const listed24 = await runDoctor({ env: envFor(dir), node: node24, imageDir });
+  assert.equal(status(listed24, 'unreviewed-plugins'), 'fail');
+  assert.match(message(listed24, 'unreviewed-plugins'), /wild/);
+  assert.equal(listed24.exitCode, 1);
+
+  writeList([]);
+  await writeSetting(true);
+  const settingOnEmpty24 = await runDoctor({ env: envFor(dir), node: node24, imageDir: null });
+  assert.equal(status(settingOnEmpty24, 'unreviewed-plugins'), 'warn');
+  assert.match(message(settingOnEmpty24, 'unreviewed-plugins'), /setting is on and has no effect/);
+
+  const onThisNode = await runDoctor({ env: envFor(dir), imageDir: null });
+  assert.equal(status(onThisNode, 'unreviewed-plugins'), 'ok');
+  assert.match(message(onThisNode, 'unreviewed-plugins'), /allowed/);
+  assert.equal(onThisNode.disabled.length, 0);
+
+  writeList(wildEntry);
+  await writeSetting(false);
+  const warnListed = await runDoctor({ env: envFor(dir), imageDir });
+  assert.equal(status(warnListed, 'unreviewed-plugins'), 'warn');
+  assert.match(message(warnListed, 'unreviewed-plugins'), /wild/);
 });
 
 test('the clock check reads the two clocks: agreement is ok, a wall clock step fails', async () => {

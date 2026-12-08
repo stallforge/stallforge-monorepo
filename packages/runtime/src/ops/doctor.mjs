@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SDK_VERSION } from '#sdk';
 import { cookieModeFor } from '../auth/cookies.mjs';
+import { childPathStatus, createUnreviewedGate } from '../child/gate.mjs';
 import { ConfigError, loadConfig } from '../config/index.mjs';
 import { createBootCall } from '../database/boot-call.mjs';
 import { peekBoot } from '../database/boot-decision.mjs';
@@ -16,12 +17,10 @@ import { EXIT } from '../runtime/exit-codes.mjs';
 import { assessNode } from '../runtime/node-policy.mjs';
 import { resolveKeyring } from '../secrets/keyring.mjs';
 import { createVault } from '../secrets/vault.mjs';
+import { createSettings } from '../settings/settings.mjs';
 import { openConnection, readConnection } from '../store/boot-connection.mjs';
 import { checksumOf, loadCoreMigrations, openSystemStore, readBootRecord } from '../store/index.mjs';
 
-export const CHILD_PROCESS_FEATURE = 'child-process plugin path';
-export const CHILD_PROCESS_REASON =
-  'unavailable in this version: the process transport is not built, so unreviewed plugins are refused (a later version also needs Node 25 or later)';
 const line = (id, status, message) => ({ id, status, message });
 /** @param {unknown} error */
 const reasonOf = (error) => {
@@ -326,6 +325,54 @@ export async function checkDatabasePostgres(config, store, out, { imageDir = nul
   }
 }
 
+async function checkUnreviewedPlugins({ node, store, config, imageDir }) {
+  let allowed = false;
+  try {
+    if (store !== null) {
+      const gate = createUnreviewedGate({
+        store,
+        settings: createSettings({ audit: null, vault: null }),
+        version: node.version,
+      });
+      allowed = (await gate.status()).setting_on;
+    }
+  } catch (error) {
+    return line(
+      'unreviewed-plugins',
+      'warn',
+      `the instance setting for unreviewed plugins could not be read: ${reasonOf(error)}`,
+    );
+  }
+  const listed = readPluginList(config.paths.pluginList, { pluginsDir: config.paths.plugins, imageDir });
+  const unreviewed = listed.entries
+    .filter((entry) => entry.trust === 'unreviewed' && entry.enabled)
+    .map((entry) => entry.name);
+  const status = childPathStatus({ version: node.version, allowed });
+  if (status.reason === 'node_too_old') {
+    const why = `unreviewed plugins are refused on Node ${node.version}: the child process runs with network access denied by the Node permission model, which needs Node ${status.node_min} or later. Run the image on Node 26 to use them; official and reviewed plugins are not affected`;
+    if (unreviewed.length > 0)
+      return line('unreviewed-plugins', 'fail', `${why}. These listed plugins cannot load: ${unreviewed.join(', ')}`);
+    return line(
+      'unreviewed-plugins',
+      allowed ? 'warn' : 'ok',
+      allowed ? `${why}. The setting is on and has no effect` : why,
+    );
+  }
+  if (!status.setting_on)
+    return line(
+      'unreviewed-plugins',
+      unreviewed.length > 0 ? 'warn' : 'ok',
+      unreviewed.length > 0
+        ? `the setting is off, so these listed plugins are refused at start: ${unreviewed.join(', ')}`
+        : 'unreviewed plugins are off (the instance setting is off)',
+    );
+  return line(
+    'unreviewed-plugins',
+    'ok',
+    `unreviewed plugins are allowed on Node ${node.version}${unreviewed.length > 0 ? `; listed: ${unreviewed.join(', ')}` : ''}`,
+  );
+}
+
 async function checkPlugins(config, store, imageDir, out) {
   const listed = readPluginList(config.paths.pluginList, { pluginsDir: config.paths.plugins, imageDir });
   if (listed.fatal) {
@@ -337,8 +384,8 @@ async function checkPlugins(config, store, imageDir, out) {
   if (enabled.length === 0) out.push(line('plugins', 'ok', 'no plugin is listed and enabled'));
   for (const entry of enabled) {
     try {
-      if (entry.trust === 'unreviewed')
-        throw new Error(`plugin ${entry.name}: trust unreviewed is refused in this version`);
+      // Unreviewed plugins are reported by checkUnreviewedPlugins; skip them here.
+      if (entry.trust === 'unreviewed') continue;
       const { manifest, manifestBytes } = readManifest(entry);
       checkSdkRange(entry, manifest, SDK_VERSION);
       const { source } = readBundle(entry, manifest, manifestBytes);
@@ -413,8 +460,6 @@ export async function runDoctor({
 } = {}) {
   const checks = [];
   const disabled = [...node.disabled];
-  if (!disabled.some((item) => item.feature.includes('child-process')))
-    disabled.push({ feature: CHILD_PROCESS_FEATURE, reason: CHILD_PROCESS_REASON });
   checks.push(
     line(
       'node',
@@ -449,14 +494,6 @@ export async function runDoctor({
     );
     return finish();
   }
-  if (config.allowUnreviewedPlugins)
-    checks.push(
-      line(
-        'allow-unreviewed-plugins',
-        'fail',
-        'the setting is true but the child-process path does not exist in this version; unreviewed plugins are refused whatever the value',
-      ),
-    );
   checks.push(checkDataDir(config.paths));
   let store = /** @type {any} */ (null);
   if (!fs.existsSync(config.paths.systemDb)) {
@@ -474,6 +511,7 @@ export async function runDoctor({
       store = null;
     }
   }
+  checks.push(await checkUnreviewedPlugins({ node, store, config, imageDir }));
   try {
     await checkKey(config, store, checks);
     await checkDatabaseTls(config, store, checks);

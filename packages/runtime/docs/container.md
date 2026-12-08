@@ -31,4 +31,4 @@ Official plugins that ship inside the image are listed in `image-plugins.json` a
 
 ## Limits
 
-Plugins run in the server process; the scan and the guard are a guardrail, not a sandbox. The child-process path for unreviewed plugins does not exist in this version; `doctor` reports it as unavailable.
+Plugins run in the server process; the scan and the guard are a guardrail, not a sandbox. The child-process path for unreviewed plugins needs Node 25 or later; the image ships Node 26, and `doctor` reports whether the path is available.
