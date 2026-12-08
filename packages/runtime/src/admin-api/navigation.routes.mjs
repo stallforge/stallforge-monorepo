@@ -1,13 +1,11 @@
 // Navigation built from core entries and live plugin manifests, filtered by the caller's grants.
-import { createRequire } from 'node:module';
+import EXTENSION_POINTS from '#contracts/extension-points.json' with { type: 'json' };
 import { guarded } from '../http/admin-support.mjs';
 import { defineRoute, STAGES } from '../http/route.mjs';
 import { collectContributions } from './nav/contributions.mjs';
 import { CORE_NAV, EMPTY_CONTRIBUTIONS, GROUP_ORDER } from './nav/core-nav.mjs';
 
 const afterSetup = STAGES.filter((stage) => stage !== 'setup');
-const require = createRequire(import.meta.url);
-const EXTENSION_POINTS = require('@stallforge/contracts/extension-points.json');
 const POINT_MAP = new Map((EXTENSION_POINTS.points ?? []).map((point) => [point.id, point]));
 
 function viewItem(entry, extras = {}) {

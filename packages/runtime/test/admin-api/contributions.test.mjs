@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import test from 'node:test';
+import EXTENSION_POINTS from '#contracts/extension-points.json' with { type: 'json' };
 import { collectContributions } from '../../src/admin-api/nav/contributions.mjs';
 
-const require = createRequire(import.meta.url);
-const EXTENSION_POINTS = require('@stallforge/contracts/extension-points.json');
 const POINT_MAP = new Map((EXTENSION_POINTS.points ?? []).map((point) => [point.id, point]));
 
 test('unknown attach_to and missing permission are skipped and logged', async () => {

@@ -39,5 +39,6 @@ export const SETTINGS = Object.freeze(
     { key: 'cachePollMs', name: 'CACHE_POLL_MS', kind: 'int', min: 0, max: 60_000, default: 1000 },
     { key: 'adminServe', name: 'ADMIN_SERVE', kind: 'bool', default: true },
     { key: 'adminDir', name: 'ADMIN_DIR', kind: 'path', default: null },
+    { key: 'adminOrigins', name: 'ADMIN_ORIGINS', kind: 'origins', default: Object.freeze([]) },
   ].map((entry) => Object.freeze(entry)),
 );

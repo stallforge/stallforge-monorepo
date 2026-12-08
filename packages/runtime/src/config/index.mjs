@@ -106,9 +106,60 @@ function parseValue(setting, raw) {
       return raw.length <= 8192 ? { value: raw } : { problem: 'is longer than 8192 characters' };
     case 'bool':
       return raw === 'true' || raw === 'false' ? { value: raw === 'true' } : { problem: 'must be true or false' };
+    case 'origins': {
+      const parts = raw.split(',').map((entry) => entry.trim());
+      if (parts.some((entry) => entry === '')) {
+        return { problem: 'must be a comma-separated list of origins with no empty entries' };
+      }
+      if (parts.length > 20) {
+        return { problem: 'must list at most 20 origins' };
+      }
+      const values = [];
+      for (const entry of parts) {
+        const parsed = parseAdminOrigin(entry);
+        if (parsed.problem) return { problem: parsed.problem };
+        values.push(parsed.value);
+      }
+      return { value: Object.freeze(values) };
+    }
     default:
       throw new Error(`unknown setting kind ${setting.kind}`);
   }
+}
+
+function hostnameOf(host) {
+  const value = host.toLowerCase();
+  if (value.startsWith('[')) {
+    const end = value.indexOf(']');
+    return end === -1 ? value.slice(1) : value.slice(1, end);
+  }
+  const colon = value.lastIndexOf(':');
+  if (colon > 0 && /^\d+$/.test(value.slice(colon + 1))) return value.slice(0, colon);
+  return value;
+}
+
+function isLoopbackHost(host) {
+  const name = hostnameOf(host);
+  return name === 'localhost' || name === '127.0.0.1' || name === '::1' || name.endsWith('.localhost');
+}
+
+function parseAdminOrigin(raw) {
+  if (typeof raw !== 'string' || raw.length === 0 || raw === 'null' || /[\r\n]/.test(raw)) {
+    return { problem: 'must be an http or https origin without a path or query' };
+  }
+  const match = /^(https?):\/\/([^/?#]+)$/i.exec(raw.trim());
+  if (match === null) {
+    return { problem: 'must be an http or https origin without a path or query' };
+  }
+  const scheme = match[1].toLowerCase();
+  const host = match[2].toLowerCase();
+  if (host.length === 0 || host.length > 255) {
+    return { problem: 'must be an http or https origin without a path or query' };
+  }
+  if (scheme === 'http' && !isLoopbackHost(host)) {
+    return { problem: 'http origins are only allowed for loopback hosts' };
+  }
+  return { value: `${scheme}://${host}` };
 }
 
 export function loadConfig(env = process.env, options = {}) {

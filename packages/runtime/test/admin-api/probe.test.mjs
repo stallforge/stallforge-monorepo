@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { brand } from '#contracts/brand';
 import { routes } from '../../src/admin-api/probe.routes.mjs';
 import { adminSession, boot } from '../kernel/helpers.mjs';
 
@@ -23,7 +24,7 @@ test('anonymous probe returns the fixed five-key shape with wildcard CORS', asyn
     'setup_complete',
     'supported_versions',
   ]);
-  assert.equal(beforeBody.product, 'stallforge');
+  assert.equal(beforeBody.product, brand.slug);
   assert.equal(beforeBody.api_version, '0');
   assert.deepEqual(beforeBody.supported_versions, ['0']);
   assert.equal(beforeBody.origin_allowed, false);
