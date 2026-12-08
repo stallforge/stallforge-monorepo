@@ -22,7 +22,26 @@ export function findChromium() {
   return null;
 }
 
+function argValue(flag) {
+  const index = process.argv.indexOf(flag);
+  if (index === -1) return null;
+  return process.argv[index + 1] ?? null;
+}
+
+function scenarioName() {
+  const index = process.argv.indexOf('--scenario');
+  if (index === -1) return null;
+  return process.argv[index + 1] ?? null;
+}
+
 async function main() {
+  const scenario = scenarioName();
+  if (scenario === 'shared-react') {
+    const { runSharedReact } = await import('./shared-react.mjs');
+    process.exitCode = await runSharedReact({ vendorFile: argValue('--vendor') });
+    return;
+  }
+
   const browser = findChromium();
   if (browser === null) {
     process.stdout.write('NOT RUN: no Chromium found\n');
