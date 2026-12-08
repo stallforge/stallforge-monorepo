@@ -1,0 +1,17 @@
+{
+  "count": 1,
+  "map": {
+    "mod_01": [
+      "modules.plugin_code",
+      "modules.plugin_code_help",
+      "modules.loading",
+      "modules.failed",
+      "modules.failed_timeout",
+      "modules.failed_network",
+      "modules.failed_shape",
+      "modules.failed_blocked",
+      "modules.retry",
+      "nav.modules.view"
+    ]
+  }
+}

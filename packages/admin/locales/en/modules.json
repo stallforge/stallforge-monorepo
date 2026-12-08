@@ -1,0 +1,12 @@
+{
+  "modules.plugin_code": "Plugin code",
+  "modules.plugin_code_help": "This page is built by a plugin and runs with your access.",
+  "modules.loading": "Loading the plugin page",
+  "modules.failed": "This plugin page could not start. The rest of the admin still works.",
+  "modules.failed_timeout": "This plugin page took too long to start.",
+  "modules.failed_network": "This plugin page could not be loaded.",
+  "modules.failed_shape": "This plugin page is not built the way the admin expects.",
+  "modules.failed_blocked": "This plugin page address is not allowed.",
+  "modules.retry": "Try again",
+  "nav.modules.view": "Plugin page"
+}

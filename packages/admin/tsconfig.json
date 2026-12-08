@@ -9,7 +9,9 @@
     "paths": {
       "admin-kit": ["./src/kit/index.ts"],
       "@stallforge/contracts/admin/predicate": ["./src/brand/predicate-shim.ts"],
-      "@stallforge/contracts/admin/predicate-vectors.json": ["./src/brand/predicate-vectors-shim.ts"]
+      "@stallforge/contracts/admin/predicate-vectors.json": ["./src/brand/predicate-vectors-shim.ts"],
+      "@stallforge/contracts/admin/limits": ["./src/brand/limits-shim.ts"],
+      "@stallforge/contracts/admin/module-contract": ["./src/brand/module-contract-shim.ts"]
     }
   },
   "include": [
