@@ -10,7 +10,7 @@ const who = (actor) => (actor ? { type: actor.type, id: actor.id } : { type: 'sy
 
 // A role may name any well-formed policy, registered or not; `*:*` is the superuser role's alone.
 function cleanPolicies(list) {
-  if (!Array.isArray(list) || list.length > 200) throw invalid('policies must be a list of at most 200 entries');
+  if (!Array.isArray(list) || list.length > 500) throw invalid('policies must be a list of at most 500 entries');
   const unique = [...new Set(list)];
   for (const policy of unique) {
     if (parsePolicy(policy) === null)
