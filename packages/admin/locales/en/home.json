@@ -1,0 +1,15 @@
+{
+  "home.attention.doctor": "{count} health checks need attention",
+  "home.attention.settings": "{count} plugins need required settings",
+  "home.welcome": "Your catalog is empty. Add your first product to get started.",
+  "home.welcome_action": "Open products",
+  "home.empty": "Nothing to show yet.",
+  "home.loading": "Loading Home",
+  "home.load_failed": "Home could not be loaded.",
+  "home.widget_failed": "{count} widgets failed to load.",
+  "home.widget_error": "This widget failed.",
+  "home.retry": "Try again",
+  "home.attention_region": "Needs attention",
+  "home.attention_title": "Needs attention",
+  "home.widgets_region": "Home widgets"
+}
