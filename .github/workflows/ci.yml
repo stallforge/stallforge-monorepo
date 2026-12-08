@@ -274,6 +274,67 @@ jobs:
         run: tail -n 200 .test-logs/*/run.log || true
       - if: always()
         run: bash scripts/test-sweep.sh leak-check
+  storefront-a11y:
+    runs-on: ubuntu-24.04
+    needs: plan
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --shm-size=512mb
+          --tmpfs /var/lib/postgresql
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      STALLFORGE_TEST_PG_VERSION: "18"
+      STALLFORGE_TEST_MAX_CONTAINERS: "2"
+      STALLFORGE_TEST_MAX_SUITES: "4"
+      PG_TEST_URL: postgres://postgres@127.0.0.1:5432/postgres
+      PG_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version: "26.13.0" }
+      - name: Confirm the Node version that runs
+        env:
+          EXPECTED: "26.13.0"
+        run: node -e "if (process.versions.node !== process.env.EXPECTED) { console.error('running ' + process.versions.node + ', expected ' + process.env.EXPECTED); process.exit(1); }"
+      - uses: ./.github/actions/pg-test-settings
+      - run: npm ci --ignore-scripts
+        timeout-minutes: 3
+      - run: npm run build -w @stallforge/database-postgres
+      - run: bash scripts/test-sweep.sh preflight
+      - name: Build the starter with fake values
+        env:
+          STORE_API_URL: https://shop-api.example.test
+          STORE_PUBLISHABLE_KEY: pk_example
+          STORE_SITE_URL: https://shop.example.test
+          STORE_NAME: Example Store
+          STORE_TAGLINE: Example tagline
+          STORE_CURRENCY: INR
+          STORE_PAYMENT_PROVIDER: manual
+        run: npm run build -w @stallforge/storefront-starter
+      - name: Download the Chromium build
+        working-directory: templates/storefront-starter
+        run: npx playwright install --with-deps chromium
+      - name: Run the accessibility checks
+        timeout-minutes: 12
+        env:
+          PG_PLUGIN_BUNDLE: ${{ github.workspace }}/plugins/database-postgres/dist/database-postgres-0.1.0/index.mjs
+        run: npm run test:a11y -w @stallforge/storefront-starter
+      - if: failure()
+        run: tail -n 200 .test-logs/*/run.log || true
+      - if: always()
+        run: bash scripts/test-sweep.sh leak-check
   postgres-worker:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -538,6 +599,7 @@ jobs:
         conformance-pg18,
         image,
         postgres,
+        storefront-a11y,
         postgres-worker,
         scope-two-tenant,
         outbox-soak,
