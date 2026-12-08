@@ -35,6 +35,7 @@ export function createKernelLoader(context, options = {}) {
     extension = createKernelExtension,
     childConfig = {},
   } = options;
+  const networkWithProxy = { outboundProxy: context.outboundProxy ?? null, ...network };
   const limits = { timeoutMs: config.pluginTimeoutMs, blockMs: config.pluginBlockLimitMs, ...(options.limits ?? {}) };
   const settings = createSettings({ audit, vault });
   /** @type {any} */
@@ -70,7 +71,7 @@ export function createKernelLoader(context, options = {}) {
     loader: bridge,
     log: logger,
     clock,
-    network,
+    network: networkWithProxy,
     scope,
     allowRun: hostOptions.allowRun ?? allowRun ?? (() => true),
     // SQLite keeps sync fan-out (outbox: null) so earlier host tests stay unchanged; commerce cutover arms it.

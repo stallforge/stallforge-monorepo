@@ -30,6 +30,7 @@ Start with the core guides and extension contracts below:
 - [Payment Ledger](payment-ledger.md) documents split tenders, ledger invariants, and manual payment tokens.
 - [Writing a Payment Plugin](payment-plugin-guide.md) walks through the payment slot contract using Razorpay as the worked example.
 - [Plugin Registry](registry.md) explains the signed index, trust chain, and root key rotation.
+- [Secure Deployment](secure-deployment.md) covers hiding the origin, trusted proxy ranges, outbound proxy settings, and the doctor deployment rows.
 - [Testing and Verification](testing.md) explains contract slot suites, two-tenant isolation verification, and repository gates.
 - [Releasing Packages](releasing.md) documents Changesets, tarball checks, workflow linting, and npm trusted publishing.
 - [Public API](api.md) documents publishable keys, exact Origin checks, rate limits, and storefront endpoints.

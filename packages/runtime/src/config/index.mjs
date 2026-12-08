@@ -1,6 +1,7 @@
 // Reads and validates every setting from the environment (secrets may come from a mounted file).
 // All problems are reported at once, each naming the variable and the broken rule. Secret values never appear in a message.
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { brand } from '#contracts/brand';
 import { SETTINGS } from './schema.mjs';
@@ -121,6 +122,31 @@ function parseValue(setting, raw) {
         values.push(parsed.value);
       }
       return { value: Object.freeze(values) };
+    }
+    case 'cidrs': {
+      const parts = raw
+        .split(',')
+        .map((part) => part.trim())
+        .filter((part) => part !== '');
+      if (parts.length === 0 || parts.length > 32) {
+        return { problem: 'must list 1 to 32 addresses or ranges separated by commas' };
+      }
+      for (const part of parts) {
+        const [address, bits, extra] = part.split('/');
+        const family = net.isIPv4(address) ? 4 : net.isIPv6(address) ? 6 : 0;
+        if (family === 0 || extra !== undefined) {
+          return { problem: `"${part}" is not an address or a range such as 203.0.113.0/24` };
+        }
+        if (bits !== undefined) {
+          if (!/^\d{1,3}$/.test(bits) || Number(bits) > (family === 4 ? 32 : 128)) {
+            return { problem: `"${part}" has a prefix length outside the range of its address family` };
+          }
+          if (Number(bits) === 0) {
+            return { problem: `"${part}" trusts every address; list the ranges of your proxy` };
+          }
+        }
+      }
+      return { value: Object.freeze(parts) };
     }
     case 'pattern': {
       if (typeof setting.pattern !== 'string' || setting.pattern === '') {

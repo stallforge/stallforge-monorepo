@@ -5,6 +5,7 @@ export const SETTINGS = Object.freeze(
   [
     { key: 'dataDir', name: 'DATA_DIR', kind: 'path', default: './data' },
     { key: 'host', name: 'HOST', kind: 'host', default: '127.0.0.1' },
+    { key: 'trustedProxies', name: 'TRUSTED_PROXIES', kind: 'cidrs', default: [] },
     { key: 'port', name: 'PORT', kind: 'int', min: 1, max: 65535, default: 3000 },
     { key: 'publicUrl', name: 'PUBLIC_URL', kind: 'url', default: null },
     { key: 'logLevel', name: 'LOG_LEVEL', kind: 'enum', values: ['debug', 'info', 'warn', 'error'], default: 'info' },

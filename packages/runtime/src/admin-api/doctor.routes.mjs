@@ -39,10 +39,12 @@ function normalizeStatus(status) {
   if (status === 'ok') return 'passed';
   if (status === 'warn') return 'warning';
   if (status === 'fail') return 'failed';
+  if (status === 'skip') return 'not_checked';
   return 'not_checked';
 }
 
 function groupIdFor(checkId) {
+  if (String(checkId).startsWith('deployment_')) return 'deployment';
   return GROUP_OF[checkId] ?? 'runtime';
 }
 
@@ -83,6 +85,7 @@ async function runSafeDoctor(services) {
       imageDir: services.imageDir ?? null,
       clock: {},
       env: process.env,
+      deployment: { outboundProxy: services.outboundProxy ?? null },
     });
   } catch (error) {
     return {

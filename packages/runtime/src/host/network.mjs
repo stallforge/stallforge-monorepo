@@ -39,6 +39,7 @@ export function createNetworkArea({
   fetchImpl = (...args) => fetch(...args),
   resolve = (host) => dns.lookup(host, { all: true }),
   pinned = pinnedRequest,
+  outboundProxy = null,
 }) {
   async function substitute(plugin, text) {
     let out = text;
@@ -65,12 +66,14 @@ export function createNetworkArea({
       if (dynamic && (target.username !== '' || target.password !== ''))
         throw bad('urls may not carry credentials', 'bad_url');
       // A dynamic call connects to the one address checked here; a static call is checked and then resolved again.
+      // When an outbound proxy is set, every call goes through the pinned path so global fetch cannot bypass the tunnel.
       let pin = null;
       if (!allowLoopback) {
         if (dynamic && net.isIP(host) !== 0)
           throw new HostError('network_address_denied', `address ${host} must be a name`, { domain: host });
         if (isBlockedHostName(host) || isPrivateAddress(host))
           throw new HostError('network_address_denied', `address ${host} is private`, { domain: host });
+        const useProxy = outboundProxy !== null && (await outboundProxy.current()) !== null;
         if (net.isIP(host) === 0) {
           let found;
           try {
@@ -84,7 +87,18 @@ export function createNetworkArea({
             throw new HostError('network_address_denied', `domain ${host} resolves to a private address`, {
               domain: host,
             });
-          if (dynamic) pin = { address: found[0].address, family: found[0].family };
+          if (dynamic || useProxy) pin = { address: found[0].address, family: found[0].family };
+        } else if (useProxy) {
+          pin = { address: host, family: net.isIPv6(host) ? 6 : 4 };
+        }
+        if (pin !== null && useProxy) {
+          pin = {
+            ...pin,
+            agent: await outboundProxy.agentFor({
+              address: pin.address,
+              port: Number(target.port || 443),
+            }),
+          };
         }
       }
       if (init === null || typeof init !== 'object') throw bad('init must be an object', 'bad_shape');

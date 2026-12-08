@@ -21,6 +21,7 @@ import { createVault } from '../secrets/vault.mjs';
 import { createSettings } from '../settings/settings.mjs';
 import { openConnection, readConnection } from '../store/boot-connection.mjs';
 import { checksumOf, loadCoreMigrations, openSystemStore, readBootRecord } from '../store/index.mjs';
+import { checkDeployment } from './deployment-checks.mjs';
 
 const line = (id, status, message) => ({ id, status, message });
 /** @param {unknown} error */
@@ -477,6 +478,7 @@ export async function runDoctor({
   config: providedConfig = undefined,
   store: providedStore = undefined,
   loader: _loader = undefined,
+  deployment = {},
 } = {}) {
   const checks = [];
   const disabled = [...node.disabled];
@@ -565,6 +567,7 @@ export async function runDoctor({
           'cookie sessions are off (no https or localhost public URL); sign-in answers with bearer tokens only',
         ),
   );
+  checks.push(...(await checkDeployment(config, { env, ...deployment })));
   checks.push(await checkClock(clock));
   return finish();
 }

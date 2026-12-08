@@ -44,6 +44,7 @@ import { startServer } from '../http/server.mjs';
 import { createAppSwap } from '../http/swap.mjs';
 import { createLogger } from '../log/index.mjs';
 import { createMfa } from '../mfa/service.mjs';
+import { createOutboundProxy, PROXY_SETTING_KEY } from '../net/outbound-proxy.mjs';
 import { createMetrics } from '../obs/metrics.mjs';
 import { createReadiness } from '../obs/readiness.mjs';
 import { createActivation } from '../plugin-admin/activation.mjs';
@@ -146,9 +147,11 @@ export async function createKernel(options = {}) {
     maintenanceMs = HOUR,
     imageDir = null,
     createLoader = (context) => createKernelLoader(context),
-    registryFetch = createGuardedFetch({ proxy: options.outboundProxy ?? null }),
+    registryFetch: providedRegistryFetch = undefined,
     registryRootKeys = loadRootKeys(),
   } = options;
+  /** @type {ReturnType<typeof createGuardedFetch> | undefined} */
+  let registryFetch = providedRegistryFetch;
   if (dormancy !== 'on' && dormancy !== 'off') throw new TypeError('dormancy must be "on" or "off"');
   let config = options.config ?? loadConfig(env);
   if (options.dataDir !== undefined) {
@@ -341,6 +344,15 @@ export async function createKernel(options = {}) {
     await vault.assertReadable(store);
     const audit = createAudit({ store, retentionDays: config.auditRetentionDays });
     const settings = createSettings({ audit, vault });
+    const outboundProxy = createOutboundProxy({
+      read: async () => {
+        const value = await settings.get(store, { owner: 'core', key: PROXY_SETTING_KEY, scope: null });
+        return value ?? '';
+      },
+    });
+    if (registryFetch === undefined) {
+      registryFetch = createGuardedFetch({ outboundProxy });
+    }
     const ipAllowlist = createAllowlistReader({ store, settings });
     const rbac = createRbac({ store, audit, clock });
     lifecycle.addShutdownHook('final-flush', async () => {
@@ -603,6 +615,7 @@ export async function createKernel(options = {}) {
         adminDir,
         adminApiBase: '',
         moduleIndex: createLiveModuleIndex(() => loader),
+        outboundProxy,
       };
       const { wrapFetch } = await createEdgeChain(() => adminServices);
       dispatchFetch = wrapFetch((request, env) => layer.fetch(request, env));
@@ -683,6 +696,7 @@ export async function createKernel(options = {}) {
         publicLimiter: services.publicLimiter,
         bindScope: (scope, fn) => services.scopeResolver.run(scope, fn),
         responseCache: services.responseCache,
+        outboundProxy,
       }),
     );
     if (loader.host?.events) services.bindEvents(loader.host.events);

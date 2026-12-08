@@ -1,5 +1,6 @@
 // Declared settings the admin API can write: core entries plus each loaded plugin's manifest list.
 import { checkAccent } from '#contracts/src/admin/contrast.mjs';
+import { OutboundProxyError, parseProxyAddress } from '../net/outbound-proxy.mjs';
 import { assertTimeZone } from '../tenancy/default-scope.mjs';
 import { BrandingInvalid, validateAccent, validateLogoUrl, validateProductName } from './branding-rules.mjs';
 import { SettingsError } from './settings.mjs';
@@ -21,6 +22,24 @@ export const CORE_SETTINGS = Object.freeze([
     label_key: 'core.settings.store.time_zone.label',
     form: true,
     check: assertTimeZone,
+  },
+  {
+    key: 'network.outbound_proxy',
+    type: 'string',
+    label: 'Outbound proxy address',
+    label_key: 'core.settings.network.outbound_proxy.label',
+    form: true,
+    scope: 'platform',
+    check: (value) => {
+      try {
+        parseProxyAddress(value);
+      } catch (error) {
+        if (error instanceof OutboundProxyError) {
+          throw new SettingsError('settings_invalid', error.message);
+        }
+        throw error;
+      }
+    },
   },
   {
     key: 'admin.disabled_contributions',

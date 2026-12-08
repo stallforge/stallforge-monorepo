@@ -8,7 +8,18 @@ const flatten = (headers) =>
     Object.entries(headers).map(([name, value]) => [name, Array.isArray(value) ? value.join(', ') : String(value)]),
   );
 
-export function pinnedRequest({ url, address, family, method, headers, body, timeoutMs, maxBytes, transport = https }) {
+export function pinnedRequest({
+  url,
+  address,
+  family,
+  method,
+  headers,
+  body,
+  timeoutMs,
+  maxBytes,
+  transport = https,
+  agent = null,
+}) {
   return new Promise((resolve, reject) => {
     const signal = AbortSignal.timeout(timeoutMs);
     let settled = false;
@@ -28,7 +39,7 @@ export function pinnedRequest({ url, address, family, method, headers, body, tim
       options?.all ? done(null, [{ address, family }]) : done(null, address, family);
     const req = transport.request(
       url,
-      { method, headers, lookup, agent: false, servername: url.hostname, signal },
+      { method, headers, lookup, agent: agent ?? false, servername: url.hostname, signal },
       (res) => {
         const chunks = [];
         let total = 0;

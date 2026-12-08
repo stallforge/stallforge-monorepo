@@ -17,12 +17,14 @@ export class RegistryFetchError extends Error {
  *   resolve?: (host: string) => Promise<Array<{ address: string, family: number }>>,
  *   request?: typeof pinnedRequest,
  *   proxy?: null | ((args: { url: URL, address: { address: string, family: number } }) => Promise<{ address: string, family: number }>),
+ *   outboundProxy?: null | { agentFor: (args: { address: string, port?: number }) => Promise<unknown> },
  * }} [options]
  */
 export function createGuardedFetch({
   resolve = (host) => dns.lookup(host, { all: true }),
   request = pinnedRequest,
   proxy = null,
+  outboundProxy = null,
 } = {}) {
   return async function fetchBytes({ url, maxBytes, timeoutMs }) {
     let parsed;
@@ -48,6 +50,9 @@ export function createGuardedFetch({
       throw new RegistryFetchError('address_denied', 'the registry host resolves to a private address');
     }
     const target = proxy ? await proxy({ url: parsed, address: found[0] }) : found[0];
+    const agent = outboundProxy
+      ? await outboundProxy.agentFor({ address: target.address, port: Number(parsed.port || 443) })
+      : null;
     let answer;
     try {
       answer = await request({
@@ -58,6 +63,7 @@ export function createGuardedFetch({
         headers: { accept: '*/*' },
         timeoutMs,
         maxBytes,
+        agent,
       });
     } catch (error) {
       const code = /** @type {{ code?: string }} */ (error)?.code;
