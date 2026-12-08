@@ -1,0 +1,49 @@
+{
+  "name": "@stallforge/registry-tools",
+  "version": "0.1.0",
+  "description": "Maintainer tools: generate registry keys, certify the signing key, build and sign the index.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "files": [
+    "bin",
+    "src",
+    "types"
+  ],
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./src/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "stallforge-registry": "./bin/registry-tools.mjs"
+  },
+  "imports": {
+    "#contracts/*": "@stallforge/contracts/*"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": false
+  },
+  "scripts": {
+    "lint": "biome check --error-on-warnings .",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "brand:check": "node ../../scripts/brand-check.mjs --root ../..",
+    "plan-ids:check": "node ../../scripts/no-plan-ids.mjs --root ../.."
+  },
+  "dependencies": {
+    "@stallforge/cli": "0.2.0",
+    "@stallforge/contracts": "0.4.0",
+    "@stallforge/plugin-sdk": "0.4.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stallforge/stallforge-monorepo.git",
+    "directory": "packages/registry-tools"
+  }
+}
