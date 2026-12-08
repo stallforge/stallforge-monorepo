@@ -43,3 +43,7 @@ Some policies only make sense at platform scope (for example anything that can c
 ## MFA reset
 
 Resetting multi-factor authentication for a staff user is a command-line operations task. Follow the security and trust docs for that flow; the admin users API does not expose MFA reset.
+
+## See also
+
+- [admin-screens.md](admin-screens.md) — editable JSON screens, publish and plugin-shipped trees

@@ -1,0 +1,19 @@
+{
+  "component": "Page",
+  "props": { "title": "Orders overview" },
+  "children": [
+    {
+      "component": "Section",
+      "props": { "heading": "List" },
+      "children": [
+        {
+          "component": "DataTable",
+          "props": {
+            "source": { "route": "orders.list" },
+            "columns": [{ "field": "id", "label": "Id" }]
+          }
+        }
+      ]
+    }
+  ]
+}

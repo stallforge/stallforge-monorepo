@@ -32,10 +32,11 @@ function screensOf(get) {
 
 function activePlugin(get, name) {
   const { loader, manifestOf } = get();
-  const view = loader?.get?.(name) ?? null;
+  const api = loader?.core ?? loader;
+  const view = api?.get?.(name) ?? null;
   if (view === null || view.state !== 'active') return null;
-  const manifest = manifestOf?.(name) ?? null;
-  const bundle = loader?.bundleOf?.(name) ?? null;
+  const manifest = manifestOf?.(name) ?? api?.manifestOf?.(name) ?? null;
+  const bundle = api?.bundleOf?.(name) ?? null;
   if (manifest === null || bundle?.dir == null) return null;
   return { name, dir: bundle.dir, manifest };
 }

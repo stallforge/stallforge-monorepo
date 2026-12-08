@@ -400,7 +400,7 @@ export async function createKernel(options = {}) {
         config,
         clock,
         loader,
-        manifestOf: (name) => loader?.manifestOf(name) ?? null,
+        manifestOf: (name) => loader?.manifestOf?.(name) ?? loader?.core?.manifestOf?.(name) ?? null,
         slots: loader?.host?.slots ?? null,
         get features() {
           return loader ? createFeatureRegistry({ loader }) : { list: () => ({ features: [] }), has: () => false };
@@ -430,7 +430,7 @@ export async function createKernel(options = {}) {
           actors: rbac.actors,
           settings,
           host: loader?.host ?? null,
-          manifestOf: (name) => loader?.manifestOf(name) ?? null,
+          manifestOf: (name) => loader?.manifestOf?.(name) ?? loader?.core?.manifestOf?.(name) ?? null,
           vault,
           tenancy,
           numbers: services.numbers,

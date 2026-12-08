@@ -6,8 +6,17 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ADMIN_API_MODULES, loadModules } from '../../src/admin-api/index.mjs';
 
-test('ADMIN_API_MODULES lists the static routes module', () => {
-  assert.deepEqual([...ADMIN_API_MODULES], ['static.routes.mjs']);
+const adminApiDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src/admin-api');
+const expectedModules = fs
+  .readdirSync(adminApiDir)
+  .filter((entry) => entry.endsWith('.routes.mjs'))
+  .sort();
+
+test('ADMIN_API_MODULES lists every routes module in the folder', () => {
+  assert.deepEqual([...ADMIN_API_MODULES], expectedModules);
+  assert.ok(ADMIN_API_MODULES.includes('static.routes.mjs'));
+  assert.ok(ADMIN_API_MODULES.includes('screens.routes.mjs'));
+  assert.ok(ADMIN_API_MODULES.includes('plugin-screens.routes.mjs'));
 });
 
 test('loadModules refuses a routes file without createRoutes', async () => {
@@ -21,10 +30,11 @@ test('loadModules refuses a routes file without createRoutes', async () => {
 });
 
 test('loadModules loads createRoutes from a directory', async () => {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const source = path.join(here, '../../src/admin-api');
-  const loaded = await loadModules(source);
-  assert.equal(loaded.length, 1);
-  assert.equal(loaded[0][0], 'static.routes.mjs');
-  assert.equal(typeof loaded[0][1], 'function');
+  const loaded = await loadModules(adminApiDir);
+  assert.equal(loaded.length, expectedModules.length);
+  assert.deepEqual(
+    loaded.map(([name]) => name),
+    expectedModules,
+  );
+  assert.ok(loaded.every(([, create]) => typeof create === 'function'));
 });

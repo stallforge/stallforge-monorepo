@@ -1,0 +1,21 @@
+{
+  "manifest_version": 0,
+  "name": "screens-demo",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "example",
+  "sdk": "^0.4.0",
+  "entry": "index.mjs",
+  "capabilities": [],
+  "policies": [{ "resource": "order", "operations": ["read"] }],
+  "screens": [
+    {
+      "id": "overview",
+      "attach_to": "home.widgets",
+      "file": "screens/overview.json",
+      "permission": "order:read",
+      "title_key": "screens.overview",
+      "order": 10
+    }
+  ]
+}
