@@ -1,5 +1,5 @@
 {
-  "count": 3,
+  "count": 4,
   "map": {
     "hm_06": ["home.attention.doctor", "home.attention.settings", "home.attention_region", "home.attention_title"],
     "hm_07": ["home.welcome", "home.welcome_action"],
@@ -11,6 +11,22 @@
       "home.widget_error",
       "home.retry",
       "home.widgets_region"
+    ],
+    "hm_09": [
+      "home.lead",
+      "home.status_region",
+      "home.status_health_ok",
+      "home.status_health_failed",
+      "home.status_health_unknown",
+      "home.status_setup_done",
+      "home.status_setup_next",
+      "home.status_catalog_empty",
+      "home.status_catalog_ready",
+      "home.shortcuts_region",
+      "home.shortcut_catalog",
+      "home.shortcut_plugins",
+      "home.shortcut_health",
+      "home.shortcut_settings"
     ]
   }
 }

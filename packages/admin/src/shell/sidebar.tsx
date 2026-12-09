@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Icon, resolveNavIcon } from '../kit/icon.tsx';
 import type { NavGroup } from './nav-model.ts';
 import { useNavLabel, useT } from './use-t.ts';
 
@@ -39,12 +40,12 @@ export function Sidebar({
       return next;
     });
   return (
-    <nav aria-label={t('shell.nav_label')} id="main-navigation">
+    <nav className="ds-sidebar" aria-label={t('shell.nav_label')} id="main-navigation">
       {groups.map((group) => {
         const single = group.id === 'home';
         const open = !closed.includes(group.id);
         return (
-          <section key={group.id}>
+          <section key={group.id} className="ds-nav-section">
             {single ? null : (
               <button
                 type="button"
@@ -56,29 +57,37 @@ export function Sidebar({
                 {label(group.titleKey)}
               </button>
             )}
-            <ul id={`nav-${group.id}`} hidden={!open && !single}>
-              {group.items.map((item) => (
-                <li key={item.id}>
-                  {item.available ? (
-                    <a
-                      className="ds-nav-item"
-                      href={`${base}${item.route}`}
-                      aria-current={item.route === currentRoute ? 'page' : undefined}
-                      onClick={(e) => {
-                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-                        e.preventDefault();
-                        onGo(item.route);
-                      }}
-                    >
-                      {label(item.title_key)}
-                    </a>
-                  ) : (
-                    <span className="ds-nav-item" aria-disabled="true" title={t('nav.unavailable')}>
-                      {label(item.title_key)} <span className="ds-sr-only">{t('nav.unavailable')}</span>
-                    </span>
-                  )}
-                </li>
-              ))}
+            <ul id={`nav-${group.id}`} className="ds-nav-list" hidden={!open && !single}>
+              {group.items.map((item) => {
+                const iconName = resolveNavIcon(item.icon);
+                const text = label(item.title_key);
+                return (
+                  <li key={item.id}>
+                    {item.available ? (
+                      <a
+                        className="ds-nav-item"
+                        href={`${base}${item.route}`}
+                        aria-current={item.route === currentRoute ? 'page' : undefined}
+                        onClick={(e) => {
+                          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                          e.preventDefault();
+                          onGo(item.route);
+                        }}
+                      >
+                        <Icon name={iconName} decorative />
+                        <span className="ds-nav-item-label">{text}</span>
+                      </a>
+                    ) : (
+                      <span className="ds-nav-item" aria-disabled="true" title={t('nav.unavailable')}>
+                        <Icon name={iconName} decorative />
+                        <span className="ds-nav-item-label">
+                          {text} <span className="ds-sr-only">{t('nav.unavailable')}</span>
+                        </span>
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </section>
         );

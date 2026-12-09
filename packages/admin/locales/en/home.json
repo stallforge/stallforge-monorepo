@@ -11,5 +11,19 @@
   "home.retry": "Try again",
   "home.attention_region": "Needs attention",
   "home.attention_title": "Needs attention",
-  "home.widgets_region": "Home widgets"
+  "home.widgets_region": "Home widgets",
+  "home.lead": "Store health and shortcuts for what needs you next.",
+  "home.status_region": "Store status",
+  "home.status_health_ok": "Health checks passed",
+  "home.status_health_failed": "{count} health checks failed",
+  "home.status_health_unknown": "Health status unavailable",
+  "home.status_setup_done": "Setup complete",
+  "home.status_setup_next": "Setup {done}/{total}: {next}",
+  "home.status_catalog_empty": "Catalog empty",
+  "home.status_catalog_ready": "Catalog has products",
+  "home.shortcuts_region": "Shortcuts",
+  "home.shortcut_catalog": "Products",
+  "home.shortcut_plugins": "Plugins",
+  "home.shortcut_health": "Health",
+  "home.shortcut_settings": "Settings"
 }

@@ -51,6 +51,14 @@ body {
 .sf-home-widget[data-span="3"] {
   grid-column: span 3;
 }
+
+.sf-home-widget {
+  background: var(--ds-bg-raised);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius-2);
+  box-shadow: var(--ds-shadow-1);
+  padding: var(--ds-space-4);
+}
 .sf-screen-columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));

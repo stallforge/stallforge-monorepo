@@ -119,6 +119,67 @@ export function EmptyState({ title, description, action }: EmptyStateProps) {
   );
 }
 
+export type StatusPillProps = {
+  children: ReactNode;
+  tone?: 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
+  href?: string;
+  onClick?: () => void;
+};
+
+/** Compact status chip for header rows; prefer Harbor Steel / semantic tones only. */
+export function StatusPill({ children, tone = 'neutral', href, onClick }: StatusPillProps) {
+  const className = `ds-status-pill${tone === 'neutral' ? '' : ` ds-status-pill--${tone}`}`;
+  if (href !== undefined) {
+    return (
+      <a
+        className={className}
+        href={href}
+        onClick={
+          onClick
+            ? (e) => {
+                e.preventDefault();
+                onClick();
+              }
+            : undefined
+        }
+      >
+        {children}
+      </a>
+    );
+  }
+  if (onClick !== undefined) {
+    return (
+      <button type="button" className={className} onClick={onClick}>
+        {children}
+      </button>
+    );
+  }
+  return <span className={className}>{children}</span>;
+}
+
+export type DetailCardProps = {
+  title: string;
+  children: ReactNode;
+  actions?: ReactNode;
+  labelledBy?: string;
+};
+
+/** Floating detail tray over a workspace — Tray shadow, raised surface, md radius. */
+export function DetailCard({ title, children, actions, labelledBy }: DetailCardProps) {
+  const titleId = labelledBy ?? 'ds-detail-card-title';
+  return (
+    <section className="ds-detail-card" aria-labelledby={titleId}>
+      <header className="ds-detail-card-header">
+        <h2 id={titleId} className="ds-detail-card-title">
+          {title}
+        </h2>
+        {actions === undefined ? null : <div className="ds-detail-card-actions">{actions}</div>}
+      </header>
+      <div className="ds-detail-card-body">{children}</div>
+    </section>
+  );
+}
+
 export type KeyValueItem = { key: string; label: string; value: ReactNode };
 
 export type KeyValueListProps = { items: readonly KeyValueItem[] };

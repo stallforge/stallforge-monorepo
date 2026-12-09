@@ -23,7 +23,7 @@
   "page:core.users": 4096,
   "part:locales/en/auth.json": 3072,
   "part:locales/en/common.json": 2048,
-  "part:locales/en/home.json": 1024,
+  "part:locales/en/home.json": 2048,
   "part:locales/en/modules.json": 1024,
   "part:locales/en/operations.json": 2048,
   "part:locales/en/pages.json": 5120,

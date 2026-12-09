@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Banner, Button, EmptyState, PageHeader, Skeleton, Stack } from '../../kit/index.ts';
+import { Banner, Button, EmptyState, PageHeader, Skeleton, Stack, StatusPill } from '../../kit/index.ts';
 import { ALLOWED_SET } from '../../screens/allowed.ts';
 import { ScreenRenderer } from '../../screens/render.tsx';
 import type { PageProps } from '../../shell/routes.ts';
 import { useNavLabel, useT } from '../../shell/use-t.ts';
 import {
+  checklist,
   columnsFor,
   needsAttention,
   pageState,
   placeWidgets,
+  type Step,
   showWelcome,
   type Widget,
   type WidgetState,
@@ -89,6 +91,12 @@ export default function HomePage({ signal, api, can, go, href, announce }: PageP
   const attention = needsAttention({ failedChecks, emptyRequiredSettings: null }, permissions);
   const welcome = showWelcome(productCount, permissions);
   const page = pageState(placed, widgetStates);
+  const steps: Step[] = (nav?.contributions?.['setup.checklist'] ?? []).map((s) => ({
+    id: s.id,
+    title_key: s.title_key,
+    done: s.done === true,
+  }));
+  const setup = checklist(steps);
 
   const placedIds = placed.map((p) => p.widget.id).join(',');
   // biome-ignore lint/correctness/useExhaustiveDependencies: placedIds is the intentional membership trigger
@@ -129,9 +137,60 @@ export default function HomePage({ signal, api, can, go, href, announce }: PageP
     return <Skeleton label={t('home.loading')} />;
   }
 
+  const shortcuts = [
+    can('catalog:read')
+      ? { id: 'catalog', href: '/sell/catalog/products-list', label: t('home.shortcut_catalog') }
+      : null,
+    can('plugin:read') || can('system:read')
+      ? { id: 'plugins', href: '/platform/plugins', label: t('home.shortcut_plugins') }
+      : null,
+    can('system:read') ? { id: 'health', href: '/platform/health', label: t('home.shortcut_health') } : null,
+    can('setting:read') ? { id: 'settings', href: '/platform/settings', label: t('home.shortcut_settings') } : null,
+  ].filter((x): x is { id: string; href: string; label: string } => x !== null);
+
   return (
     <Stack gap="4">
-      <PageHeader title={t('nav.home')} />
+      <PageHeader title={t('nav.home')} description={t('home.lead')} />
+      <section className="ds-status-row" aria-label={t('home.status_region')}>
+        {failedChecks === null ? (
+          <StatusPill tone="neutral">{t('home.status_health_unknown')}</StatusPill>
+        ) : failedChecks > 0 ? (
+          <StatusPill tone="danger" onClick={() => go('/platform/health')}>
+            {t('home.status_health_failed', { count: failedChecks })}
+          </StatusPill>
+        ) : (
+          <StatusPill tone="success">{t('home.status_health_ok')}</StatusPill>
+        )}
+        {setup.total > 0 ? (
+          setup.allDone ? (
+            <StatusPill tone="success">{t('home.status_setup_done')}</StatusPill>
+          ) : (
+            <StatusPill tone="accent">
+              {t('home.status_setup_next', {
+                done: String(setup.done),
+                total: String(setup.total),
+                next: setup.next ? label(setup.next.title_key) : '',
+              })}
+            </StatusPill>
+          )
+        ) : null}
+        {productCount === 0 && permissions.has('catalog:read') ? (
+          <StatusPill tone="warning" onClick={() => go('/sell/catalog/products-list')}>
+            {t('home.status_catalog_empty')}
+          </StatusPill>
+        ) : productCount !== null && productCount > 0 ? (
+          <StatusPill tone="neutral">{t('home.status_catalog_ready')}</StatusPill>
+        ) : null}
+      </section>
+      {shortcuts.length > 0 ? (
+        <section className="ds-status-row" aria-label={t('home.shortcuts_region')}>
+          {shortcuts.map((s) => (
+            <StatusPill key={s.id} tone="accent" onClick={() => go(s.href)}>
+              {s.label}
+            </StatusPill>
+          ))}
+        </section>
+      ) : null}
       {page.failed > 0 ? <Banner title={t('home.widget_failed', { count: page.failed })} tone="warning" /> : null}
       {attention.length > 0 ? (
         <section aria-label={t('home.attention_region')}>

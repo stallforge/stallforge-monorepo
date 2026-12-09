@@ -8,6 +8,8 @@ order: 40
 
 The admin UI is a static build. You can serve it from the runtime on the same origin, or host the files anywhere else and point them at the public API.
 
+The signed-in shell is a full-height chrome frame: top bar (store name, command palette, connection chip, help, identity), hybrid sidebar (icon plus label from each nav entry’s `icon` slug), and a main region every registered page inherits. Home adds a status-pill row (health, setup progress, catalog) and shortcuts before the widget grid. Light and dark both use `@stallforge/design-tokens`; floating detail cards use the kit’s `DetailCard` (tray shadow) when a page needs to inspect one entity over a workspace.
+
 ## Same Origin (Default)
 
 With `ADMIN_SERVE` left on (the default), the runtime serves the built files under `/admin`. Those static routes stay registered through the commerce stage so the shell remains reachable after database cutover. The admin directory defaults to the image admin folder (`ADMIN_DIR` unset). Operators keep one origin for API and UI, which matches the strict content security policy the runtime attaches to the shell.
