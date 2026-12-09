@@ -61,6 +61,7 @@ function scriptSource(stage) {
   var stage = ${JSON.stringify(stage)};
   var plugin = ${JSON.stringify(PLUGIN)};
   var ackExact = ${JSON.stringify(ACK_TEXT)};
+  var bearer = null;
   function $(id) { return document.getElementById(id); }
   function el(tag) { return document.createElement(tag); }
   function show(id) {
@@ -74,19 +75,32 @@ function scriptSource(stage) {
     node.className = bad ? 'bad' : '';
   }
   function val(id) { return ($(id).value || '').trim(); }
+  function errMsg(data, fallback) {
+    if (data && data.error && data.error.message) return data.error.message;
+    if (data && data.message) return data.message;
+    return fallback;
+  }
+  function headers(extra) {
+    var out = { accept: 'application/json' };
+    if (extra) Object.keys(extra).forEach(function (k) { out[k] = extra[k]; });
+    if (bearer) out.authorization = 'Bearer ' + bearer;
+    return out;
+  }
   async function post(path, body) {
-    var res = await fetch(path, {
+    var init = {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify(body),
-    });
+      headers: headers(body === undefined ? null : { 'content-type': 'application/json' }),
+    };
+    // Activate/deactivate and some setup POSTs refuse any body, including {}.
+    if (body !== undefined) init.body = JSON.stringify(body);
+    var res = await fetch(path, init);
     var data = null;
     try { data = await res.json(); } catch (e) { data = null; }
     return { res: res, data: data };
   }
   async function get(path) {
-    var res = await fetch(path, { credentials: 'same-origin', headers: { accept: 'application/json' } });
+    var res = await fetch(path, { credentials: 'same-origin', headers: headers() });
     var data = null;
     try { data = await res.json(); } catch (e) { data = null; }
     return { res: res, data: data };
@@ -195,31 +209,37 @@ function scriptSource(stage) {
       password: val('password'),
       display_name: val('display_name'),
     });
-    if (!out.res.ok) { msg((out.data && out.data.message) || 'administrator step failed', true); return; }
+    if (!out.res.ok) { msg(errMsg(out.data, 'administrator step failed'), true); return; }
     show('sign-in');
     $('signin-email').value = val('email');
     $('signin-password').value = val('password');
   });
   $('signin-submit').addEventListener('click', async function () {
     msg('');
+    // Bearer: cookie mode needs a configured https/localhost public URL; setup often runs without one.
     var out = await post('/api/auth/sign-in', {
       email: val('signin-email'),
       password: val('signin-password'),
-      mode: 'cookie',
+      mode: 'bearer',
     });
-    if (!out.res.ok) { msg((out.data && out.data.message) || 'sign-in failed', true); return; }
+    if (!out.res.ok) { msg(errMsg(out.data, 'sign-in failed'), true); return; }
+    bearer = out.data && out.data.token;
+    if (!bearer) { msg('sign-in failed: no token', true); return; }
     show('attach');
   });
   $('attach-submit').addEventListener('click', async function () {
     msg('');
-    var out = await post('/api/plugins/' + plugin + '/activate', {});
-    if (!out.res.ok) { msg((out.data && out.data.message) || 'attach failed', true); return; }
+    var out = await post('/api/plugins/' + plugin + '/activate');
+    // Already active is success for this step (re-entry / prior smoke activate).
+    var code = out.data && out.data.error && out.data.error.code;
+    var already = out.res.status === 409 && code === 'conflict';
+    if (!out.res.ok && !already) { msg(errMsg(out.data, 'attach failed'), true); return; }
     show('connection');
   });
   $('test-submit').addEventListener('click', async function () {
     msg('');
     var out = await post('/api/setup/database/test', connectionBody());
-    if (!out.res.ok) { msg((out.data && out.data.message) || 'test failed', true); return; }
+    if (!out.res.ok) { msg(errMsg(out.data, 'test failed'), true); return; }
     renderChecks(out.data.checks || []);
     renderFindings(out.data.findings);
     msg(out.data.ready_for_migration ? 'Ready for migration.' : 'Not ready yet.');
@@ -227,7 +247,7 @@ function scriptSource(stage) {
   $('dry-submit').addEventListener('click', async function () {
     msg('');
     var out = await post('/api/setup/database/migrate', connectionBody({ dry_run: true }));
-    if (!out.res.ok) { msg((out.data && out.data.message) || 'dry run failed', true); return; }
+    if (!out.res.ok) { msg(errMsg(out.data, 'dry run failed'), true); return; }
     show('progress');
     await pollStatus();
     show('connection');
@@ -235,7 +255,7 @@ function scriptSource(stage) {
   $('migrate-submit').addEventListener('click', async function () {
     msg('');
     var out = await post('/api/setup/database/migrate', connectionBody());
-    if (!out.res.ok) { msg((out.data && out.data.message) || 'migrate failed', true); return; }
+    if (!out.res.ok) { msg(errMsg(out.data, 'migrate failed'), true); return; }
     show('progress');
     await pollStatus();
   });
