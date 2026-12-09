@@ -12,7 +12,12 @@ import { buildAdminCsp } from '../../runtime/src/admin-static/csp.mjs';
 export function writeStaticHostVariant({ distDir, outDir, apiOrigin = null }) {
   const shell = readFileSync(path.join(distDir, 'index.html'), 'utf8');
   const importMap = readFileSync(path.join(distDir, 'importmap.json'), 'utf8').trim();
-  const html = shell.replaceAll('__CSP_NONCE__', '').replaceAll('__IMPORT_MAP__', importMap);
+  // Hash-based CSP (no per-response nonce): strip nonce attrs so browsers do not
+  // treat empty nonce="" as a failed nonce check and block every script.
+  const html = shell
+    .replaceAll(' nonce="__CSP_NONCE__"', '')
+    .replaceAll('__CSP_NONCE__', '')
+    .replaceAll('__IMPORT_MAP__', importMap);
   const importMapHash = createHash('sha256').update(importMap).digest('base64');
   const csp = buildAdminCsp({ importMapHash, apiOrigin });
 
