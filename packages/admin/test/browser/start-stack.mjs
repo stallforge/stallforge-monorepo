@@ -78,6 +78,12 @@ const makeContext = () => {
 export async function startRuntime({ adminDir, origins = [], fixtures }) {
   // VERIFY: these helpers exist today in packages/runtime/test/kernel/helpers.mjs (boot, tempDir, variable, newPassword).
   const helpers = await import(pathToFileURL(join(runtimeRoot, 'test/kernel/helpers.mjs')).href);
+  const { makeRegistryFixture, pluginEntry } = await import(
+    pathToFileURL(join(runtimeRoot, 'test/registry/fixtures.mjs')).href
+  );
+  const { DEFAULT_REGISTRY_URL } = await import(
+    pathToFileURL(join(adminRoot, '../contracts/src/brand/registry.mjs')).href
+  );
   const context = makeContext();
   const imageDir = mkdtempSync(join(tmpdir(), 'admin-browser-image-'));
   const list = [];
@@ -89,11 +95,27 @@ export async function startRuntime({ adminDir, origins = [], fixtures }) {
   }
   const dataDir = mkdtempSync(join(tmpdir(), 'admin-browser-data-'));
   writeFileSync(join(dataDir, 'plugins.json'), JSON.stringify(list));
+  const now = new Date();
+  const issued = new Date(now.getTime() - 2 * 86400_000).toISOString();
+  const registryFx = makeRegistryFixture({
+    baseUrl: DEFAULT_REGISTRY_URL,
+    now,
+    issued_at: issued,
+    expires_at: new Date(now.getTime() + 14 * 86400_000).toISOString(),
+    not_before: issued,
+    cert_expires_at: new Date(now.getTime() + 90 * 86400_000).toISOString(),
+    plugins: [
+      pluginEntry({ name: 'browser-dir-a', version: '1.0.0', reviewed: true, summary: 'Reviewed browser fixture' }),
+      pluginEntry({ name: 'browser-dir-b', version: '1.0.0', reviewed: false, summary: 'Unreviewed browser fixture' }),
+    ],
+  });
   const owner = { email: 'owner@example.test', password: helpers.newPassword() };
   const harness = await helpers.boot(context, {
     dir: dataDir,
     imageDir,
     imagePins: null, // VERIFY: the fixture plugins carry no image pin, as in the containment test
+    registryFetch: registryFx.fetchBytes,
+    registryRootKeys: registryFx.rootKeys,
     env: {
       ...helpers.variable('MASTER_KEY', `ktest:${randomBytes(32).toString('base64')}`),
       ...helpers.variable('ADMIN_DIR', adminDir),
@@ -118,7 +140,16 @@ export async function startRuntime({ adminDir, origins = [], fixtures }) {
     `INSERT INTO stores (id, tenant_id, name, status, default_marker, created_at) VALUES (?, ?, ?, 'active', 'default', ?)`,
     ['s-browser', 't-browser', 'Browser store', at],
   );
+  await harness.kernel.store.run(`UPDATE registries SET url = ? WHERE id = 'official'`, [registryFx.baseUrl]);
   const token = await signIn(owner);
+  const refresh = await harness.call('POST', '/api/registries/official/refresh', {
+    token,
+    headers: { 'idempotency-key': randomBytes(8).toString('hex') },
+  });
+  if (refresh.status >= 300) {
+    const detail = await refresh.text();
+    throw new Error(`registry refresh answered ${refresh.status}: ${detail.slice(0, 300)}`);
+  }
   const post = async (route, body) => {
     const answer = await harness.call('POST', route, {
       token,
