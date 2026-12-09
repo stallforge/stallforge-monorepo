@@ -45,7 +45,7 @@ export function createRoutes(get) {
     defineRoute({
       method: 'GET',
       path: routePath,
-      stages: ['system'],
+      stages: ['system', 'commerce'],
       policy: POLICY,
       handler: serve,
     }),

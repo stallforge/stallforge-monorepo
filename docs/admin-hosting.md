@@ -10,7 +10,7 @@ The admin UI is a static build. You can serve it from the runtime on the same or
 
 ## Same Origin (Default)
 
-With `ADMIN_SERVE` left on (the default), the runtime serves the built files under `/admin`. The admin directory defaults to the image admin folder (`ADMIN_DIR` unset). Operators keep one origin for API and UI, which matches the strict content security policy the runtime attaches to the shell.
+With `ADMIN_SERVE` left on (the default), the runtime serves the built files under `/admin`. Those static routes stay registered through the commerce stage so the shell remains reachable after database cutover. The admin directory defaults to the image admin folder (`ADMIN_DIR` unset). Operators keep one origin for API and UI, which matches the strict content security policy the runtime attaches to the shell.
 
 First-run setup still works when serving is turned off: setup routes are separate from the static admin shell.
 
