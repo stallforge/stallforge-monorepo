@@ -28,3 +28,9 @@ jobs:
           npx --no-install {{tools_bin}} gate run-all --entries entries --work work --previous previous/index.json
           npx --no-install {{tools_bin}} entries prepare-all --entries entries --work work --out built --previous previous/index.json
           npx --no-install {{tools_bin}} review check --entries built --reviews reviews --reviewers reviewers.json --previous previous/index.json
+      - name: Fetch the tagged sources and their locked dependencies
+        run: npx --no-install {{tools_bin}} rebuild fetch --entries entries --prepared built --out rebuild-work
+      - name: Rebuild with no network
+        run: |
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups -- \
+            env -i PATH="$PATH" node node_modules/.bin/{{tools_bin}} rebuild run --plan rebuild-work/rebuild-plan.json --out rebuilt --require-os-isolation

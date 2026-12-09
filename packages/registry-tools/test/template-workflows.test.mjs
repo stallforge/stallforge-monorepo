@@ -88,14 +88,53 @@ test('publish concurrency does not cancel in progress', () => {
   assert.match(text, /concurrency:\n {2}group: registry-publish\n {2}cancel-in-progress: false\n/);
 });
 
-test('publish job graph is build then sign then deploy', () => {
+test('publish job graph is build, rebuild, sign, then deploy, and sign needs both build and rebuild', () => {
   const text = readTpl('_github/workflows/publish.yml.tpl');
   const buildAt = text.indexOf('\n  build:');
+  const rebuildAt = text.indexOf('\n  rebuild:');
   const signAt = text.indexOf('\n  sign:');
   const deployAt = text.indexOf('\n  deploy:');
-  assert.ok(buildAt > 0 && signAt > buildAt && deployAt > signAt);
-  assert.match(jobSlice(text, 'sign'), /needs: build/);
+  assert.ok(buildAt > 0 && rebuildAt > buildAt && signAt > rebuildAt && deployAt > signAt);
+  assert.match(jobSlice(text, 'rebuild'), /needs: build\n/);
+  assert.match(jobSlice(text, 'sign'), /needs: \[build, rebuild\]\n/);
   assert.match(jobSlice(text, 'deploy'), /needs: sign/);
+});
+
+test('the rebuild job has no secrets, no environment and no permission above read', () => {
+  const rebuild = jobSlice(readTpl('_github/workflows/publish.yml.tpl'), 'rebuild');
+  assert.equal(rebuild.includes('secrets.'), false);
+  assert.equal(/\benvironment\s*:/.test(rebuild), false);
+  assert.match(rebuild, /permissions:\n {6}contents: read\n/);
+  assert.equal(/: (write|admin)\b/.test(rebuild), false);
+});
+
+test('the rebuild runs with no network in an unprivileged process with an empty environment', () => {
+  const steps = [
+    jobSlice(readTpl('_github/workflows/publish.yml.tpl'), 'rebuild'),
+    readTpl('_github/workflows/gate.yml.tpl'),
+  ];
+  for (const text of steps) {
+    assert.ok(text.includes('rebuild fetch'), 'fetch runs with network before isolation');
+    assert.ok(text.includes('unshare --net'));
+    assert.ok(text.includes('setpriv'));
+    assert.ok(text.includes('env -i'));
+    assert.ok(text.includes('--require-os-isolation'));
+    assert.ok(text.indexOf('rebuild fetch') < text.indexOf('unshare --net'), 'fetch comes before isolation');
+    const run = text.split('\n').find((line) => line.includes('rebuild run'));
+    assert.ok(run, 'a line runs rebuild run');
+    assert.equal(run.includes('unshare'), false, 'the namespace wraps the command on the earlier lines');
+  }
+});
+
+test('the build job hands the prepared entries to the rebuild job under their own artifact', () => {
+  const text = readTpl('_github/workflows/publish.yml.tpl');
+  assert.match(jobSlice(text, 'build'), /name: prepared-entries\n\s+path: built\n/);
+  assert.match(jobSlice(text, 'rebuild'), /name: prepared-entries\n\s+path: built\n/);
+});
+
+test('the sign job still holds the only secret reference of the publish workflow', () => {
+  const text = readTpl('_github/workflows/publish.yml.tpl');
+  assert.equal((text.match(/secrets\./g) ?? []).length, 1);
 });
 
 test('secrets appear only inside the sign job', () => {
