@@ -12,6 +12,8 @@ import { runGate } from './gate/gate.mjs';
 import { formatGateReport } from './gate/report.mjs';
 import { initRegistry } from './init.mjs';
 import { keysGenerate } from './keys.mjs';
+import { fetchSources } from './rebuild/fetch.mjs';
+import { loadPlan, runRebuild } from './rebuild/run.mjs';
 import { makeReviewDecision } from './review/decide.mjs';
 import { findPreviousEntry, formatReasons, reviewNeeded } from './review/needed.mjs';
 import { loadReviewers, loadReviewRecords } from './review/records.mjs';
@@ -37,11 +39,15 @@ function usage() {
     '  gate run       --pointer <file> --version <v> --work <dir> [--previous <index.json>] [--format text|json]',
     '  gate run-all   --entries <dir> --work <dir> [--previous <index.json>] [--format text|json]',
     '  review check   --entries <dir> --reviews <dir> --reviewers <file> [--previous <index.json>]',
+    '  rebuild fetch  --entries <dir> --prepared <dir> --out <dir>',
+    '  rebuild run    --plan <file> --out <dir> [--previous <index.json>] [--require-os-isolation]',
     '  site build     --built <dir> --reviews <dir> --reviewers <file> --signing-key-id <id> --out <dir> [--previous <index.json>]',
     '  site sign      --site <dir> --signing-key <pem> --cert <signing-key.json> --cert-sig <file> --root-keys <file>',
     '  init           --out <dir> --org <org> [--repo registry] [--tools-version <v>]',
   ].join('\n');
 }
+
+const OS_FLAG = 'require-os-isolation';
 
 function parseFlags(tokens) {
   const flags = {};
@@ -51,6 +57,9 @@ function parseFlags(tokens) {
       throw Object.assign(new Error(`unexpected argument ${token}`), { code: 'ERR_USAGE' });
     }
     const name = token.slice(2);
+    if (name === OS_FLAG) {
+      throw Object.assign(new Error(`flag --${name} only belongs to rebuild run`), { code: 'ERR_USAGE' });
+    }
     const value = tokens[i + 1];
     if (value === undefined || value.startsWith('--')) {
       throw Object.assign(new Error(`flag --${name} needs a value`), { code: 'ERR_USAGE' });
@@ -67,6 +76,12 @@ export function parseArgs(argv) {
     // Top-level command: init --out <dir> --org <org> ...
     const tokens = command === undefined ? [] : [command, ...rest];
     return { group: 'init', command: 'run', flags: parseFlags(tokens) };
+  }
+  if (group === 'rebuild' && command === 'run') {
+    // The one flag without a value; it is accepted here and nowhere else.
+    const flag = rest.includes(`--${OS_FLAG}`);
+    const flags = parseFlags(rest.filter((token) => token !== `--${OS_FLAG}`));
+    return { group, command, flags: flag ? { ...flags, [OS_FLAG]: 'true' } : flags };
   }
   return { group, command, flags: parseFlags(rest) };
 }
@@ -127,6 +142,39 @@ async function entriesPrepareAll(flags, ctx) {
     runners: ctx.runners ?? defaultRunners,
     now: ctx.now,
     checkPlugin: ctx.checkPlugin,
+  });
+  return { code: result.code, out: result.out };
+}
+
+async function rebuildFetch(flags, ctx) {
+  if (!flags.entries || !flags.prepared || !flags.out) {
+    throw Object.assign(new Error('rebuild fetch needs --entries, --prepared and --out'), { code: 'ERR_USAGE' });
+  }
+  const result = await fetchSources({
+    entriesDir: flags.entries,
+    preparedDir: flags.prepared,
+    outDir: flags.out,
+    runners: { ...defaultRunners, ...ctx.runners },
+  });
+  return { code: result.code, out: result.out };
+}
+
+async function rebuildRun(flags, ctx) {
+  if (!flags.plan || !flags.out) {
+    throw Object.assign(new Error('rebuild run needs --plan and --out'), { code: 'ERR_USAGE' });
+  }
+  const { items } = loadPlan(flags.plan);
+  /** @type {any} */
+  const previous = loadPrevious(flags.previous);
+  const result = await runRebuild({
+    items,
+    outDir: flags.out,
+    runners: { ...defaultRunners, ...ctx.runners },
+    toolsRoot: ctx.toolsRoot,
+    childFile: ctx.childFile,
+    requireOsIsolation: flags[OS_FLAG] === 'true',
+    osProbe: ctx.osProbe,
+    previousIndex: previous,
   });
   return { code: result.code, out: result.out };
 }
@@ -374,6 +422,10 @@ export async function run(argv, overrides = {}) {
       result = await gateRun(flags, ctx);
     } else if (group === 'gate' && command === 'run-all') {
       result = await gateRunAll(flags, ctx);
+    } else if (group === 'rebuild' && command === 'fetch') {
+      result = await rebuildFetch(flags, ctx);
+    } else if (group === 'rebuild' && command === 'run') {
+      result = await rebuildRun(flags, ctx);
     } else if (group === 'review' && command === 'check') {
       result = reviewCheck(flags, ctx);
     } else if (group === 'site' && command === 'build') {

@@ -5,7 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sha256, verifyBundle } from '#cli/bundle';
+import { readBoundedFile } from '../fs-safe.mjs';
 import { defaultRunners } from '../runners.mjs';
+import { insideFolder } from './fetch.mjs';
+import { DEFAULT_OS_TARGETS, probeOsNetwork } from './os-probe.mjs';
 
 export const CHILD_FILE = fileURLToPath(new URL('./child.mjs', import.meta.url));
 
@@ -190,4 +193,119 @@ export async function rebuildItem(input) {
     };
   }
   return { ok: true, sha256: result.sha256, result };
+}
+
+const NAME = /^[a-z][a-z0-9-]{0,62}$/;
+const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+const HEX64 = /^[0-9a-f]{64}$/;
+const MAX_ITEMS = 5000;
+
+/**
+ * Reads and checks the plan the fetch step wrote. A source folder outside the plan's own folder (by path or by
+ * symbolic link) refuses the whole plan.
+ * @param {string} planFile
+ * @returns {{ items: RebuildItem[], planDir: string }}
+ */
+export function loadPlan(planFile) {
+  let raw;
+  try {
+    raw = readBoundedFile(planFile, { label: 'rebuild plan' });
+  } catch (error) {
+    const err = /** @type {{ message?: string }} */ (error);
+    throw new Error(`cannot read the rebuild plan: ${err.message ?? error}`);
+  }
+  let plan;
+  try {
+    plan = JSON.parse(raw.toString('utf8'));
+  } catch {
+    throw new Error('the rebuild plan is not valid JSON');
+  }
+  if (plan?.format !== 1 || !Array.isArray(plan.items) || plan.items.length > MAX_ITEMS) {
+    throw new Error('the rebuild plan must be { "format": 1, "items": [...] }');
+  }
+  const planDir = fs.realpathSync(path.dirname(path.resolve(planFile)));
+  const items = plan.items.map((row, index) => {
+    const ok =
+      row &&
+      typeof row.name === 'string' &&
+      NAME.test(row.name) &&
+      typeof row.version === 'string' &&
+      VERSION.test(row.version) &&
+      typeof row.sourceDir === 'string' &&
+      row.sourceDir !== '' &&
+      typeof row.expected_sha256 === 'string' &&
+      HEX64.test(row.expected_sha256);
+    if (!ok) throw new Error(`rebuild plan item ${index} is not { name, version, sourceDir, expected_sha256 }`);
+    const sourceDir = path.resolve(planDir, row.sourceDir);
+    if (!insideFolder(planDir, sourceDir) || sourceDir === planDir) {
+      throw new Error(`rebuild plan item ${index}: source folder leaves the plan folder`);
+    }
+    let real;
+    try {
+      real = fs.realpathSync(sourceDir);
+    } catch {
+      throw new Error(`rebuild plan item ${index}: source folder does not exist`);
+    }
+    if (!insideFolder(planDir, real) || !fs.statSync(real).isDirectory()) {
+      throw new Error(`rebuild plan item ${index}: source folder leaves the plan folder`);
+    }
+    return { name: row.name, version: row.version, sourceDir: real, expected_sha256: row.expected_sha256 };
+  });
+  return { items, planDir };
+}
+
+/**
+ * Runs the operating-system control (when asked), then every item, collecting results without stopping at the first
+ * failure. Lines carry no color, no shortened hash and no detail about the operator's machine.
+ * @param {{
+ *   items: RebuildItem[], outDir: string, runners?: any, toolsRoot?: string, childFile?: string,
+ *   requireOsIsolation?: boolean, osProbe?: typeof probeOsNetwork, previousIndex?: any,
+ * }} input
+ * @returns {Promise<{ code: number, out: string, failed: number, passed: number }>}
+ */
+export async function runRebuild({
+  items,
+  outDir,
+  runners = defaultRunners,
+  toolsRoot,
+  childFile,
+  requireOsIsolation = false,
+  osProbe = probeOsNetwork,
+  previousIndex = null,
+}) {
+  if (items.length === 0) return { code: 0, out: 'nothing to rebuild', failed: 0, passed: 0 };
+  const lines = [];
+  if (requireOsIsolation) {
+    const probe = await osProbe({ targets: DEFAULT_OS_TARGETS });
+    if (probe.reachable.length > 0) {
+      return {
+        code: 1,
+        out: `fail isolation_failed - - the operating-system layer lets a connection through to ${probe.reachable.join(', ')}`,
+        failed: 1,
+        passed: 0,
+      };
+    }
+    lines.push('os isolation ok: no outside address is reachable');
+  } else {
+    lines.push('os isolation check skipped: --require-os-isolation was not given');
+  }
+  const published = new Map(
+    (previousIndex?.plugins ?? []).map((plugin) => [`${plugin.name}@${plugin.version}`, plugin.bundle?.sha256]),
+  );
+  let failed = 0;
+  let passed = 0;
+  for (const item of items) {
+    const outcome = await rebuildItem({ runners, item, outDir, toolsRoot, childFile });
+    if (outcome.ok) {
+      passed += 1;
+      const same = published.get(`${item.name}@${item.version}`) === outcome.sha256;
+      lines.push(`ok ${item.name} ${item.version} ${outcome.sha256}${same ? ' unchanged' : ''}`);
+    } else {
+      failed += 1;
+      fs.rmSync(path.join(outDir, `${item.name}-${item.version}`), { recursive: true, force: true });
+      lines.push(`fail ${outcome.code} ${item.name} ${item.version} ${outcome.detail}`);
+    }
+  }
+  lines.push(`summary ok ${passed} failed ${failed}`);
+  return { code: failed > 0 ? 1 : 0, out: lines.join('\n'), failed, passed };
 }
