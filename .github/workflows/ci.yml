@@ -358,6 +358,23 @@ jobs:
           path: ${{ runner.temp }}/evidence/spike-11.json
           retention-days: 14
           if-no-files-found: error
+  registry-rebuild:
+    runs-on: ubuntu-24.04
+    needs: plan
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version: "26.13.0" }
+      - run: npm ci --ignore-scripts
+        timeout-minutes: 3
+      - name: Run the rebuild tests
+        run: node --test packages/registry-tools/test/rebuild.test.mjs packages/registry-tools/test/rebuild-isolation.test.mjs packages/registry-tools/test/rebuild-cli.test.mjs
+      - name: Run the isolation tests again with no network
+        run: |
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups -- \
+            env -i PATH="$PATH" REBUILD_OS_LAYER=1 node --test packages/registry-tools/test/rebuild-isolation.test.mjs
   postgres-worker:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -624,6 +641,7 @@ jobs:
         postgres,
         storefront-a11y,
         registry-flow,
+        registry-rebuild,
         postgres-worker,
         scope-two-tenant,
         outbox-soak,

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
-import { probeOsNetwork } from '../src/rebuild/os-probe.mjs';
+import { DEFAULT_OS_TARGETS, probeOsNetwork } from '../src/rebuild/os-probe.mjs';
 import { CONTROLS, runRebuild } from '../src/rebuild/run.mjs';
 import { defaultRunners } from '../src/runners.mjs';
 import { rmTree, tempDir } from './helpers.mjs';
@@ -212,5 +212,17 @@ test('a version already published with the same hash is still rebuilt and marked
   } finally {
     rmTree(out);
     p.dispose();
+  }
+});
+
+// CI runs this file a second time inside a network namespace with REBUILD_OS_LAYER=1. Without the variable the test
+// only checks that the control answers for every address; with it, both public addresses must be unreachable.
+test('the OS probe against the real default addresses (strict only inside the network namespace)', async () => {
+  const targets = DEFAULT_OS_TARGETS;
+  const result = await probeOsNetwork({ targets, timeoutMs: 3000 });
+  assert.equal(result.reachable.length + result.blocked.length, targets.length);
+  if (process.env.REBUILD_OS_LAYER === '1') {
+    assert.deepEqual(result.reachable, []);
+    assert.deepEqual(result.blocked, [...targets]);
   }
 });
