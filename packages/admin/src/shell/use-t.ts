@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { i18n } from '../i18n/index.ts';
 
 // The whole hook: the translation store of the i18n module, read the React way. A language change re-renders every caller.
@@ -11,5 +11,6 @@ export const useT = () => useSyncExternalStore(i18n.subscribe, i18n.getSnapshot)
  */
 export function useNavLabel(): (key: string) => string {
   const t = useT();
-  return (key: string) => t(key); // i18n-dynamic: nav.
+  // Stable identity: Shell palette/effect deps include `label`; a fresh arrow every render would refetch forever.
+  return useCallback((key: string) => t(key), [t]); // i18n-dynamic: nav.
 }

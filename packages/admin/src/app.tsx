@@ -43,6 +43,10 @@ type Screen =
 
 const SUPPORTED_API_VERSIONS = ['0'] as const;
 
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError';
+}
+
 export function App() {
   const t = useT();
   const store = useMemo(() => createSessionStore(sessionStorage), []);
@@ -64,6 +68,8 @@ export function App() {
           return r;
         },
         (e) => {
+          // Page/route aborts are expected; they must not flip the shell into "reconnecting".
+          if (isAbortError(e)) throw e;
           dispatchConn({ type: 'request-failed' });
           throw e;
         },
