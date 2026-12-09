@@ -13,7 +13,7 @@ export default defineConfig({
     manifest: true,
     modulePreload: { polyfill: false },
     cssCodeSplit: true,
-    rolldownOptions: {
+    rollupOptions: {
       external: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'admin-kit'],
       output: {
         // Runtime marks files immutable when the basename matches name.<hash>.ext

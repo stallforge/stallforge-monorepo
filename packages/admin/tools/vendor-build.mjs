@@ -32,7 +32,7 @@ const result = await build({
       },
       formats: ['es'],
     },
-    rolldownOptions: {
+    rollupOptions: {
       output: {
         entryFileNames: '[name].[hash].js',
         chunkFileNames: 'chunk-[name].[hash].js',
