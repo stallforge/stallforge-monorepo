@@ -55,6 +55,31 @@ Run the doctor command to show the embedded root key fingerprints and whether th
 
 The project ships no default, fallback or test root key. The official index is refused until the maintainers commit a real public key to the runtime image.
 
+## Installing Plugins
+
+The admin Plugins area has three tabs. The Directory tab lists what the registries you trust offer. The Installed tab lists what runs on your instance, with its version, trust label and state. The Registries tab shows each registry, its key fingerprint and the state of its last refresh.
+
+Before you install, the review page shows what the plugin asks for: its capabilities, the network domains it may reach, the payment origins it declares, the plugins it depends on, and whether the registry marked it reviewed. You confirm exactly that list. A confirmation that leaves out a capability is refused.
+
+The runtime checks in a fixed order and refuses at the first failure:
+
+1. It reads only an index that passed the two-level signature check.
+2. It downloads each file by its content hash from the registry address and compares every hash.
+3. It compares the bundle's manifest with the signed index entry.
+4. It stages the verified files in a private folder, then moves them into the plugin folder, updates the plugin list and activates the plugin.
+
+The runtime writes nothing to the plugin folder or the plugin list before the hashes match, and it never runs a package manager or an install script. A refused install leaves the folder, the list and the install records as they were.
+
+Plugins the registry did not review stay off until you turn on the instance setting for unreviewed plugins. They also need a recent Node version and run in a separate process. To install offline, upload a bundle on the review page; an uploaded bundle always counts as unreviewed.
+
+An update keeps the old code in memory until the process restarts, and the admin tells you when a restart is advisable. Detaching a plugin switches it off and keeps its data. Deleting the data is a separate step: you type the plugin name, and the runtime records an audit entry. When the registry revokes a version as critical, the runtime switches that version off on its next refresh without any admin action and shows a notice.
+
+The runtime package docs describe the routes and refusal codes in detail: `packages/runtime/docs/registry-install.md`, `registry-manage.md`, `registry-upload.md` and `registry-revocation.md`.
+
+### What the install test proves
+
+One end-to-end test walks the whole flow against a signed fixture registry in seven steps: index fetched, index verified, bundle fetched, bundle verified, capabilities reviewed, installed, activated. It then runs a matrix of refusals, three or more of which change a single byte, and checks that each leaves the plugin folder, the plugin list and the install records untouched. Two facts are measured, not assumed: the runtime writes nothing before the hashes match, and the install starts no child process.
+
 ## Maintainer guides
 
 - [Registry key ceremony](registry-keys.md) — generate the offline root pair, certify the CI signing key, and keep private keys out of git.
