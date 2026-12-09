@@ -62,6 +62,54 @@ Append a new object to `versions` in your pointer file and open another pull req
 
 A record counts only when the reviewer is listed, the version and commit match, and `at` is not in the future. A record never carries over to another version or commit.
 
+## Rebuild With No Network
+
+Before the signing job starts, the registry builds every plugin version a second time from its tagged source and compares the result with the entry it is about to sign. The second build has no network, no secrets, no child processes and no workers. The hash of the rebuilt `index.mjs` must equal the hash in the prepared entry. A hash that differs stops publishing, and the failure line names both hashes.
+
+### What Runs and in Which Order
+
+1. `stallforge-registry rebuild fetch --entries entries --prepared built --out rebuild-work` clones each version at its pinned commit, checks that the checked-out commit equals the pin, and installs the locked dependencies with install scripts off. This step has network access and runs before any isolation. The dependencies are the ones the gate audit already checked. The command writes `rebuild-work/rebuild-plan.json`.
+2. `stallforge-registry rebuild run --plan rebuild-work/rebuild-plan.json --out rebuilt --require-os-isolation` builds each version in an isolated process, computes the hash from the files the build wrote, and compares it with the hash in the prepared entry.
+
+The command prints one line per version, `ok <name> <version> <hash>` or `fail <code> <name> <version> <detail>`, then a summary. It reports every problem in one run and exits non-zero when any version fails. A version that the published index already lists with the same hash is still rebuilt on every run, and its line ends with `unchanged`.
+
+### The Two Layers
+
+The first layer is the Node permission model on the build process. The process starts with exactly these grants and no others:
+
+- read access to the source folder, to the folder that holds the installed tools, and to the one file that starts the build
+- write access to one output folder, which is a subfolder of the source folder (the bundler writes scratch files there and reads them back)
+- native addons, because the pinned bundler loads one
+
+It has no network, no child process, no worker and no WASI access, and it starts with an empty environment. A test pins this argument list and fails when a grant is added without the test changing.
+
+The second layer is a network namespace around the whole rebuild step in CI. `unshare --net` starts the command with only a down loopback interface, and `setpriv` drops the process to the unprivileged runner user before any plugin-derived code is read. `env -i` leaves the process with the `PATH` variable only.
+
+Both layers are guardrails. They make a silent network use in a build visible and blocked. The permission flags are a seat belt, not a sandbox, and they do not hold against hostile code. The namespace removes the network from the step, and nothing more.
+
+### What the Controls Prove
+
+Each run proves the isolation instead of assuming it:
+
+- Before it builds, the isolated process tries a network connection, a name lookup, a fetch, a child process, a worker, a read outside its folders and a write outside its folder. It also counts its environment variables. Every attempt must be denied and the count must be zero, or the version fails with `isolation_failed` and the build is discarded.
+- With `--require-os-isolation`, the parent first tries to connect to two public addresses. If either connects, the whole run fails with `isolation_failed` before any build starts. Without the flag, the run prints one line saying the check was skipped.
+- The parent never trusts a number the build reports. It recomputes the hash from the bundle files and checks them against the registry entry the build wrote.
+
+### When the Hash Differs
+
+A `rebuild_mismatch` means the same tagged source produced different bytes when built with nothing but the source. Make the build reproducible:
+
+- commit the lockfile and build from it
+- keep timestamps out of the output
+- keep absolute paths out of the output
+- keep anything that reads the network or the environment out of the build
+
+Publish a new version after the fix. A published version is never replaced. A `rebuild_failed` line carries the first line of the build error.
+
+### Dropping the Rebuild
+
+The rebuild is one job in the `publish` workflow, and the `sign` job lists it in `needs`. To drop it, delete the `rebuild` job, remove it from the `needs` list of `sign`, and delete the matching steps in the `gate` workflow. Nothing else in the registry depends on it.
+
 ## For the registry owner
 
 This checklist creates nothing by itself. Do the steps on GitHub and on an offline machine. Link every key step to [Registry key ceremony](registry-keys.md).
