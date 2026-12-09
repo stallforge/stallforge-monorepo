@@ -335,6 +335,29 @@ jobs:
         run: tail -n 200 .test-logs/*/run.log || true
       - if: always()
         run: bash scripts/test-sweep.sh leak-check
+  registry-flow:
+    runs-on: ubuntu-24.04
+    needs: plan
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 verified
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 verified
+        with: { node-version: "26.13.0" }
+      - run: npm ci --ignore-scripts
+        timeout-minutes: 3
+      - name: Run the install flow and write its evidence
+        env:
+          EVIDENCE_DIR: ${{ runner.temp }}/evidence
+        run: |
+          node --test packages/runtime/test/registry/install-flow.e2e.test.mjs packages/runtime/test/registry/payment-origins-flow.test.mjs
+          node packages/runtime/test/registry/support/check-evidence.mjs "$EVIDENCE_DIR/spike-11.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 verified
+        with:
+          name: spike-11-evidence
+          path: ${{ runner.temp }}/evidence/spike-11.json
+          retention-days: 14
+          if-no-files-found: error
   postgres-worker:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -600,6 +623,7 @@ jobs:
         image,
         postgres,
         storefront-a11y,
+        registry-flow,
         postgres-worker,
         scope-two-tenant,
         outbox-soak,
