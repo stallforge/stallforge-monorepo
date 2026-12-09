@@ -15,6 +15,9 @@ export function cleanOrigin(value) {
   return value;
 }
 
+// Manifest key that fills each directive. The other three directives have no manifest field yet and stay empty.
+const MANIFEST_KEY = Object.freeze({ script_src: 'script', frame_src: 'frame', connect_src: 'connect' });
+
 const empty = () => Object.fromEntries(DIRECTIVES.map((name) => [name, []]));
 
 /**
@@ -30,7 +33,8 @@ export function collectPaymentOrigins(entries) {
     const item = { plugin: name, ...empty() };
     let any = false;
     for (const directive of DIRECTIVES) {
-      const list = Array.isArray(declared[directive]) ? declared[directive] : [];
+      const declaredList = declared[MANIFEST_KEY[directive]];
+      const list = Array.isArray(declaredList) ? declaredList : [];
       const kept = [...new Set(list.map(cleanOrigin).filter((value) => value !== null))]
         .sort()
         .slice(0, MAX_PER_PLUGIN);

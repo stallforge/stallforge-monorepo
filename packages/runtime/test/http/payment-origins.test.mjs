@@ -98,7 +98,7 @@ test('collectPaymentOrigins bounds, sorts, dedupes, and ignores malformed declar
     { name: 'missing', manifest: {} },
     {
       name: 'only-junk',
-      manifest: { payment_origins: { script_src: ['http://x.example', 'https://*.x.example'] } },
+      manifest: { payment_origins: { script: ['http://x.example', 'https://*.x.example'] } },
     },
   ]);
   assert.deepEqual(malformed, { items: [], combined: emptyCombined() });
@@ -108,9 +108,9 @@ test('collectPaymentOrigins bounds, sorts, dedupes, and ignores malformed declar
       name: 'pay-a',
       manifest: {
         payment_origins: {
-          script_src: ['https://js.pay.example'],
-          frame_src: ['https://3ds.pay.example', 'https://js.pay.example'],
-          connect_src: ['https://api.pay.example'],
+          script: ['https://js.pay.example'],
+          frame: ['https://3ds.pay.example', 'https://js.pay.example'],
+          connect: ['https://api.pay.example'],
         },
       },
     },
@@ -131,11 +131,11 @@ test('collectPaymentOrigins bounds, sorts, dedupes, and ignores malformed declar
   const two = collectPaymentOrigins([
     {
       name: 'pay-b',
-      manifest: { payment_origins: { script_src: ['https://js.pay.example', 'https://b.pay.example'] } },
+      manifest: { payment_origins: { script: ['https://js.pay.example', 'https://b.pay.example'] } },
     },
     {
       name: 'pay-a',
-      manifest: { payment_origins: { script_src: ['https://js.pay.example', 'https://a.pay.example'] } },
+      manifest: { payment_origins: { script: ['https://js.pay.example', 'https://a.pay.example'] } },
     },
   ]);
   assert.deepEqual(
@@ -152,7 +152,7 @@ test('collectPaymentOrigins bounds, sorts, dedupes, and ignores malformed declar
     { length: MAX_PER_PLUGIN + 5 },
     (_, i) => `https://h${String(i).padStart(2, '0')}.pay.example`,
   );
-  const capped = collectPaymentOrigins([{ name: 'pay-cap', manifest: { payment_origins: { script_src: many } } }]);
+  const capped = collectPaymentOrigins([{ name: 'pay-cap', manifest: { payment_origins: { script: many } } }]);
   assert.equal(capped.items[0].script_src.length, MAX_PER_PLUGIN);
   assert.equal(capped.combined.script_src.length, MAX_PER_PLUGIN);
 
@@ -160,7 +160,7 @@ test('collectPaymentOrigins bounds, sorts, dedupes, and ignores malformed declar
     name: `p${i}`,
     manifest: {
       payment_origins: {
-        script_src: Array.from({ length: 20 }, (__, j) => `https://p${i}h${String(j).padStart(2, '0')}.pay.example`),
+        script: Array.from({ length: 20 }, (__, j) => `https://p${i}h${String(j).padStart(2, '0')}.pay.example`),
       },
     },
   }));
@@ -175,17 +175,17 @@ test('GET /store/payment-origins answers through the publishable gate', async (t
       name: 'pay-a',
       manifest: {
         payment_origins: {
-          script_src: ['https://js.pay.example'],
-          frame_src: ['https://js.pay.example', 'https://3ds.pay.example'],
-          connect_src: ['https://api.pay.example'],
+          script: ['https://js.pay.example'],
+          frame: ['https://js.pay.example', 'https://3ds.pay.example'],
+          connect: ['https://api.pay.example'],
         },
       },
     },
     {
       name: 'pay-b',
-      manifest: { payment_origins: { script_src: ['https://js.pay.example', 'https://b.pay.example'] } },
+      manifest: { payment_origins: { script: ['https://js.pay.example', 'https://b.pay.example'] } },
     },
-    { name: 'idle', manifest: { payment_origins: { script_src: ['https://idle.pay.example'] } } },
+    { name: 'idle', manifest: { payment_origins: { script: ['https://idle.pay.example'] } } },
   ];
   const { layer } = mount({
     gate,
